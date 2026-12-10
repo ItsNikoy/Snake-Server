@@ -1,872 +1,1571 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>NEON SERPENT // MULTIPLAYER ARENA</title>
-<style>
-  :root {
-    --bg: #070913;
-    --panel: rgba(13, 18, 38, 0.92);
-    --border: rgba(0, 243, 255, 0.3);
-    --cyan: #00f3ff;
-    --pink: #ff2a85;
-    --gold: #ffd166;
-    --green: #06d6a0;
-    --text: #eef4ff;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
-  body, html { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); touch-action: none; }
-  canvas#gameCanvas { display: block; width: 100vw; height: 100vh; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON SERPENT — Multiplayer Arena</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    :root {
+      --neon-cyan: #00f3ff;
+      --neon-pink: #ff007f;
+      --neon-green: #00ff88;
+      --neon-amber: #ffbe0b;
+      --bg-dark: #060913;
+      --panel-bg: rgba(11, 17, 34, 0.92);
+      --border-glow: rgba(0, 243, 255, 0.35);
+    }
 
-  #homeScreen {
-    position: fixed; inset: 0; z-index: 25;
-    display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(circle at 50% 20%, #16214d 0%, #070913 75%);
-    padding: clamp(10px, 2vw, 24px); overflow-y: auto;
-  }
-  .lobby-grid {
-    width: 100%; max-width: 1040px; display: grid;
-    grid-template-columns: 1.15fr 0.85fr; gap: 16px;
-  }
-  @media (max-width: 840px) { .lobby-grid { grid-template-columns: 1fr; max-height: 95vh; overflow-y: auto; } }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
 
-  .card {
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 16px; padding: clamp(14px, 2vw, 22px);
-    box-shadow: 0 14px 42px rgba(0,0,0,0.6); backdrop-filter: blur(12px);
-  }
-  .logo {
-    font-size: clamp(1.5rem, 3vw, 2.2rem); font-weight: 900; letter-spacing: 2px;
-    background: linear-gradient(90deg, var(--cyan), var(--pink));
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  }
-  .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 0.84rem; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: #ffffff;
+    }
 
-  input, select {
-    width: 100%; padding: 11px 13px; border-radius: 10px;
-    border: 1px solid rgba(255,255,255,0.18); background: rgba(5, 8, 18, 0.9);
-    color: #fff; font-size: 0.95rem; outline: none; margin-bottom: 10px;
-  }
-  input:focus, select:focus { border-color: var(--cyan); }
+    canvas#gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
 
-  button {
-    cursor: pointer; border: none; border-radius: 10px; padding: 11px 14px;
-    font-weight: 700; font-size: 0.9rem; transition: 0.14s transform, 0.14s opacity;
-  }
-  button:hover { transform: translateY(-1px); opacity: 0.95; }
-  button:active { transform: scale(0.97); }
-  .btn-cyan { background: linear-gradient(135deg, var(--cyan), #0096ff); color: #03101c; }
-  .btn-pink { background: linear-gradient(135deg, var(--pink), #b5179e); color: #fff; }
-  .btn-gold { background: linear-gradient(135deg, var(--gold), #f77f00); color: #1c1100; }
-  .btn-ghost { background: rgba(255,255,255,0.09); color: #fff; border: 1px solid rgba(255,255,255,0.16); }
-  .btn-danger { background: rgba(255, 59, 48, 0.22); color: #ff6b6b; border: 1px solid rgba(255, 59, 48, 0.45); }
+    /* TOP RIGHT MUSIC & PING HUD */
+    .top-bar-global {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
-  .lbl { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1.2px; color: var(--cyan); font-weight: 800; margin: 10px 0 6px; }
-  .err { color: #ff5c8a; font-size: 0.85rem; min-height: 20px; font-weight: 600; margin-bottom: 4px; }
+    .pill-badge {
+      background: rgba(8, 14, 28, 0.88);
+      border: 1px solid var(--border-glow);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: var(--neon-cyan);
+      box-shadow: 0 0 12px rgba(0, 243, 255, 0.15);
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+    }
 
-  .stat-box {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
-    background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 12px; padding: 10px; text-align: center; margin-bottom: 10px;
-  }
-  .stat-val { font-size: 1.15rem; font-weight: 900; color: var(--gold); }
-  .stat-lbl { font-size: 0.72rem; opacity: 0.72; text-transform: uppercase; }
+    .pill-badge:hover {
+      transform: translateY(-1px);
+      border-color: var(--neon-cyan);
+    }
 
-  .code-display {
-    background: #040711; border: 1px dashed var(--cyan); border-radius: 10px;
-    padding: 9px 12px; text-align: center; font-family: monospace; font-size: 1.05rem;
-    letter-spacing: 2px; color: var(--cyan); margin-bottom: 8px;
-  }
+    /* HOME SCREEN OVERLAY */
+    #homeScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: radial-gradient(circle at center, rgba(10, 20, 45, 0.72) 0%, rgba(4, 7, 15, 0.94) 100%);
+      backdrop-filter: blur(6px);
+      overflow-y: auto;
+    }
 
-  .modal-bg {
-    position: fixed; inset: 0; z-index: 40; display: none;
-    align-items: center; justify-content: center;
-    background: rgba(3, 5, 14, 0.82); backdrop-filter: blur(8px); padding: 16px;
-  }
-  .modal-box {
-    background: var(--panel); border: 1px solid var(--cyan);
-    border-radius: 18px; padding: 22px; width: 100%; max-width: 680px;
-    max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.75);
-  }
-  .server-card {
-    display: grid; grid-template-columns: 110px 1fr auto; gap: 12px; align-items: center;
-    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 12px; padding: 10px; margin-bottom: 8px;
-  }
-  .server-card canvas { width: 110px; height: 74px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); }
-</style>
+    .home-card {
+      width: 100%;
+      max-width: 540px;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--border-glow);
+      border-radius: 20px;
+      padding: 26px 24px;
+      box-shadow: 0 0 40px rgba(0, 243, 255, 0.18), inset 0 0 24px rgba(0, 243, 255, 0.06);
+      text-align: center;
+    }
+
+    .game-title {
+      font-size: clamp(2rem, 5vw, 2.9rem);
+      font-weight: 900;
+      letter-spacing: 3px;
+      background: linear-gradient(90deg, var(--neon-cyan), #ffffff, var(--neon-pink));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 25px rgba(0, 243, 255, 0.35);
+      margin-bottom: 4px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #8ea8c3;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    .input-group {
+      margin-bottom: 14px;
+    }
+
+    .nickname-input {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(0, 243, 255, 0.4);
+      background: rgba(5, 10, 22, 0.9);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .nickname-input:focus {
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 16px rgba(0, 243, 255, 0.3);
+    }
+
+    .btn {
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 12px;
+      border: none;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+      text-transform: uppercase;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--neon-cyan), #0088ff);
+      color: #030914;
+      box-shadow: 0 0 22px rgba(0, 243, 255, 0.45);
+      font-size: 17px;
+      margin-bottom: 10px;
+    }
+
+    .btn-secondary-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .btn-outline {
+      background: rgba(15, 25, 48, 0.9);
+      color: var(--neon-cyan);
+      border: 1.5px solid rgba(0, 243, 255, 0.4);
+      font-size: 12.5px;
+      padding: 11px 10px;
+    }
+
+    .btn-outline:hover {
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 14px rgba(0, 243, 255, 0.25);
+    }
+
+    .btn-pink {
+      background: linear-gradient(135deg, var(--neon-pink), #9d00ff);
+      color: #fff;
+      box-shadow: 0 0 18px rgba(255, 0, 127, 0.35);
+    }
+
+    .btn-green {
+      background: linear-gradient(135deg, var(--neon-green), #00a86b);
+      color: #03140c;
+      box-shadow: 0 0 18px rgba(0, 255, 136, 0.35);
+    }
+
+    .btn-danger {
+      background: rgba(255, 45, 85, 0.16);
+      border: 1px solid rgba(255, 45, 85, 0.5);
+      color: #ff6b81;
+      font-size: 12px;
+      padding: 9px 12px;
+    }
+
+    /* STATS & 12-CHAR ACCOUNT TRANSFER BOX */
+    .stats-panel {
+      background: rgba(5, 10, 22, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 14px;
+      text-align: left;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    .stat-box {
+      background: rgba(14, 24, 46, 0.85);
+      border: 1px solid rgba(0, 243, 255, 0.18);
+      border-radius: 10px;
+      padding: 8px 4px;
+    }
+
+    .stat-val {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--neon-cyan);
+    }
+
+    .stat-lbl {
+      font-size: 10px;
+      color: #8ea8c3;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .transfer-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .code-input {
+      flex: 1;
+      background: rgba(10, 18, 36, 0.95);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--neon-amber);
+      font-family: monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      outline: none;
+    }
+
+    .small-btn {
+      padding: 8px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 243, 255, 0.4);
+      background: rgba(0, 243, 255, 0.14);
+      color: var(--neon-cyan);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .revealed-code-box {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(255, 190, 11, 0.12);
+      border: 1px dashed var(--neon-amber);
+      color: var(--neon-amber);
+      font-family: monospace;
+      font-size: 14px;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: 2px;
+      display: none;
+    }
+
+    /* MODALS (QUICK PLAY / SERVER BROWSER, RULES, CONTROLS, MAP VOTE) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(3, 6, 14, 0.84);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 620px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--neon-cyan);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 0 35px rgba(0, 243, 255, 0.25);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 10px;
+    }
+
+    .modal-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: var(--neon-cyan);
+    }
+
+    .close-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: none;
+      color: #fff;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      font-size: 18px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .rule-item {
+      background: rgba(8, 15, 32, 0.85);
+      border-left: 3px solid var(--neon-cyan);
+      padding: 11px 14px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+
+    .rule-item h4 {
+      color: var(--neon-cyan);
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .rule-item p {
+      color: #cbd8e8;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    /* SERVER BROWSER LIST */
+    .quick-actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .region-banner {
+      font-size: 12.5px;
+      color: #9bb5d1;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .server-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(8, 15, 32, 0.92);
+      border: 1px solid rgba(0, 243, 255, 0.25);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .server-minimap {
+      width: 64px;
+      height: 64px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      flex-shrink: 0;
+      background: #04070f;
+    }
+
+    .server-info {
+      flex: 1;
+      text-align: left;
+    }
+
+    .server-name {
+      font-weight: 800;
+      font-size: 14px;
+      color: #fff;
+    }
+
+    .server-meta {
+      font-size: 12px;
+      color: #8ea8c3;
+      margin-top: 3px;
+    }
+
+    /* IN-GAME HUD */
+    #gameHud {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      display: none;
+    }
+
+    .hud-top-left {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      background: rgba(8, 14, 28, 0.82);
+      border: 1px solid rgba(0, 243, 255, 0.28);
+      border-radius: 12px;
+      padding: 10px 14px;
+      pointer-events: auto;
+    }
+
+    .hud-leaderboard {
+      position: absolute;
+      top: 60px;
+      right: 16px;
+      width: 205px;
+      background: rgba(8, 14, 28, 0.82);
+      border: 1px solid rgba(0, 243, 255, 0.25);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+
+    .hud-leaderboard h4 {
+      color: var(--neon-cyan);
+      margin-bottom: 6px;
+      font-size: 12px;
+      letter-spacing: 1px;
+    }
+
+    .lb-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 2px 0;
+      color: #dbe8f8;
+    }
+
+    .hud-timer-center {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(8, 14, 28, 0.86);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 999px;
+      padding: 8px 20px;
+      font-weight: 900;
+      font-size: 15px;
+      letter-spacing: 1px;
+      color: #fff;
+    }
+
+    .spectate-banner {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 0, 127, 0.88);
+      color: #fff;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 13px;
+      display: none;
+    }
+
+    /* ON-SCREEN TOUCH / MOUSE CONTROLS */
+    .touch-controls {
+      position: absolute;
+      bottom: 22px;
+      left: 22px;
+      right: 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .steer-pad {
+      display: flex;
+      gap: 14px;
+      pointer-events: auto;
+    }
+
+    .ctrl-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(0, 243, 255, 0.16);
+      border: 2px solid rgba(0, 243, 255, 0.55);
+      color: #fff;
+      font-size: 24px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+      backdrop-filter: blur(4px);
+    }
+
+    .ctrl-btn:active, .ctrl-btn.pressed {
+      background: rgba(0, 243, 255, 0.45);
+      transform: scale(0.95);
+    }
+
+    .boost-btn {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      background: rgba(255, 0, 127, 0.22);
+      border: 2px solid rgba(255, 0, 127, 0.7);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      pointer-events: auto;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .boost-btn:active, .boost-btn.pressed {
+      background: rgba(255, 0, 127, 0.55);
+      transform: scale(0.95);
+    }
+
+    /* MAP VOTE OVERLAY */
+    .vote-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .vote-option {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(10, 18, 36, 0.9);
+      border: 1.5px solid rgba(0, 243, 255, 0.3);
+      color: #fff;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .vote-option.voted {
+      border-color: var(--neon-green);
+      background: rgba(0, 255, 136, 0.16);
+    }
+
+    .toast-msg {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 243, 255, 0.95);
+      color: #030914;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      z-index: 99;
+      display: none;
+    }
+  </style>
 </head>
 <body>
 
-<canvas id="gameCanvas"></canvas>
+  <canvas id="gameCanvas"></canvas>
 
-<div id="homeScreen">
-  <div class="lobby-grid">
-    <div class="card">
-      <div class="logo">NEON SERPENT</div>
-      <div class="top-bar">
-        <span>Region: <strong id="regionTag" style="color:var(--cyan)">Detecting...</strong></span>
-        <div style="display:flex;gap:6px;">
-          <button class="btn-gold" id="openControlsBtn" style="padding:5px 10px;font-size:0.78rem;">HOW TO PLAY / CONTROLS</button>
-          <button class="btn-ghost" id="homeMusicBtn" style="padding:5px 10px;font-size:0.78rem;">Music: OFF</button>
+  <!-- GLOBAL TOP-RIGHT CONTROLS -->
+  <div class="top-bar-global">
+    <div id="pingBadge" class="pill-badge" style="display:none;">PING: -- ms</div>
+    <button id="musicToggleBtn" class="pill-badge">🎵 MUSIC: ON</button>
+  </div>
+
+  <!-- HOME SCREEN -->
+  <div id="homeScreen">
+    <div class="home-card">
+      <div class="game-title">NEON SERPENT</div>
+      <div class="subtitle">30-Player Cyber Arena • Anti-Zoom Fair Play</div>
+
+      <div class="input-group">
+        <input
+          type="text"
+          id="nicknameInput"
+          class="nickname-input"
+          maxlength="16"
+          placeholder="Enter Nickname (or leave blank for Guest)"
+        />
+      </div>
+
+      <button id="quickPlayBtn" class="btn btn-primary">⚡ QUICK PLAY</button>
+
+      <div class="btn-secondary-row">
+        <button id="openRulesBtn" class="btn btn-outline">📜 RULES</button>
+        <button id="openControlsBtn" class="btn btn-outline">🎮 HOW TO PLAY / CONTROLS</button>
+      </div>
+
+      <!-- STATS & 12-CHARACTER ACCOUNT TRANSFER -->
+      <div class="stats-panel">
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div id="statBestScore" class="stat-val">0</div>
+            <div class="stat-lbl">Best Score</div>
+          </div>
+          <div class="stat-box">
+            <div id="statTotalKills" class="stat-val">0</div>
+            <div class="stat-lbl">Total Kills</div>
+          </div>
+          <div class="stat-box">
+            <div id="statRoundWins" class="stat-val">0</div>
+            <div class="stat-lbl">Round Wins</div>
+          </div>
+        </div>
+
+        <button id="revealCodeBtn" class="small-btn" style="width:100%; padding:9px;">
+          🔑 REVEAL CHARACTER CODE
+        </button>
+        <div id="revealedCodeBox" class="revealed-code-box"></div>
+
+        <div class="transfer-row">
+          <input
+            type="text"
+            id="importCodeInput"
+            class="code-input"
+            maxlength="12"
+            placeholder="ENTER 12-CHAR CODE"
+          />
+          <button id="importCodeBtn" class="small-btn">IMPORT</button>
+          <button id="resetStatsBtn" class="btn-danger">RESET STATS</button>
         </div>
       </div>
-
-      <div class="err" id="homeErr"></div>
-      <input id="nickInput" maxlength="16" placeholder="Enter your nickname..." autocomplete="off">
-
-      <div class="row-2">
-        <button class="btn-cyan" id="openQuickPlayBtn" style="font-size:1rem;padding:13px;">QUICK PLAY</button>
-        <button class="btn-gold" id="lowPingBtn">AUTO LOW-PING SERVER</button>
-      </div>
-
-      <div class="lbl">Join Private Room by ID</div>
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
-        <input id="joinCodeInput" maxlength="16" placeholder="Enter Room ID..." style="margin:0;text-transform:uppercase;">
-        <button class="btn-ghost" id="joinCodeBtn" style="white-space:nowrap;">JOIN ROOM</button>
-      </div>
-
-      <div class="lbl">Create Public or Private Server</div>
-      <div class="row-2" style="margin-bottom:6px;">
-        <input id="roomTitleInput" maxlength="24" placeholder="Server Name (optional)" style="margin:0;">
-        <select id="mapSelect" style="margin:0;"></select>
-      </div>
-      <div class="row-2">
-        <button class="btn-pink" id="createPubBtn">CREATE PUBLIC</button>
-        <button class="btn-ghost" id="createPrivBtn">CREATE PRIVATE</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="lbl" style="margin-top:0;">Your Pilot Stats</div>
-      <div class="stat-box">
-        <div><div class="stat-val" id="stBest">0</div><div class="stat-lbl">Best Score</div></div>
-        <div><div class="stat-val" id="stKills">0</div><div class="stat-lbl">Total Kills</div></div>
-        <div><div class="stat-val" id="stWins">0</div><div class="stat-lbl">Round Wins</div></div>
-      </div>
-
-      <div class="lbl">12-Character Account Transfer</div>
-      <div class="code-display" id="transferCodeBox">••••••••••••</div>
-      <div class="row-2">
-        <button class="btn-cyan" id="revealCodeBtn">REVEAL CHARACTER CODE</button>
-        <button class="btn-danger" id="resetStatsBtn">RESET STATS</button>
-      </div>
-
-      <div class="lbl">Import Stats From Another Device</div>
-      <div style="display:flex;gap:8px;">
-        <input id="importCodeInput" maxlength="12" placeholder="12-CHAR CODE" style="margin:0;text-transform:uppercase;font-family:monospace;">
-        <button class="btn-ghost" id="importCodeBtn" style="white-space:nowrap;">LOAD</button>
-      </div>
-      <div id="transferMsg" style="font-size:0.8rem;color:var(--green);margin-top:6px;min-height:18px;"></div>
-    </div>
-  </div>
-</div>
-
-<div id="quickPlayModal" class="modal-bg">
-  <div class="modal-box">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <div style="font-size:1.3rem;font-weight:900;color:var(--cyan);">SELECT PLAY MODE</div>
-      <button class="btn-ghost" id="closeQuickPlayBtn" style="padding:6px 12px;">✕</button>
-    </div>
-
-    <button class="btn-cyan" id="randomLobbyBtn" style="width:100%;padding:14px;font-size:1rem;margin-bottom:14px;">
-      JOIN RANDOM LOBBY
-    </button>
-
-    <div class="lbl">Or Choose a Live Public Server (Location & Map Preview)</div>
-    <div id="serverBrowserList"></div>
-  </div>
-</div>
-
-<div id="controlsModal" class="modal-bg">
-  <div class="modal-box" style="max-width:540px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <div style="font-size:1.3rem;font-weight:900;color:var(--gold);">HOW TO PLAY & CONTROLS</div>
-      <button class="btn-ghost" id="closeControlsBtn" style="padding:6px 12px;">✕</button>
-    </div>
-    <div style="font-size:0.9rem;line-height:1.6;">
-      <p style="margin-bottom:10px;"><strong style="color:var(--cyan);">PC (Keyboard / Mouse):</strong><br>
-      • Turn Left / Right: <b>A / D</b>, <b>Left / Right Arrows</b>, or hold on-screen <b>LEFT / RIGHT</b> buttons.<br>
-      • Boost Speed: Hold <b>Space</b>, <b>Shift</b>, <b>W</b>, <b>Up Arrow</b>, or the <b>BOOST</b> button.</p>
-
-      <p style="margin-bottom:10px;"><strong style="color:var(--pink);">Mobile / Touch:</strong><br>
-      • Press and hold the on-screen <b>LEFT</b>, <b>RIGHT</b>, and <b>BOOST</b> buttons at the bottom corners.</p>
-      <p style="margin-bottom:10px;"><strong style="color:var(--green);">Gamepad / Controller:</strong><br>
-      • Turn Left / Right: <b>Left Stick</b> or <b>D-Pad Left / Right</b>.<br>
-      • Boost Speed: Hold <b>A / Cross</b>, <b>RT</b>, or <b>RB</b>.</p>
-
-      <p><strong style="color:var(--gold);">Arena Rules:</strong><br>
-      • Avoid glowing kill barriers and other snakes' bodies.<br>
-      • Fair-View Lock: Zooming your browser out will <b>not</b> zoom out the arena map.<br>
-      • Click <b>Reveal Character Code</b> anytime to generate a new 12-character transfer code.</p>
-    </div>
-  </div>
-</div>
-
-<!-- IN-GAME HUD & ON-SCREEN LEFT / RIGHT / BOOST BUTTONS -->
-<div id="hud" style="position:fixed;inset:0;pointer-events:none;z-index:15;display:none;">
-  <div style="position:absolute;top:12px;left:12px;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 14px;font-size:clamp(0.75rem,1.5vw,0.86rem);line-height:1.5;pointer-events:auto;">
-    <div>Room: <strong id="hudRoom" style="color:var(--cyan)">-</strong> | Map: <strong id="hudMap">-</strong></div>
-    <div>Score: <strong id="hudScore" style="color:var(--gold)">0</strong> | Kills: <strong id="hudKills" style="color:var(--pink)">0</strong></div>
-    <div>Time: <strong id="hudTime">05:00</strong> | Ping: <strong id="hudPing">0ms</strong></div>
-    <div style="display:flex;gap:6px;margin-top:6px;">
-      <button class="btn-ghost" id="gameMusicBtn" style="padding:5px 9px;font-size:0.75rem;">Music: OFF</button>
-      <button class="btn-ghost" id="leaveRoomBtn" style="padding:5px 9px;font-size:0.75rem;">Home</button>
     </div>
   </div>
 
-  <div id="killFeed" style="position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:5px;align-items:center;"></div>
-
-  <div style="position:absolute;top:12px;right:12px;width:clamp(165px,20vw,225px);background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:clamp(0.74rem,1.4vw,0.83rem);">
-    <div style="font-weight:800;color:var(--cyan);margin-bottom:5px;letter-spacing:1px;">ARENA TOP 10</div>
-    <div id="arenaLbList"></div>
-  </div>
-
-  <!-- ON-SCREEN CONTROLLER BUTTONS (MOBILE + PC) -->
-  <div style="position:absolute;bottom:20px;left:20px;display:flex;gap:14px;pointer-events:auto;">
-    <button id="btnLeft" class="btn-ghost" style="width:clamp(68px,12vw,88px);height:clamp(68px,12vw,88px);border-radius:50%;font-size:1.4rem;border:2px solid var(--cyan);background:rgba(0,243,255,0.14);">◀</button>
-    <button id="btnRight" class="btn-ghost" style="width:clamp(68px,12vw,88px);height:clamp(68px,12vw,88px);border-radius:50%;font-size:1.4rem;border:2px solid var(--cyan);background:rgba(0,243,255,0.14);">▶</button>
-  </div>
-
-  <div style="position:absolute;bottom:20px;right:20px;pointer-events:auto;">
-    <button id="btnBoost" class="btn-pink" style="width:clamp(78px,13vw,98px);height:clamp(78px,13vw,98px);border-radius:50%;font-size:0.95rem;font-weight:900;border:2px solid #fff;box-shadow:0 0 20px rgba(255,42,133,0.55);">BOOST</button>
-  </div>
-</div>
-
-<!-- SPECTATE BANNER -->
-<div id="spectateOverlay" style="position:fixed;inset:0;z-index:20;display:none;pointer-events:none;">
-  <div style="position:absolute;bottom:125px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--pink);border-radius:14px;padding:14px 22px;text-align:center;pointer-events:auto;min-width:270px;">
-    <div style="font-size:1.05rem;font-weight:900;color:var(--pink);margin-bottom:4px;">ELIMINATED!</div>
-    <div id="spectateInfo" style="font-size:0.84rem;opacity:0.88;margin-bottom:10px;">Spectating random snake...</div>
-    <button class="btn-cyan" id="respawnBtn" style="width:100%;" disabled>Respawn in 5s</button>
-  </div>
-</div>
-
-<!-- FROZEN ROUND-END & NEXT-GAME COUNTDOWN + MAP VOTING -->
-<div id="roundOverlay" class="modal-bg" style="z-index:30;">
-  <div class="modal-box" style="max-width:480px;border-color:var(--gold);text-align:center;">
-    <div style="font-size:1.5rem;font-weight:900;color:var(--gold);margin-bottom:4px;">TIME'S UP — ARENA FROZEN!</div>
-    <div id="roundTimerTxt" style="font-size:0.95rem;color:var(--cyan);font-weight:700;margin-bottom:12px;">Next game starts in 15s</div>
-    <div id="roundWinnerList" style="text-align:left;margin-bottom:14px;"></div>
-    <div style="font-size:0.8rem;font-weight:800;text-transform:uppercase;color:var(--pink);">Vote Next Map</div>
-    <div id="mapVoteGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;"></div>
-  </div>
-</div>
-
-<script src="/socket.io/socket.io.js"></script>
-<script>
-const socket = io('https://onrender.com');
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
-
-function resizeCanvas() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-}
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
-
-// --- PROCEDURAL SYNTH AUDIO ---
-const SynthMusic = (() => {
-  let audioCtx = null, timer = null, step = 0, enabled = false, mode = 'home';
-  const homeSeq = [261.63, 329.63, 392.00, 493.88, 392.00, 329.63, 293.66, 349.23];
-  const arenaSeq = [110.00, 110.00, 130.81, 146.83, 110.00, 164.81, 146.83, 130.81];
-
-  function tick() {
-    if (!enabled) return;
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    const notes = mode === 'home' ? homeSeq : arenaSeq;
-    osc.type = mode === 'home' ? 'sine' : 'sawtooth';
-    osc.frequency.value = notes[step % notes.length];
-    gain.gain.setValueAtTime(mode === 'home' ? 0.04 : 0.025, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.27);
-    osc.connect(gain); gain.connect(audioCtx.destination);
-    osc.start(); osc.stop(audioCtx.currentTime + 0.28);
-    step++;
-  }
-
-  return {
-    toggle() {
-      enabled = !enabled;
-      if (enabled && !timer) timer = setInterval(tick, 290);
-      if (!enabled && timer) { clearInterval(timer); timer = null; }
-      const txt = `Music: ${enabled ? 'ON' : 'OFF'}`;
-      document.getElementById('homeMusicBtn').textContent = txt;
-      document.getElementById('gameMusicBtn').textContent = txt;
-    },
-    setMode(m) { mode = m; step = 0; }
-  };
-})();
-document.getElementById('homeMusicBtn').onclick = () => SynthMusic.toggle();
-document.getElementById('gameMusicBtn').onclick = () => SynthMusic.toggle();
-// --- STATS & 12-CHAR TRANSFER CODE ---
-let stats = JSON.parse(localStorage.getItem('neonSerpentStats') || '{"bestScore":0,"totalKills":0,"wins":0}');
-let activeTransferCode = localStorage.getItem('neonSerpentCode') || '';
-
-function saveLocalStats() {
-  localStorage.setItem('neonSerpentStats', JSON.stringify(stats));
-  document.getElementById('stBest').textContent = stats.bestScore || 0;
-  document.getElementById('stKills').textContent = stats.totalKills || 0;
-  document.getElementById('stWins').textContent = stats.wins || 0;
-}
-saveLocalStats();
-
-document.getElementById('revealCodeBtn').onclick = () => {
-  const name = document.getElementById('nickInput').value.trim() || 'Player';
-  socket.emit('generateTransferCode', { stats: { ...stats, name }, currentCode: activeTransferCode }, res => {
-    if (res?.ok) {
-      activeTransferCode = res.code;
-      localStorage.setItem('neonSerpentCode', activeTransferCode);
-      document.getElementById('transferCodeBox').textContent = res.code;
-      document.getElementById('transferMsg').textContent = 'New 12-character transfer code generated!';
-    }
-  });
-};
-
-document.getElementById('resetStatsBtn').onclick = () => {
-  stats = { bestScore: 0, totalKills: 0, wins: 0 };
-  activeTransferCode = '';
-  localStorage.removeItem('neonSerpentCode');
-  document.getElementById('transferCodeBox').textContent = '••••••••••••';
-  document.getElementById('transferMsg').textContent = 'Stats reset to zero.';
-  saveLocalStats();
-};
-
-document.getElementById('importCodeBtn').onclick = () => {
-  const code = document.getElementById('importCodeInput').value.trim().toUpperCase();
-  if (code.length !== 12) {
-    document.getElementById('transferMsg').textContent = 'Enter a valid 12-character code!';
-    return;
-  }
-  socket.emit('loadTransferCode', { code }, res => {
-    if (!res?.ok) {
-      document.getElementById('transferMsg').textContent = res?.error || 'Code not found!';
-      return;
-    }
-    stats = {
-      bestScore: res.stats.bestScore || 0,
-      totalKills: res.stats.totalKills || 0,
-      wins: res.stats.wins || 0
-    };
-    if (res.stats.name && !document.getElementById('nickInput').value.trim()) {
-      document.getElementById('nickInput').value = res.stats.name;
-    }
-    saveLocalStats();
-    document.getElementById('transferMsg').textContent = 'Stats imported successfully!';
-  });
-};
-
-// --- MAP MINIATURE IMAGE RENDERER FOR SERVER SELECTION ---
-function drawMapPreview(cvs, room) {
-  const c = cvs.getContext('2d');
-  c.fillStyle = room.mapBg || '#070a18';
-  c.fillRect(0, 0, cvs.width, cvs.height);
-  c.strokeStyle = room.mapAccent || '#00f3ff';
-  c.lineWidth = 2;
-  c.strokeRect(2, 2, cvs.width - 4, cvs.height - 4);
-  const sx = cvs.width / 3200, sy = cvs.height / 3200;
-  c.fillStyle = room.mapHazard || '#ff2a85';
-  (room.barriers || []).forEach(b => {
-    c.fillRect(b.x * sx, b.y * sy, Math.max(3, b.w * sx), Math.max(3, b.h * sy));
-  });
-}
-
-let cachedPublicRooms = [];
-function renderServerBrowser() {
-  const box = document.getElementById('serverBrowserList');
-  box.innerHTML = '';
-  cachedPublicRooms.forEach(r => {
-    const card = document.createElement('div');
-    card.className = 'server-card';
-    card.innerHTML = `
-      <canvas width="110" height="74"></canvas>
-      <div>
-        <div style="font-weight:800;font-size:0.95rem;">${r.title}</div>
-        <div style="font-size:0.78rem;color:var(--cyan);">Location: ${r.country} • Map: ${r.mapName}</div>
-        <div style="font-size:0.75rem;opacity:0.75;">Players: ${r.humans}/${r.maxHumans} (+${r.bots} Bots)</div>
+  <!-- QUICK PLAY / SERVER BROWSER MODAL -->
+  <div id="serverModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title">🌐 LIVE ARENA SERVERS</div>
+        <button class="close-btn" data-close="serverModal">✕</button>
       </div>
-      <button class="btn-cyan" style="padding:8px 14px;">JOIN</button>`;
-    drawMapPreview(card.querySelector('canvas'), r);
-    card.querySelector('button').onclick = () => {
-      document.getElementById('quickPlayModal').style.display = 'none';
-      joinRoom(r.id);
-    };
-    box.appendChild(card);
-  });
-}
 
-// --- LOBBY & MODALS ---
-const homeScreen = document.getElementById('homeScreen');
-const hud = document.getElementById('hud');
-const homeErr = document.getElementById('homeErr');
+      <div class="quick-actions-grid">
+        <button id="joinRandomBtn" class="btn btn-primary" style="margin:0; font-size:13px;">
+          🎲 JOIN RANDOM LOBBY
+        </button>
+        <button id="autoLowPingBtn" class="btn btn-green" style="font-size:13px;">
+          🚀 AUTO LOW-PING SERVER
+        </button>
+      </div>
 
-socket.on('homeData', ({ publicRooms, maps, clientCountry }) => {
-  document.getElementById('regionTag').textContent = clientCountry || 'Global';
-  const sel = document.getElementById('mapSelect');
-  sel.innerHTML = (maps || []).map(m => `<option value="${m.id}">${m.name}</option>`).join('');
-  cachedPublicRooms = publicRooms || [];
-  renderServerBrowser();
-});
+      <div class="region-banner">
+        <span>Your Region: <strong id="detectedRegionLabel" style="color:#00f3ff;">Canada</strong></span>
+        <button id="refreshServersBtn" class="small-btn">↻ REFRESH</button>
+      </div>
 
-socket.on('roomsUpdate', list => {
-  cachedPublicRooms = list || [];
-  renderServerBrowser();
-});
+      <div id="serverListContainer"></div>
+    </div>
+  </div>
 
-function getNick() {
-  const v = document.getElementById('nickInput').value.trim();
-  if (!v) { homeErr.textContent = 'Enter a nickname first!'; return null; }
-  homeErr.textContent = '';
-  return v;
-}
+  <!-- RULES MODAL -->
+  <div id="rulesModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title">📜 ARENA RULES & FAIR PLAY</div>
+        <button class="close-btn" data-close="rulesModal">✕</button>
+      </div>
 
-document.getElementById('openControlsBtn').onclick = () => document.getElementById('controlsModal').style.display = 'flex';
-document.getElementById('closeControlsBtn').onclick = () => document.getElementById('controlsModal').style.display = 'none';
+      <div class="rule-item">
+        <h4>1. Glowing Kill Barriers & Arena Borders</h4>
+        <p>Every map features glowing laser/plasma kill barriers and a 3200×3200 outer perimeter wall. Touching any barrier or outer boundary eliminates your snake immediately. Food orbs never spawn inside or near barriers.</p>
+      </div>
 
-document.getElementById('openQuickPlayBtn').onclick = () => {
-  if (!getNick()) return;
-  renderServerBrowser();
-  document.getElementById('quickPlayModal').style.display = 'flex';
-};
-document.getElementById('closeQuickPlayBtn').onclick = () => document.getElementById('quickPlayModal').style.display = 'none';
-document.getElementById('randomLobbyBtn').onclick = () => {
-  document.getElementById('quickPlayModal').style.display = 'none';
-  joinRoom('RANDOM');
-};
+      <div class="rule-item">
+        <h4>2. Snake-on-Snake Body Collisions</h4>
+        <p>If your snake's head collides with another player's or bot's body segments, you are eliminated and drop glowing high-value energy orbs. You can safely cross over your own body.</p>
+      </div>
 
-document.getElementById('lowPingBtn').onclick = () => {
-  if (!getNick()) return;
-  socket.emit('highPingAutoServer', null, res => {
-    if (res?.ok) joinRoom(res.roomId);
-  });
-};
+      <div class="rule-item">
+        <h4>3. 5-Minute Rounds & End-of-Round Freeze</h4>
+        <p>Each competitive round runs for exactly 5 minutes. When the timer reaches 0:00, all snakes and bots freeze in place so no late eliminations occur while round results are tallied.</p>
+      </div>
 
-document.getElementById('joinCodeBtn').onclick = () => {
-  const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
-  if (!code) return (homeErr.textContent = 'Enter a Room ID!');
-  joinRoom(code);
-};
+      <div class="rule-item">
+        <h4>4. 15-Second Live Map Voting</h4>
+        <p>During the 15-second intermission freeze, all players and bots vote on the next arena from 5 distinct maps (Cyber Laser Core, Plasma Reactor, Emerald Temple, Nebula Void, Solar Foundry).</p>
+      </div>
 
-function createAndJoin(isPrivate) {
-  const name = getNick();
-  if (!name) return;
-  const title = document.getElementById('roomTitleInput').value.trim();
-  const mapId = document.getElementById('mapSelect').value;
-  socket.emit('createRoom', { name, isPrivate, title, mapId }, res => {
-    if (!res.ok) return (homeErr.textContent = res.error);
-    joinRoom(res.roomId);
-  });
-}
-document.getElementById('createPubBtn').onclick = () => createAndJoin(false);
-document.getElementById('createPrivBtn').onclick = () => createAndJoin(true);
-document.getElementById('leaveRoomBtn').onclick = () => location.reload();
+      <div class="rule-item">
+        <h4>5. Anti-Zoom Fair-View Camera</h4>
+        <p>The arena renders through a locked 1280×720 virtual viewport scale. Zooming out your browser window only scales the HUD—every player on PC, mobile, or tablet sees the exact same field of view.</p>
+      </div>
+    </div>
+  </div>
 
-// --- PC, MOBILE & GAMEPAD CONTROLS ---
-const inputState = { left: false, right: false, boost: false };
+  <!-- HOW TO PLAY / CONTROLS MODAL -->
+  <div id="controlsModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title">🎮 HOW TO PLAY & CONTROLS</div>
+        <button class="close-btn" data-close="controlsModal">✕</button>
+      </div>
 
-window.addEventListener('keydown', e => {
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA') inputState.left = true;
-  if (e.code === 'ArrowRight' || e.code === 'KeyD') inputState.right = true;
-  if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ArrowUp' || e.code === 'KeyW') inputState.boost = true;
-});
-window.addEventListener('keyup', e => {
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA') inputState.left = false;
-  if (e.code === 'ArrowRight' || e.code === 'KeyD') inputState.right = false;
-  if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ArrowUp' || e.code === 'KeyW') inputState.boost = false;
-});
+      <div class="rule-item">
+        <h4>Objective & Boosting</h4>
+        <p>Collect glowing energy orbs to grow longer and climb the leaderboard. Boosting increases speed dramatically but consumes score over time—use it to cut off rivals!</p>
+      </div>
 
-function bindHold(btnId, key) {
-  const el = document.getElementById(btnId);
-  const on = e => { e.preventDefault(); inputState[key] = true; };
-  const off = e => { e.preventDefault(); inputState[key] = false; };
-  el.addEventListener('mousedown', on);
-  el.addEventListener('mouseup', off);
-  el.addEventListener('mouseleave', off);
-  el.addEventListener('touchstart', on, { passive: false });
-  el.addEventListener('touchend', off, { passive: false });
-}
-bindHold('btnLeft', 'left');
-bindHold('btnRight', 'right');
-bindHold('btnBoost', 'boost');
+      <div class="rule-item">
+        <h4>💻 PC / Keyboard Controls</h4>
+        <p><strong>Steer Left / Right:</strong> A / D or Left / Right Arrow Keys<br/>
+           <strong>Boost:</strong> Spacebar, Shift, W, or Up Arrow</p>
+      </div>
 
-function pollGamepad() {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  const gp = pads && pads[0];
-  if (!gp) return { gpLeft: false, gpRight: false, gpBoost: false };
-  const axisX = gp.axes[0] || 0;
-  const gpLeft = axisX < -0.25 || gp.buttons[14]?.pressed;
-  const gpRight = axisX > 0.25 || gp.buttons[15]?.pressed;
-  const gpBoost = gp.buttons[0]?.pressed || gp.buttons[5]?.pressed || gp.buttons[7]?.pressed;
-  return { gpLeft, gpRight, gpBoost };
-}
-// --- ARENA STATE & LOCKED ANTI-ZOOM CAMERA (1280x720 VIRTUAL VIEWPORT) ---
-let myId = null, inGame = false, roundOver = false, autoServerTriggered = false;
-let world = { w: 3200, h: 3200 }, barriers = [], food = [], players = {};
-let mapStyle = { theme: 'cyber', bg: '#070a18', accent: '#00f3ff', hazard: '#ff2a85' };
-let localSnake = null, spectateTargetId = null, respawnTimer = null, lastMoveSent = 0;
+      <div class="rule-item">
+        <h4>📱 Touch / On-Screen Controls</h4>
+        <p>Use the bottom-left <strong>◀ / ▶</strong> buttons to steer and the bottom-right <strong>BOOST</strong> button (works with both touchscreens and mouse clicks).</p>
+      </div>
 
-const spectateOverlay = document.getElementById('spectateOverlay');
-const roundOverlay = document.getElementById('roundOverlay');
+      <div class="rule-item">
+        <h4>🕹️ Gamepad / Controller Support</h4>
+        <p>Plug in any Xbox, PlayStation, or USB/Bluetooth controller: use <strong>Left Stick</strong> or <strong>D-Pad</strong> to steer, and <strong>A / Cross, RT, or RB</strong> to boost.</p>
+      </div>
+    </div>
+  </div>
 
-socket.on('connect', () => { myId = socket.id; });
+  <!-- IN-GAME HUD -->
+  <div id="gameHud">
+    <div class="hud-top-left">
+      <div style="font-size:12px; color:#8ea8c3;">
+        <span id="hudRoomLabel">PUBLIC-1</span> • <span id="hudMapLabel">Cyber Laser Core</span>
+      </div>
+      <div style="font-size:16px; font-weight:900; color:#00f3ff; margin-top:2px;">
+        SCORE: <span id="hudScore">0</span> | KILLS: <span id="hudKills">0</span>
+      </div>
+      <button id="leaveMatchBtn" class="small-btn" style="margin-top:6px; background:rgba(255,0,127,0.2); border-color:#ff007f; color:#ff85b3;">
+        ← LEAVE ARENA
+      </button>
+    </div>
 
-// Automatic high-ping detection -> spins up a new public server in same IP country
-setInterval(() => {
-  if (!inGame) return;
-  const t0 = performance.now();
-  socket.emit('pingCheck', () => {
-    const ms = Math.round(performance.now() - t0);
-    document.getElementById('hudPing').textContent = ms + 'ms';
-    if (ms > 230 && !autoServerTriggered && !roundOver) {
-      autoServerTriggered = true;
-      socket.emit('highPingAutoServer', null, res => {
-        if (res?.ok && res.roomId) joinRoom(res.roomId);
-      });
-    }
-  });
-}, 3000);
+    <div id="hudTimer" class="hud-timer-center">05:00</div>
+    <div id="spectateBanner" class="spectate-banner">
+      SPECTATING • RESPAWNING IN <span id="respawnCountdown">5</span>s
+    </div>
 
-function enterArena(res) {
-  inGame = true;
-  roundOver = !!res.roundOver;
-  autoServerTriggered = false;
-  world = res.world;
-  barriers = res.barriers || [];
-  food = res.food || [];
-  mapStyle = {
-    theme: res.mapTheme || 'cyber',
-    bg: res.mapBg || '#070a18',
-    accent: res.mapAccent || '#00f3ff',
-    hazard: res.mapHazard || '#ff2a85'
-  };
-  localSnake = { ...res.player, body: [] };
-  players = { [myId]: localSnake };
-  spectateTargetId = null;
+    <div class="hud-leaderboard">
+      <h4>TOP SERPENTS</h4>
+      <div id="leaderboardList"></div>
+    </div>
 
-  document.getElementById('hudRoom').textContent = res.roomId;
-  document.getElementById('hudMap').textContent = res.mapName;
-  homeScreen.style.display = 'none';
-  hud.style.display = 'block';
-  spectateOverlay.style.display = 'none';
-  roundOverlay.style.display = roundOver ? 'flex' : 'none';
-  SynthMusic.setMode('arena');
-}
+    <div class="touch-controls">
+      <div class="steer-pad">
+        <button id="btnLeft" class="ctrl-btn">◀</button>
+        <button id="btnRight" class="ctrl-btn">▶</button>
+      </div>
+      <button id="btnBoost" class="boost-btn">BOOST</button>
+    </div>
+  </div>
 
-function joinRoom(roomId) {
-  const name = getNick();
-  if (!name) return;
-  socket.emit('joinRoom', { roomId, name }, res => {
-    if (!res.ok) return (homeErr.textContent = res.error);
-    enterArena(res);
-  });
-}
+  <!-- INTERMISSION MAP VOTING MODAL -->
+  <div id="voteModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="modal-header">
+        <div class="modal-title">🗳️ VOTE NEXT ARENA</div>
+        <div id="voteTimerBadge" style="color:#ffbe0b; font-weight:900;">15s</div>
+      </div>
+      <p style="font-size:13px; color:#9bb5d1;">Round complete! All snakes are frozen. Pick the next map:</p>
+      <div id="voteOptionsContainer" class="vote-grid"></div>
+    </div>
+  </div>
 
-socket.on('foodUpdated', f => {
-  const idx = food.findIndex(x => x.id === f.id);
-  if (idx !== -1) food[idx] = f;
-});
+  <div id="toastMsg" class="toast-msg"></div>
 
-socket.on('killFeed', ({ killer }) => {
-  const feed = document.getElementById('killFeed');
-  const pill = document.createElement('div');
-  pill.style.cssText = 'background:rgba(255,42,133,0.9);padding:5px 14px;border-radius:999px;font-size:0.82rem;font-weight:800;';
-  pill.textContent = `${killer} eliminated a snake!`;
-  feed.appendChild(pill);
-  setTimeout(() => pill.remove(), 3000);
-});
+  <script>
+    // ==========================================
+    // RENDER SERVER CONNECTION
+    // ==========================================
+    const RENDER_SERVER_URL = 'https://snake-server-wf2i.onrender.com';
+    const socket = io(RENDER_SERVER_URL, {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000
+    });
 
-socket.on('stateTick', d => {
-  if (!inGame) return;
-  roundOver = !!d.roundOver;
-  players = d.players || {};
-  if (players[myId] && localSnake) {
-    localSnake.score = players[myId].score;
-    localSnake.kills = players[myId].kills;
-    localSnake.length = players[myId].length;
-    localSnake.alive = players[myId].alive;
-    if (localSnake.score > stats.bestScore) { stats.bestScore = localSnake.score; saveLocalStats(); }
-    if (localSnake.kills > stats.totalKills) { stats.totalKills = localSnake.kills; saveLocalStats(); }
-  }
-  document.getElementById('hudScore').textContent = localSnake?.score || 0;
-  document.getElementById('hudKills').textContent = localSnake?.kills || 0;
+    // ==========================================
+    // PROCEDURAL WEB AUDIO SYNTH MUSIC
+    // ==========================================
+    class NeonSynthAudio {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.mode = 'HOME'; // 'HOME' or 'ARENA'
+        this.step = 0;
+        this.intervalId = null;
+      }
 
-  const secs = Math.ceil((d.timeLeftMs || 0) / 1000);
-  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
-  const ss = String(secs % 60).padStart(2, '0');
-  document.getElementById('hudTime').textContent = `${mm}:${ss}`;
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+        if (!this.intervalId) {
+          this.intervalId = setInterval(() => this.tick(), 230);
+        }
+      }
 
-  const lb = document.getElementById('arenaLbList');
-  lb.innerHTML = (d.leaderboard || []).map((p, i) =>
-    `<div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.06);"><span>#${i + 1} ${p.name}</span><strong style="color:var(--gold);">${p.score}</strong></div>`
-  ).join('');
-});
+      setMode(newMode) {
+        this.mode = newMode;
+        this.step = 0;
+      }
 
-socket.on('startSpectate', ({ targetId, respawnInMs }) => {
-  if (localSnake) { localSnake.alive = false; localSnake.body = []; }
-  spectateTargetId = targetId;
-  spectateOverlay.style.display = 'block';
-  const btn = document.getElementById('respawnBtn');
-  btn.disabled = true;
-  let left = Math.ceil((respawnInMs || 5000) / 1000);
-  btn.textContent = `Respawn in ${left}s`;
-  clearInterval(respawnTimer);
-  respawnTimer = setInterval(() => {
-    left--;
-    if (left <= 0) {
-      clearInterval(respawnTimer);
-      btn.disabled = false;
-      btn.textContent = 'RESPAWN NOW';
-    } else {
-      btn.textContent = `Respawn in ${left}s`;
-    }
-  }, 1000);
-});
+      toggle() {
+        this.init();
+        this.enabled = !this.enabled;
+        return this.enabled;
+      }
 
-document.getElementById('respawnBtn').onclick = () => {
-  socket.emit('respawn');
-  spectateOverlay.style.display = 'none';
-  spectateTargetId = null;
-  if (localSnake) {
-    localSnake.alive = true;
-    localSnake.body = [];
-    localSnake.length = 22;
-    localSnake.score = 0;
-  }
-};
+      tick() {
+        if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
 
-socket.on('roundEnded', ({ leaderboard, maps, votes }) => {
-  roundOver = true;
-  spectateOverlay.style.display = 'none';
-  roundOverlay.style.display = 'flex';
-  if (leaderboard?.[0]?.id === myId) { stats.wins = (stats.wins || 0) + 1; saveLocalStats(); }
-  document.getElementById('roundWinnerList').innerHTML = (leaderboard || []).slice(0, 5).map((p, i) =>
-    `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.08);"><span>#${i + 1} <strong>${p.name}</strong></span><span>${p.score} pts (${p.kills} K)</span></div>`
-  ).join('');
-  const grid = document.getElementById('mapVoteGrid');
-  const counts = {};
-  Object.values(votes || {}).forEach(id => counts[id] = (counts[id] || 0) + 1);
-  grid.innerHTML = (maps || []).map(m =>
-    `<button class="btn-ghost" onclick="socket.emit('voteMap','${m.id}')">${m.name} (${counts[m.id] || 0})</button>`
-  ).join('');
-});
+        const homeNotes = [130.81, 164.81, 196.0, 246.94, 196.0, 164.81, 146.83, 196.0];
+        const arenaNotes = [110.0, 110.0, 146.83, 164.81, 130.81, 130.81, 196.0, 164.81];
+        const scale = this.mode === 'ARENA' ? arenaNotes : homeNotes;
+        const freq = scale[this.step % scale.length];
 
-socket.on('intermissionTick', ({ nextRoundInMs, votes }) => {
-  document.getElementById('roundTimerTxt').textContent = `Next game starts in ${Math.ceil(nextRoundInMs / 1000)}s`;
-  const counts = {};
-  Object.values(votes || {}).forEach(id => counts[id] = (counts[id] || 0) + 1);
-  document.querySelectorAll('#mapVoteGrid button').forEach(b => {
-    const mId = b.getAttribute('onclick').split("'")[1];
-    const base = b.textContent.split(' (')[0];
-    b.textContent = `${base} (${counts[mId] || 0})`;
-  });
-});
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = this.mode === 'ARENA' ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
 
-socket.on('roundStarted', d => {
-  roundOver = false;
-  roundOverlay.style.display = 'none';
-  spectateOverlay.style.display = 'none';
-  barriers = d.barriers || [];
-  food = d.food || [];
-  players = d.players || {};
-  mapStyle = { theme: d.mapTheme, bg: d.mapBg, accent: d.mapAccent, hazard: d.mapHazard };
-  document.getElementById('hudMap').textContent = d.mapName;
-  if (players[myId]) localSnake = { ...players[myId], body: [] };
-});
+        gain.gain.setValueAtTime(0.035, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.2);
 
-socket.on('serverRotating', ({ msg }) => {
-  alert(msg || 'Server refreshed!');
-  location.reload();
-});
-// --- COLLISION & MOVEMENT ---
-function hitsBarrier(x, y, pad = 14) {
-  if (x < pad || y < pad || x > world.w - pad || y > world.h - pad) return true;
-  return barriers.some(b => x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad && y < b.y + b.h + pad);
-}
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
 
-function updateLocal(now) {
-  // Freeze completely when time is over
-  if (!inGame || roundOver || !localSnake || !localSnake.alive) return;
-  if (players[myId] && localSnake.body.length === 0) {
-    localSnake.x = players[myId].x;
-    localSnake.y = players[myId].y;
-  }
-
-  const { gpLeft, gpRight, gpBoost } = pollGamepad();
-  const turnL = inputState.left || gpLeft;
-  const turnR = inputState.right || gpRight;
-  const isBoosting = (inputState.boost || gpBoost) && localSnake.length > 22;
-
-  if (turnL) localSnake.angle -= 0.068;
-  if (turnR) localSnake.angle += 0.068;
-
-  const speed = isBoosting ? 6.5 : 4.2;
-  if (isBoosting && Math.random() < 0.16) localSnake.length--;
-
-  localSnake.x += Math.cos(localSnake.angle) * speed;
-  localSnake.y += Math.sin(localSnake.angle) * speed;
-  localSnake.body.unshift({ x: localSnake.x, y: localSnake.y });
-  while (localSnake.body.length > localSnake.length) localSnake.body.pop();
-
-  if (hitsBarrier(localSnake.x, localSnake.y, 14)) {
-    localSnake.alive = false;
-    socket.emit('playerDied', { killerId: null });
-    return;
-  }
-
-  // Snake-on-snake elimination check
-  for (const id in players) {
-    if (id === myId) continue;
-    const other = players[id];
-    if (!other.alive || !other.body) continue;
-    for (let i = 0; i < other.body.length; i += 2) {
-      if (Math.hypot(localSnake.x - other.body[i].x, localSnake.y - other.body[i].y) < 16) {
-        localSnake.alive = false;
-        socket.emit('playerDied', { killerId: id });
-        return;
+        this.step++;
       }
     }
-  }
 
-  for (const f of food) {
-    if (Math.hypot(localSnake.x - f.x, localSnake.y - f.y) < 21) {
-      socket.emit('eatFood', f.id);
-    }
-  }
+    const synth = new NeonSynthAudio();
+    document.addEventListener('pointerdown', () => synth.init(), { once: true });
 
-  if (now - lastMoveSent > 45) {
-    lastMoveSent = now;
-    socket.emit('playerMove', {
-      x: localSnake.x, y: localSnake.y, angle: localSnake.angle, body: localSnake.body
+    const musicToggleBtn = document.getElementById('musicToggleBtn');
+    musicToggleBtn.addEventListener('click', () => {
+      const on = synth.toggle();
+      musicToggleBtn.textContent = on ? '🎵 MUSIC: ON' : '🔇 MUSIC: OFF';
     });
-  }
-}
 
-// --- RICH ARENA GRAPHICS & LOCKED FAIR-VIEW CAMERA ---
-function drawDetailedBarrier(b, now) {
-  ctx.save();
-  const pulse = 0.75 + 0.25 * Math.sin(now / 180);
-  ctx.fillStyle = '#121833';
-  ctx.fillRect(b.x, b.y, b.w, b.h);
+    // ==========================================
+    // STATS & 12-CHARACTER ACCOUNT TRANSFER
+    // ==========================================
+    const STORAGE_KEY = 'neon_serpent_stats_v1';
+    let playerStats = {
+      bestScore: 0,
+      totalKills: 0,
+      roundWins: 0
+    };
 
-  // Diagonal hazard stripes inside barrier
-  ctx.strokeStyle = mapStyle.hazard;
-  ctx.globalAlpha = 0.25;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  for (let i = -b.h; i < b.w; i += 22) {
-    ctx.moveTo(b.x + Math.max(0, i), b.y + Math.max(0, -i));
-    ctx.lineTo(b.x + Math.min(b.w, i + b.h), b.y + Math.min(b.h, b.h - i));
-  }
-  ctx.stroke();
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved) playerStats = { ...playerStats, ...saved };
+    } catch (e) {}
 
-  // Outer glowing energy frame
-  ctx.globalAlpha = pulse;
-  ctx.shadowColor = mapStyle.hazard;
-  ctx.shadowBlur = 16;
-  ctx.strokeStyle = mapStyle.hazard;
-  ctx.lineWidth = 3.5;
-  ctx.strokeRect(b.x, b.y, b.w, b.h);
-  ctx.restore();
-}
-
-function drawSnake(s, isMe) {
-  if (!s || !s.alive) return;
-  const pts = isMe ? s.body : (s.body || []);
-  for (let i = pts.length - 1; i >= 0; i--) {
-    ctx.beginPath();
-    ctx.arc(pts[i].x, pts[i].y, i === 0 ? 12.5 : 10, 0, Math.PI * 2);
-    ctx.fillStyle = s.color || '#00f3ff';
-    ctx.fill();
-  }
-
-  // Head & glowing eyes
-  ctx.beginPath();
-  ctx.arc(s.x, s.y, 13, 0, Math.PI * 2);
-  ctx.fillStyle = s.color || '#00f3ff';
-  ctx.fill();
-
-  const ang = s.angle || 0;
-  const ex1 = s.x + Math.cos(ang - 0.5) * 7, ey1 = s.y + Math.sin(ang - 0.5) * 7;
-  const ex2 = s.x + Math.cos(ang + 0.5) * 7, ey2 = s.y + Math.sin(ang + 0.5) * 7;
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.arc(ex1, ey1, 3, 0, Math.PI * 2);
-  ctx.arc(ex2, ey2, 3, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(s.name || 'Pilot', s.x, s.y - 22);
-}
-
-function loop(now) {
-  updateLocal(now);
-  ctx.fillStyle = mapStyle.bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  let camX = world.w / 2, camY = world.h / 2;
-  if (localSnake && localSnake.alive) {
-    camX = localSnake.x; camY = localSnake.y;
-  } else if (spectateTargetId && players[spectateTargetId]?.alive) {
-    camX = players[spectateTargetId].x; camY = players[spectateTargetId].y;
-    document.getElementById('spectateInfo').textContent = `Spectating: ${players[spectateTargetId].name}`;
-  } else {
-    const aliveList = Object.values(players).filter(p => p.alive);
-    if (aliveList.length) {
-      spectateTargetId = aliveList[0].id;
-      camX = aliveList[0].x; camY = aliveList[0].y;
+    function saveStats() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(playerStats));
+      document.getElementById('statBestScore').textContent = playerStats.bestScore;
+      document.getElementById('statTotalKills').textContent = playerStats.totalKills;
+      document.getElementById('statRoundWins').textContent = playerStats.roundWins;
     }
-  }
+    saveStats();
 
-  // ANTI-ZOOM LOCK: Always render fixed 1280x720 virtual camera view regardless of browser zoom
-  const fairScale = Math.max(canvas.width / 1280, canvas.height / 720);
-  ctx.save();
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.scale(fairScale, fairScale);
-  ctx.translate(-camX, -camY);
+    function showToast(msg) {
+      const t = document.getElementById('toastMsg');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => {
+        t.style.display = 'none';
+      }, 2800);
+    }
 
-  // Decorative arena floor tiles & ambient rings
-  ctx.strokeStyle = mapStyle.accent + '14';
-  ctx.lineWidth = 1.5;
-  for (let x = 0; x <= world.w; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, world.h); ctx.stroke(); }
-  for (let y = 0; y <= world.h; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(world.w, y); ctx.stroke(); }
+    // Generate a fresh random 12-character transfer code encoding current stats every time
+    function generateTransferCode(stats) {
+      const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const salt = Math.floor(Math.random() * 1024);
+      const payload = [
+        Math.min(99999, stats.bestScore),
+        Math.min(9999, stats.totalKills),
+        Math.min(999, stats.roundWins),
+        salt
+      ];
+      // Pack into 12-char base-32 string with random salt so each click produces a fresh 12-char code
+      let num =
+        BigInt(payload[3]) * 1000000000000n +
+        BigInt(payload[0]) * 10000000n +
+        BigInt(payload[1]) * 1000n +
+        BigInt(payload[2]);
 
-  ctx.strokeStyle = mapStyle.accent + '22';
-  ctx.lineWidth = 4;
-  [450, 950, 1450].forEach(rad => {
-    ctx.beginPath(); ctx.arc(world.w / 2, world.h / 2, rad, 0, Math.PI * 2); ctx.stroke();
-  });
+      let code = '';
+      for (let i = 0; i < 12; i++) {
+        const rem = Number(num % 32n);
+        code = charset[rem] + code;
+        num = num / 32n;
+      }
+      return code;
+    }
 
-  // Outer perimeter hazard wall
-  ctx.strokeStyle = mapStyle.hazard;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(0, 0, world.w, world.h);
+    function decodeTransferCode(code) {
+      const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const clean = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (clean.length !== 12) return null;
+      let num = 0n;
+      for (let i = 0; i < 12; i++) {
+        const idx = charset.indexOf(clean[i]);
+        if (idx === -1) return null;
+        num = num * 32n + BigInt(idx);
+      }
+      const roundWins = Number(num % 1000n);
+      num /= 1000n;
+      const totalKills = Number(num % 10000n);
+      num /= 10000n;
+      const bestScore = Number(num % 100000n);
+      return { bestScore, totalKills, roundWins };
+    }
 
-  // Detailed kill barriers
-  barriers.forEach(b => drawDetailedBarrier(b, now));
+    document.getElementById('revealCodeBtn').addEventListener('click', () => {
+      const freshCode = generateTransferCode(playerStats);
+      const box = document.getElementById('revealedCodeBox');
+      box.textContent = freshCode;
+      box.style.display = 'block';
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(freshCode).catch(() => {});
+      }
+      showToast('Fresh 12-char transfer code generated & copied!');
+    });
 
-  // Glowing energy food orbs
-  food.forEach(f => {
-    ctx.beginPath();
-    ctx.arc(f.x, f.y, f.value > 10 ? 8.5 : 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = f.color || '#ffd166';
-    ctx.fill();
-  });
+    document.getElementById('importCodeBtn').addEventListener('click', () => {
+      const raw = document.getElementById('importCodeInput').value;
+      const decoded = decodeTransferCode(raw);
+      if (!decoded) {
+        showToast('Invalid 12-character code.');
+        return;
+      }
+      playerStats = decoded;
+      saveStats();
+      document.getElementById('importCodeInput').value = '';
+      showToast('Account stats restored!');
+    });
 
-  // Snakes
-  Object.values(players).forEach(p => { if (p.id !== myId) drawSnake(p, false); });
-  if (localSnake && localSnake.alive) drawSnake(localSnake, true);
+    document.getElementById('resetStatsBtn').addEventListener('click', () => {
+      playerStats = { bestScore: 0, totalKills: 0, roundWins: 0 };
+      saveStats();
+      document.getElementById('revealedCodeBox').style.display = 'none';
+      showToast('All stats reset to 0.');
+    });
 
-  ctx.restore();
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
-</script>
+    // ==========================================
+    // MODALS & NAVIGATION
+    // ==========================================
+    function openModal(id) {
+      document.getElementById(id).classList.add('active');
+    }
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('active');
+    }
+
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
+    });
+
+    document.getElementById('openRulesBtn').addEventListener('click', () => openModal('rulesModal'));
+    document.getElementById('openControlsBtn').addEventListener('click', () => openModal('controlsModal'));
+
+    function getNicknameOrGuest() {
+      const input = document.getElementById('nicknameInput');
+      let val = (input.value || '').trim();
+      if (!val) {
+        val = `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+        input.value = val;
+      }
+      return val;
+    }
+
+    // ==========================================
+    // SERVER BROWSER & INSTANT QUICK PLAY
+    // ==========================================
+    let detectedCountry = 'Canada';
+    let cachedServers = [
+      {
+        id: 'PUBLIC-1',
+        country: 'Canada',
+        mapName: 'Cyber Laser Core',
+        mapIndex: 0,
+        mapTheme: {
+          bg: '#070b14',
+          border: '#00f3ff',
+          barrierColor: '#ff0055',
+          barriers: [
+            { x: 850, y: 700, w: 420, h: 36 },
+            { x: 1930, y: 700, w: 420, h: 36 },
+            { x: 1582, y: 1150, w: 36, h: 900 }
+          ]
+        },
+        humans: 0,
+        maxHumans: 30,
+        previewSnakes: []
+      }
+    ];
+
+    function renderServerList() {
+      document.getElementById('detectedRegionLabel').textContent = detectedCountry;
+      const container = document.getElementById('serverListContainer');
+      container.innerHTML = '';
+
+      cachedServers.forEach((srv) => {
+        const card = document.createElement('div');
+        card.className = 'server-card';
+
+        const miniCanvas = document.createElement('canvas');
+        miniCanvas.width = 64;
+        miniCanvas.height = 64;
+        miniCanvas.className = 'server-minimap';
+        drawMiniMapPreview(miniCanvas, srv);
+
+        const info = document.createElement('div');
+        info.className = 'server-info';
+        info.innerHTML = `
+          <div class="server-name">${srv.id} • ${srv.country}</div>
+          <div class="server-meta">Map: ${srv.mapName} | Players: ${srv.humans}/${srv.maxHumans}</div>
+        `;
+
+        const joinBtn = document.createElement('button');
+        joinBtn.className = 'small-btn';
+        joinBtn.textContent = 'JOIN';
+        joinBtn.onclick = () => {
+          const nickname = getNicknameOrGuest();
+          closeModal('serverModal');
+          socket.emit('join_specific_room', { roomId: srv.id, nickname });
+        };
+
+        card.appendChild(miniCanvas);
+        card.appendChild(info);
+        card.appendChild(joinBtn);
+        container.appendChild(card);
+      });
+    }
+
+    function drawMiniMapPreview(canvas, srv) {
+      const ctx = canvas.getContext('2d');
+      const theme = srv.mapTheme || { bg: '#070b14', border: '#00f3ff', barrierColor: '#ff0055', barriers: [] };
+      const scale = 64 / 3200;
+
+      ctx.fillStyle = theme.bg;
+      ctx.fillRect(0, 0, 64, 64);
+
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, 62, 62);
+
+      ctx.fillStyle = theme.barrierColor;
+      (theme.barriers || []).forEach((b) => {
+        ctx.fillRect(b.x * scale, b.y * scale, Math.max(2, b.w * scale), Math.max(2, b.h * scale));
+      });
+
+      (srv.previewSnakes || []).forEach((s) => {
+        ctx.fillStyle = s.color || '#00f3ff';
+        ctx.beginPath();
+        ctx.arc(s.x * scale, s.y * scale, 2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // Clicking QUICK PLAY opens server picker popup immediately with pre-populated servers
+    document.getElementById('quickPlayBtn').addEventListener('click', () => {
+      getNicknameOrGuest();
+      renderServerList();
+      openModal('serverModal');
+      if (socket.connected) {
+        socket.emit('get_servers');
+      }
+    });
+
+    document.getElementById('refreshServersBtn').addEventListener('click', () => {
+      socket.emit('get_servers');
+      showToast('Refreshing live servers...');
+    });
+
+    document.getElementById('joinRandomBtn').addEventListener('click', () => {
+      const nickname = getNicknameOrGuest();
+      closeModal('serverModal');
+      socket.emit('join_random', { nickname });
+    });
+
+    document.getElementById('autoLowPingBtn').addEventListener('click', () => {
+      const nickname = getNicknameOrGuest();
+      closeModal('serverModal');
+      socket.emit('join_low_ping', { nickname });
+    });
+
+    socket.on('welcome_info', (data) => {
+      if (data.country) detectedCountry = data.country;
+      if (Array.isArray(data.servers) && data.servers.length > 0) {
+        cachedServers = data.servers;
+      }
+      renderServerList();
+    });
+
+    socket.on('server_list', (data) => {
+      if (data.country) detectedCountry = data.country;
+      if (Array.isArray(data.servers) && data.servers.length > 0) {
+        cachedServers = data.servers;
+      }
+      renderServerList();
+    });
+
+    // ==========================================
+    // GAME STATE, PING AUTO-SCALING & CONTROLS
+    // ==========================================
+    let inGame = false;
+    let myPlayerId = null;
+    let arenaSize = 3200;
+    let allMaps = [];
+    let currentGameState = null;
+    let highPingStrikes = 0;
+    let hasVotedThisRound = false;
+
+    socket.on('joined_room', (data) => {
+      inGame = true;
+      myPlayerId = data.playerId;
+      arenaSize = data.arenaSize || 3200;
+      allMaps = data.maps || [];
+      highPingStrikes = 0;
+      hasVotedThisRound = false;
+
+      document.getElementById('homeScreen').style.display = 'none';
+      document.getElementById('gameHud').style.display = 'block';
+      document.getElementById('pingBadge').style.display = 'block';
+      document.getElementById('hudRoomLabel').textContent = `${data.roomId} (${data.country})`;
+      document.getElementById('hudMapLabel').textContent = data.map.name;
+      synth.setMode('ARENA');
+    });
+
+    document.getElementById('leaveMatchBtn').addEventListener('click', () => {
+      socket.emit('leave_room');
+      inGame = false;
+      currentGameState = null;
+      document.getElementById('gameHud').style.display = 'none';
+      document.getElementById('pingBadge').style.display = 'none';
+      closeModal('voteModal');
+      document.getElementById('homeScreen').style.display = 'flex';
+      synth.setMode('HOME');
+      socket.emit('get_servers');
+    });
+
+    // Ping monitor & >230ms automatic regional scaling
+    setInterval(() => {
+      if (!socket.connected) return;
+      socket.emit('ping_check', Date.now());
+    }, 3000);
+
+    socket.on('pong_check', (sentTime) => {
+      const ping = Date.now() - sentTime;
+      const badge = document.getElementById('pingBadge');
+      badge.textContent = `PING: ${ping} ms`;
+      badge.style.color = ping > 230 ? '#ff007f' : '#00f3ff';
+
+      if (inGame && ping > 230) {
+        highPingStrikes++;
+        if (highPingStrikes >= 3) {
+          highPingStrikes = 0;
+          showToast(`High ping (${ping}ms) detected — switching to regional low-ping server...`);
+          socket.emit('join_low_ping', { nickname: getNicknameOrGuest() });
+        }
+      } else {
+        highPingStrikes = 0;
+      }
+    });
+
+    socket.on('kill_credit', (data) => {
+      playerStats.totalKills += 1;
+      if (data.score > playerStats.bestScore) playerStats.bestScore = data.score;
+      saveStats();
+      showToast(`Eliminated ${data.victim}! (+100)`);
+    });
+
+    socket.on('round_win', (data) => {
+      playerStats.roundWins += 1;
+      if (data.score > playerStats.bestScore) playerStats.bestScore = data.score;
+      saveStats();
+      showToast('🏆 ROUND VICTORY! +1 Round Win');
+    });
+
+    socket.on('round_started', (data) => {
+      hasVotedThisRound = false;
+      closeModal('voteModal');
+      document.getElementById('hudMapLabel').textContent = data.map.name;
+      showToast(`New Round: ${data.map.name}`);
+    });
+
+    socket.on('game_state', (state) => {
+      currentGameState = state;
+      if (!inGame) return;
+
+      const mins = String(Math.floor(state.timer / 60)).padStart(2, '0');
+      const secs = String(state.timer % 60).padStart(2, '0');
+      document.getElementById('hudTimer').textContent = `${mins}:${secs}`;
+      document.getElementById('hudMapLabel').textContent = state.map.name;
+
+      const me = state.snakes.find((s) => s.id === myPlayerId);
+      if (me) {
+        document.getElementById('hudScore').textContent = me.score;
+        document.getElementById('hudKills').textContent = me.kills;
+        if (me.score > playerStats.bestScore) {
+          playerStats.bestScore = me.score;
+          saveStats();
+        }
+
+        const specBanner = document.getElementById('spectateBanner');
+        if (!me.alive) {
+          specBanner.style.display = 'block';
+          document.getElementById('respawnCountdown').textContent = me.respawnTimer;
+        } else {
+          specBanner.style.display = 'none';
+        }
+      }
+
+      // Leaderboard
+      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 6);
+      const lbEl = document.getElementById('leaderboardList');
+      lbEl.innerHTML = sorted
+        .map(
+          (s, idx) =>
+            `<div class="lb-row" style="${s.id === myPlayerId ? 'color:#00f3ff;font-weight:800;' : ''}">
+              <span>${idx + 1}. ${s.name}</span>
+              <span>${s.score}</span>
+            </div>`
+        )
+        .join('');
+
+      // Intermission Voting Modal
+      if (state.phase === 'VOTING') {
+        openModal('voteModal');
+        document.getElementById('voteTimerBadge').textContent = `${state.timer}s`;
+        renderVoteOptions(state);
+      } else {
+        closeModal('voteModal');
+      }
+    });
+
+    function renderVoteOptions(state) {
+      const container = document.getElementById('voteOptionsContainer');
+      const mapsToShow = allMaps.length > 0 ? allMaps : [
+        { name: 'Cyber Laser Core' },
+        { name: 'Plasma Reactor' },
+        { name: 'Emerald Temple' },
+        { name: 'Nebula Void' },
+        { name: 'Solar Foundry' }
+      ];
+
+      container.innerHTML = '';
+      mapsToShow.forEach((m, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'vote-option';
+        btn.innerHTML = `<span>${m.name}</span><span>${state.votes[idx] || 0} VOTES</span>`;
+        btn.onclick = () => {
+          if (!hasVotedThisRound) {
+            hasVotedThisRound = true;
+            socket.emit('cast_vote', { mapIndex: idx });
+            showToast(`Voted for ${m.name}!`);
+          }
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    // ==========================================
+    // INPUT HANDLING (KEYBOARD, TOUCH/MOUSE, GAMEPAD)
+    // ==========================================
+    const inputState = { left: false, right: false, boost: false };
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowLeft', 'KeyA'].includes(e.code)) inputState.left = true;
+      if (['ArrowRight', 'KeyD'].includes(e.code)) inputState.right = true;
+      if (['Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'KeyW'].includes(e.code)) {
+        inputState.boost = true;
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (['ArrowLeft', 'KeyA'].includes(e.code)) inputState.left = false;
+      if (['ArrowRight', 'KeyD'].includes(e.code)) inputState.right = false;
+      if (['Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'KeyW'].includes(e.code)) {
+        inputState.boost = false;
+      }
+    });
+
+    function bindHoldButton(el, key) {
+      const press = (e) => {
+        e.preventDefault();
+        inputState[key] = true;
+        el.classList.add('pressed');
+      };
+      const release = (e) => {
+        e.preventDefault();
+        inputState[key] = false;
+        el.classList.remove('pressed');
+      };
+      el.addEventListener('pointerdown', press);
+      el.addEventListener('pointerup', release);
+      el.addEventListener('pointerleave', release);
+      el.addEventListener('pointercancel', release);
+    }
+
+    bindHoldButton(document.getElementById('btnLeft'), 'left');
+    bindHoldButton(document.getElementById('btnRight'), 'right');
+    bindHoldButton(document.getElementById('btnBoost'), 'boost');
+
+    function pollGamepadAndSendInput() {
+      if (!inGame) return;
+
+      let gpSteer = 0;
+      let gpBoost = false;
+
+      const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const gp of gamepads) {
+        if (!gp) continue;
+        const axisX = gp.axes[0] || 0;
+        if (axisX < -0.25 || (gp.buttons[14] && gp.buttons[14].pressed)) gpSteer = -1;
+        else if (axisX > 0.25 || (gp.buttons[15] && gp.buttons[15].pressed)) gpSteer = 1;
+
+        if (
+          (gp.buttons[0] && gp.buttons[0].pressed) ||
+          (gp.buttons[5] && gp.buttons[5].pressed) ||
+          (gp.buttons[7] && gp.buttons[7].pressed)
+        ) {
+          gpBoost = true;
+        }
+      }
+
+      let steer = gpSteer;
+      if (steer === 0) {
+        if (inputState.left && !inputState.right) steer = -1;
+        else if (inputState.right && !inputState.left) steer = 1;
+      }
+
+      const boosting = inputState.boost || gpBoost;
+      socket.emit('player_input', { steer, boosting });
+    }
+
+    setInterval(pollGamepadAndSendInput, 33);
+
+    // ==========================================
+    // ANTI-ZOOM FAIR-VIEW CAMERA RENDERER (LOCKED 1280x720 VIRTUAL VIEWPORT)
+    // ==========================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const VIRTUAL_W = 1280;
+    const VIRTUAL_H = 720;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    let camX = 1600;
+    let camY = 1600;
+
+    function renderLoop(timestamp) {
+      ctx.save();
+
+      // Calculate fair-view scale so zooming browser out NEVER reveals extra map area
+      const scaleX = canvas.width / VIRTUAL_W;
+      const scaleY = canvas.height / VIRTUAL_H;
+      const fairScale = Math.max(scaleX, scaleY);
+
+      ctx.scale(fairScale, fairScale);
+      const viewW = canvas.width / fairScale;
+      const viewH = canvas.height / fairScale;
+
+      if (!inGame || !currentGameState) {
+        // Animated Neon Home Background
+        ctx.fillStyle = '#060913';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        ctx.strokeStyle = 'rgba(0, 243, 255, 0.08)';
+        ctx.lineWidth = 1;
+        const offset = (timestamp * 0.03) % 60;
+        for (let x = -60 + offset; x < viewW; x += 60) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, viewH);
+          ctx.stroke();
+        }
+        for (let y = -60 + offset; y < viewH; y += 60) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(viewW, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+        requestAnimationFrame(renderLoop);
+        return;
+      }
+
+      const state = currentGameState;
+      const map = state.map;
+
+      // Determine camera focus (self if alive, or spectate target)
+      const me = state.snakes.find((s) => s.id === myPlayerId);
+      let focusSnake = me && me.alive ? me : null;
+      if (!focusSnake && me && me.spectateTargetId) {
+        focusSnake = state.snakes.find((s) => s.id === me.spectateTargetId && s.alive);
+      }
+      if (!focusSnake) {
+        focusSnake = state.snakes.find((s) => s.alive);
+      }
+
+      if (focusSnake) {
+        camX += (focusSnake.x - camX) * 0.18;
+        camY += (focusSnake.y - camY) * 0.18;
+      }
+
+      ctx.fillStyle = map.bg;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      ctx.translate(viewW / 2 - camX, viewH / 2 - camY);
+
+      // Arena Grid
+      ctx.strokeStyle = map.grid;
+      ctx.lineWidth = 1.5;
+      const gridStep = 100;
+      const startX = Math.max(0, Math.floor((camX - viewW / 2) / gridStep) * gridStep);
+      const endX = Math.min(arenaSize, camX + viewW / 2 + gridStep);
+      const startY = Math.max(0, Math.floor((camY - viewH / 2) / gridStep) * gridStep);
+      const endY = Math.min(arenaSize, camY + viewH / 2 + gridStep);
+
+      for (let x = startX; x <= endX; x += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(x, startY);
+        ctx.lineTo(x, endY);
+        ctx.stroke();
+      }
+      for (let y = startY; y <= endY; y += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(startX, y);
+        ctx.lineTo(endX, y);
+        ctx.stroke();
+      }
+
+      // Arena Outer Border
+      ctx.strokeStyle = map.border;
+      ctx.lineWidth = 10;
+      ctx.shadowColor = map.border;
+      ctx.shadowBlur = 18;
+      ctx.strokeRect(0, 0, arenaSize, arenaSize);
+      ctx.shadowBlur = 0;
+
+      // Glowing Kill Barriers
+      for (const b of map.barriers) {
+        ctx.fillStyle = map.barrierColor;
+        ctx.shadowColor = map.barrierGlow;
+        ctx.shadowBlur = 20;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      }
+      ctx.shadowBlur = 0;
+
+      // Food Orbs
+      for (const f of state.foods) {
+        if (Math.abs(f.x - camX) > viewW * 0.65 || Math.abs(f.y - camY) > viewH * 0.65) continue;
+        ctx.fillStyle = f.color;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Snakes
+      for (const s of state.snakes) {
+        if (!s.alive || !s.segments || s.segments.length === 0) continue;
+
+        for (let i = s.segments.length - 1; i >= 0; i--) {
+          const seg = s.segments[i];
+          ctx.fillStyle = i % 2 === 0 ? s.skin.primary : s.skin.secondary;
+          if (s.boosting && i === 0) {
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 16;
+          }
+          ctx.beginPath();
+          ctx.arc(seg.x, seg.y, i === 0 ? 14 : 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        // Eyes on head
+        const head = s.segments[0];
+        const eyeOffset = 5;
+        const ex1 = head.x + Math.cos(s.angle - 0.6) * eyeOffset;
+        const ey1 = head.y + Math.sin(s.angle - 0.6) * eyeOffset;
+        const ex2 = head.x + Math.cos(s.angle + 0.6) * eyeOffset;
+        const ey2 = head.y + Math.sin(s.angle + 0.6) * eyeOffset;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex1, ey1, 3.2, 0, Math.PI * 2);
+        ctx.arc(ex2, ey2, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Nickname Tag
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.name, head.x, head.y - 22);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(renderLoop);
+    }
+
+    requestAnimationFrame(renderLoop);
+  </script>
 </body>
 </html>
