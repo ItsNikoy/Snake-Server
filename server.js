@@ -221,7 +221,7 @@ async function detectCountry(socket) {
         if (hdr && hdr !== 'XX') return String(hdr).toUpperCase();
         const rawIp = (socket.handshake.headers['x-forwarded-for'] || socket.handshake.address || '').split(',')[0].trim();
         if (!rawIp || rawIp === '::1' || rawIp.startsWith('127.')) return 'Canada';
-        const res = await fetch(`https://ipapi.co{rawIp}/country_name/`);
+        const res = await fetch('https://ipapi.co/' + rawIp + '/country_name/');
         if (res.ok) {
             const txt = (await res.text()).trim();
             if (txt && txt.length < 40 && !txt.includes('Undefined')) return txt;
