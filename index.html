@@ -4,12 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Multiplayer Arcade Snake</title>
-    <!-- Connect to working Socket.io Library -->
     <script src="https://socket.io"></script>
     <style>
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
         body {
             background: linear-gradient(135deg, #183049 0%, #1e1e24 100%);
             color: #ffffff;
@@ -39,30 +36,12 @@
             font-weight: bold;
             font-size: 16px;
         }
-        #exit-btn {
-            color: #a0aec0;
-            cursor: pointer;
-            user-select: none;
-        }
-        #score-display {
-            color: #00ffcc;
-            font-size: 18px;
-            letter-spacing: 1px;
-        }
-        #high-score {
-            color: #a0aec0;
-        }
-        #arena-container {
-            position: relative;
-            width: 100%;
-            aspect-ratio: 16 / 9;
-        }
-        canvas {
-            width: 100%;
-            height: 100%;
-            background-color: #0c1624;
-            display: block;
-        }
+        #exit-btn { color: #a0aec0; cursor: pointer; user-select: none; }
+        #exit-btn:hover { color: #ff7675; }
+        #score-display { color: #00ffcc; font-size: 18px; letter-spacing: 1px; }
+        #high-score { color: #a0aec0; }
+        #arena-container { position: relative; width: 100%; aspect-ratio: 16 / 9; }
+        canvas { width: 100%; height: 100%; background-color: #0c1624; display: block; }
         #connection-toast {
             position: absolute;
             bottom: 15px;
@@ -78,16 +57,12 @@
     </style>
 </head>
 <body>
-
     <div id="game-wrapper">
-        <!-- Top Status Bar Interface -->
         <div id="top-bar">
-            <div id="exit-btn">X Exit</div>
+            <div id="exit-btn">↻ Reset</div>
             <div id="score-display">SCORE: <span id="current-score">0</span></div>
             <div id="high-score">HI <span id="hi-val">0</span></div>
         </div>
-        
-        <!-- Big Multi-Food Arena -->
         <div id="arena-container">
             <canvas id="gameCanvas"></canvas>
             <div id="connection-toast">Connecting to Render server...</div>
@@ -100,11 +75,12 @@
         const toast = document.getElementById('connection-toast');
         const scoreDisplay = document.getElementById('current-score');
         const hiDisplay = document.getElementById('hi-val');
+        const exitBtn = document.getElementById('exit-btn');
 
-        // Layout Scaling Constants
-        const GRID_COUNT_X = 64; 
-        const GRID_COUNT_Y = 36; 
+        const GRID_COUNT_X = 64;
+        const GRID_COUNT_Y = 36;
         let tileSize = 0;
+        let inputLocked = false;
 
         function resizeCanvas() {
             canvas.width = canvas.parentElement.clientWidth;
@@ -113,7 +89,6 @@
         }
         window.addEventListener('resize', resizeCanvas);
 
-        // Your exact live Render server connection link
         const socket = io("https://onrender.com");
 
         let currentPlayers = {};
@@ -126,10 +101,8 @@
             body: []
         };
         let tailLength = 5;
-
-        // Massive Chaotic Food Spawns Array
         let foodArray = [];
-        const TOTAL_FOOD_COUNT = 150; 
+        const TOTAL_FOOD_COUNT = 150;
 
         function spawnInitialFood() {
             foodArray = [];
@@ -141,13 +114,32 @@
             }
         }
 
+        function resetSnake() {
+            localSnake.x = Math.floor(Math.random() * (GRID_COUNT_X - 10)) + 5;
+            localSnake.y = Math.floor(Math.random() * (GRID_COUNT_Y - 10)) + 5;
+            localSnake.dx = 0;
+            localSnake.dy = 0;
+            localSnake.score = 0;
+            localSnake.body = [];
+            tailLength = 5;
+            scoreDisplay.innerText = "0";
+            if (socket.connected) {
+                socket.emit('playerUpdate', { x: localSnake.x, y: localSnake.y, score: 0, body: [] });
+            }
+        }
+
+        exitBtn.addEventListener('click', resetSnake);
+        resizeCanvas();
+        spawnInitialFood();
+
         socket.on('connect', () => {
             toast.innerText = "CONNECTED TO LOBBY";
             toast.style.color = "#00ffcc";
-            resizeCanvas();
-            spawnInitialFood();
         });
-
+        socket.on('connect_error', () => {
+            toast.innerText = "WAKING SERVER / RETRYING...";
+            toast.style.color = "#ff9900";
+        });
         socket.on('disconnect', () => {
             toast.innerText = "DISCONNECTED";
             toast.style.color = "#ff0055";
@@ -156,7 +148,6 @@
         socket.on('currentPlayers', (players) => { currentPlayers = players; });
         socket.on('newPlayer', (playerInfo) => { currentPlayers[playerInfo.id] = playerInfo; });
         socket.on('playerDisconnected', (id) => { delete currentPlayers[id]; });
-        
         socket.on('playerMoved', (playerInfo) => {
             if (currentPlayers[playerInfo.id]) {
                 currentPlayers[playerInfo.id].x = playerInfo.x;
@@ -165,31 +156,30 @@
             }
         });
 
-        // Anti-Page Scrolling Lock + Direction Inputs
         window.addEventListener('keydown', (e) => {
-            if(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) > -1) {
+            if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) > -1) {
                 e.preventDefault();
             }
-
-            switch(e.key.toLowerCase()) {
+            if (inputLocked) return;
+            switch (e.key.toLowerCase()) {
                 case 'arrowup': case 'w':
-                    if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = -1; } break;
+                    if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = -1; inputLocked = true; } break;
                 case 'arrowdown': case 's':
-                    if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = 1; } break;
+                    if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = 1; inputLocked = true; } break;
                 case 'arrowleft': case 'a':
-                    if (localSnake.dx === 0) { localSnake.dx = -1; localSnake.dy = 0; } break;
+                    if (localSnake.dx === 0) { localSnake.dx = -1; localSnake.dy = 0; inputLocked = true; } break;
                 case 'arrowright': case 'd':
-                    if (localSnake.dx === 0) { localSnake.dx = 1; localSnake.dy = 0; } break;
+                    if (localSnake.dx === 0) { localSnake.dx = 1; localSnake.dy = 0; inputLocked = true; } break;
             }
         }, false);
 
         function gameLoop() {
             if (!tileSize) return;
+            inputLocked = false;
 
-            // Track snake segments history
             if (localSnake.dx !== 0 || localSnake.dy !== 0) {
-                localSnake.body.push({x: localSnake.x, y: localSnake.y});
-                while(localSnake.body.length > tailLength) {
+                localSnake.body.push({ x: localSnake.x, y: localSnake.y });
+                while (localSnake.body.length > tailLength) {
                     localSnake.body.shift();
                 }
             }
@@ -197,52 +187,43 @@
             localSnake.x += localSnake.dx;
             localSnake.y += localSnake.dy;
 
-            // Edge mapping logic
             if (localSnake.x < 0) localSnake.x = GRID_COUNT_X - 1;
             if (localSnake.x >= GRID_COUNT_X) localSnake.x = 0;
             if (localSnake.y < 0) localSnake.y = GRID_COUNT_Y - 1;
             if (localSnake.y >= GRID_COUNT_Y) localSnake.y = 0;
 
-            // Multi-food matrix collision mapping (+10 points)
             for (let i = 0; i < foodArray.length; i++) {
                 if (localSnake.x === foodArray[i].x && localSnake.y === foodArray[i].y) {
-                    localSnake.score += 10; 
-                    tailLength++; 
+                    localSnake.score += 10;
+                    tailLength++;
                     scoreDisplay.innerText = localSnake.score;
-                    
                     if (localSnake.score > parseInt(hiDisplay.innerText)) {
                         hiDisplay.innerText = localSnake.score;
                     }
-
-                    // Instant re-spawn coordinates switch
                     foodArray[i].x = Math.floor(Math.random() * GRID_COUNT_X);
                     foodArray[i].y = Math.floor(Math.random() * GRID_COUNT_Y);
-                    break; 
+                    break;
                 }
             }
 
-            // Send vector packet updates over the websocket connection
-            if (localSnake.dx !== 0 || localSnake.dy !== 0) {
-                socket.emit('playerUpdate', { 
-                    x: localSnake.x, 
-                    y: localSnake.y, 
+            if (socket.connected && (localSnake.dx !== 0 || localSnake.dy !== 0)) {
+                socket.emit('playerUpdate', {
+                    x: localSnake.x,
+                    y: localSnake.y,
                     score: localSnake.score,
                     body: localSnake.body
                 });
             }
 
-            // Clear screen for next frame
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            // Draw Food Items
             ctx.fillStyle = '#ff7675';
             foodArray.forEach(f => {
                 ctx.beginPath();
-                ctx.arc((f.x * tileSize) + (tileSize/2), (f.y * tileSize) + (tileSize/2), tileSize/3, 0, 2 * Math.PI);
+                ctx.arc((f.x * tileSize) + (tileSize / 2), (f.y * tileSize) + (tileSize / 2), tileSize / 3, 0, 2 * Math.PI);
                 ctx.fill();
             });
 
-            // Draw Other Online Snakes
             Object.keys(currentPlayers).forEach((id) => {
                 if (id !== socket.id) {
                     ctx.fillStyle = currentPlayers[id].color || '#fdcb6e';
@@ -254,8 +235,7 @@
                 }
             });
 
-            // Draw Your Neon Snake
-            ctx.fillStyle = '#00ffaa'; 
+            ctx.fillStyle = '#00ffaa';
             localSnake.body.forEach(seg => {
                 ctx.fillRect(seg.x * tileSize + 1, seg.y * tileSize + 1, tileSize - 2, tileSize - 2);
             });
