@@ -2,252 +2,426 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Multiplayer Arcade Snake</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Snake Arena — Multiplayer</title>
     <script>
         const s = document.createElement('script');
-       s.src = 'https://cdn.' + 'socket' + '.io/4.7.5/socket.io.min.js';
-        s.onload = () => window.initSnakeGame && window.initSnakeGame();
+        s.src = 'https://cdn.' + 'socket' + '.io/4.7.5/socket.io.min.js';
+        s.onload = () => window.initSnakeArena && window.initSnakeArena();
         document.head.appendChild(s);
     </script>
     <style>
-        * { box-sizing: border-box; }
-        body {
-            background: linear-gradient(135deg, #183049 0%, #1e1e24 100%);
-            color: #ffffff;
-            font-family: 'Courier New', Courier, monospace;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            margin: 0;
-            overflow: hidden;
-            padding: 20px;
+        :root {
+            --bg: #070d17; --panel: rgba(13, 24, 42, 0.9); --border: rgba(0, 255, 204, 0.25);
+            --accent: #00ffcc; --danger: #ff4d6d; --text: #f1f5f9; --muted: #94a3b8;
         }
-        #game-wrapper {
-            background-color: #0c1624;
-            border: 4px solid #1c2d42;
-            border-radius: 8px;
-            width: 100%;
-            max-width: 950px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        html, body {
+            margin: 0; padding: 0; width: 100vw; height: 100vh;
+            overflow: hidden; background: var(--bg); color: var(--text);
+            font-family: 'Segoe UI', system-ui, sans-serif;
         }
-        #top-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 20px;
-            border-bottom: 2px solid #1c2d42;
-            font-weight: bold;
-            font-size: 16px;
+        canvas { display: block; width: 100vw; height: 100vh; }
+        #hud {
+            position: fixed; top: 12px; left: 12px; right: 12px; display: none;
+            justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 15;
         }
-        #exit-btn { color: #a0aec0; cursor: pointer; user-select: none; }
-        #exit-btn:hover { color: #ff7675; }
-        #score-display { color: #00ffcc; font-size: 18px; letter-spacing: 1px; }
-        #high-score { color: #a0aec0; }
-        #arena-container { position: relative; width: 100%; aspect-ratio: 16 / 9; }
-        canvas { width: 100%; height: 100%; background-color: #0c1624; display: block; }
-        #connection-toast {
-            position: absolute;
-            bottom: 15px;
-            left: 15px;
-            background: rgba(0, 0, 0, 0.7);
-            padding: 6px 12px;
-            border-radius: 4px;
-            font-size: 12px;
-            color: #ff9900;
-            border: 1px solid #333;
-            pointer-events: none;
+        .hud-pill {
+            background: var(--panel); backdrop-filter: blur(8px); border: 1px solid var(--border);
+            border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+            display: flex; gap: 12px; align-items: center; pointer-events: auto;
+        }
+        #timer-box { font-size: 18px; font-weight: 800; color: var(--accent); letter-spacing: 1px; }
+        #server-lb {
+            background: var(--panel); backdrop-filter: blur(8px); border: 1px solid var(--border);
+            border-radius: 12px; padding: 10px 14px; width: 215px; font-size: 12px;
+        }
+        #server-lb h4 { margin: 0 0 6px 0; color: var(--accent); font-size: 11px; text-transform: uppercase; }
+        .lb-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+        #home-screen {
+            position: fixed; inset: 0; background: radial-gradient(circle at top, #102342 0%, #060b14 100%);
+            display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px; overflow-y: auto;
+        }
+        .home-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; width: 100%; max-width: 940px; }
+        @media (max-width: 780px) { .home-grid { grid-template-columns: 1fr; } }
+        .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+        h1 { margin: 0 0 4px 0; font-size: 26px; color: var(--accent); }
+        input, select {
+            width: 100%; background: #091322; border: 1px solid #284066; color: #fff;
+            padding: 9px 12px; border-radius: 8px; font-size: 14px; margin-top: 6px; outline: none;
+        }
+        .btn {
+            background: linear-gradient(135deg, #00ffcc, #00c9a7); color: #05101c; border: none;
+            font-weight: 800; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+        }
+        .btn-sec { background: #172844; color: #e2e8f0; border: 1px solid #2e4a78; }
+        .row-gap { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .room-item {
+            display: flex; justify-content: space-between; align-items: center;
+            background: rgba(255,255,255,0.04); padding: 7px 10px; border-radius: 8px; margin-top: 6px; font-size: 13px;
+        }
+        .overlay-modal {
+            position: fixed; inset: 0; background: rgba(4, 9, 18, 0.92); backdrop-filter: blur(8px);
+            display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px;
+        }
+        .modal-box {
+            background: #0d1a2f; border: 1px solid var(--border); border-radius: 16px;
+            padding: 24px; max-width: 560px; width: 100%; text-align: center;
+        }
+        #joystick-zone {
+            position: fixed; bottom: 24px; left: 24px; width: 116px; height: 116px; border-radius: 50%;
+            background: rgba(255,255,255,0.06); border: 2px solid rgba(0,255,204,0.3); display: none; z-index: 25; touch-action: none;
+        }
+        #joystick-knob {
+            position: absolute; width: 44px; height: 44px; border-radius: 50%;
+            background: rgba(0,255,204,0.75); top: 34px; left: 34px; pointer-events: none;
         }
     </style>
 </head>
 <body>
-    <div id="game-wrapper">
-        <div id="top-bar">
-            <div id="exit-btn">↻ Reset</div>
-            <div id="score-display">SCORE: <span id="current-score">0</span></div>
-            <div id="high-score">HI <span id="hi-val">0</span></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="hud">
+        <div class="hud-pill">
+            <span id="hud-room">PUBLIC-1</span>
+            <span>SCORE: <b id="hud-score" style="color:#00ffcc">0</b></span>
+            <span>KILLS: <b id="hud-kills" style="color:#ff4d6d">0</b></span>
+            <span>PING: <b id="hud-ping" style="color:#38bdf8">-- ms</b></span>
+            <button class="btn btn-sec" style="padding:4px 10px;font-size:12px" onclick="location.reload()">Leave</button>
         </div>
-        <div id="arena-container">
-            <canvas id="gameCanvas"></canvas>
-            <div id="connection-toast">Connecting to Render server...</div>
+        <div class="hud-pill" id="timer-box">05:00</div>
+        <div id="server-lb"><h4>Server Top 10</h4><div id="server-lb-list"></div></div>
+    </div>
+
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+    <div id="home-screen">
+        <div class="home-grid">
+            <div class="card">
+                <h1>NEON SNAKE ARENA</h1>
+                <div style="color:var(--muted);font-size:13px;margin-bottom:10px">
+                    30-Player Lobbies • 5-Min Matches • Instant Ping: <b id="home-ping" style="color:#00ffcc">-- ms</b>
+                </div>
+                <label style="font-size:11px;color:var(--muted)">UNIQUE NICKNAME (AUTO-SAVED)</label>
+                <input type="text" id="nickname-input" maxlength="16" placeholder="Enter your unique name..." />
+                <div id="home-error" style="color:#ff4d6d;font-size:12px;min-height:18px;margin-top:4px"></div>
+                <div class="row-gap">
+                    <button class="btn" style="flex:1" id="quick-play-btn">▶ QUICK PLAY</button>
+                    <button class="btn btn-sec" id="open-readme-btn">📖 README</button>
+                    <button class="btn btn-sec" id="open-qr-btn">📱 QR TRANSFER</button>
+                </div>
+                <hr style="border-color:rgba(255,255,255,0.08);margin:14px 0">
+                <div style="font-size:12px;font-weight:700">CREATE PUBLIC OR PRIVATE SERVER</div>
+                <div class="row-gap">
+                    <input type="text" id="custom-room-name" placeholder="Room Name" style="flex:1;margin:0" />
+                    <select id="room-privacy" style="width:110px;margin:0">
+                        <option value="public">Public</option>
+                        <option value="private">Private</option>
+                    </select>
+                    <button class="btn" id="create-room-btn">+ Create</button>
+                </div>
+                <div class="row-gap">
+                    <input type="text" id="join-code-input" placeholder="Private Room Code..." style="flex:1;margin:0;text-transform:uppercase" />
+                    <button class="btn btn-sec" id="join-code-btn">Join Code</button>
+                </div>
+                <div style="font-size:11px;color:var(--muted);margin-top:12px">PUBLIC LOBBIES (MAX 30)</div>
+                <div id="public-rooms-list"></div>
+            </div>
+
+            <div class="card">
+                <h3 style="margin:0 0 8px 0;color:#00ffcc">🏆 GLOBAL LEADERBOARD</h3>
+                <div id="global-lb-list" style="font-size:13px"></div>
+                <hr style="border-color:rgba(255,255,255,0.08);margin:14px 0">
+                <div style="font-size:11px;color:var(--muted)">YOUR SAVED STATS</div>
+                <div id="career-stats" style="font-size:13px;margin-top:6px;line-height:1.6"></div>
+            </div>
         </div>
     </div>
+
+    <div class="overlay-modal" id="readme-modal">
+        <div class="modal-box" style="text-align:left">
+            <h2 style="margin-top:0;color:#00ffcc">📖 README — Rules & Controls</h2>
+            <ul style="font-size:13px;line-height:1.6;color:#cbd5e1;padding-left:18px">
+                <li><b>5-Min Rounds:</b> Highest score at 00:00 wins the match and hits the full-screen podium!</li>
+                <li><b>Barriers & Respawns:</b> Hitting outer border walls, interior neon barriers, or another snake's body eliminates you—click Respawn anytime.</li>
+                <li><b>Controls:</b> <b>WASD / Arrows</b> (PC), <b>Xbox / PS Controller</b> (Left Stick / D-Pad), or <b>Touch Joystick</b> (Mobile).</li>
+                <li><b>QR Transfer:</b> Scan your QR code on a new device to transfer Playtime, Kills, Wins, and Nickname.</li>
+            </ul>
+            <button class="btn" style="width:100%" onclick="document.getElementById('readme-modal').style.display='none'">CLOSE README</button>
+        </div>
+    </div>
+
+    <div class="overlay-modal" id="qr-modal">
+        <div class="modal-box">
+            <h2 style="margin-top:0;color:#00ffcc">📱 QR STAT TRANSFER</h2>
+            <p style="font-size:12px;color:var(--muted)">Scan on your new device to transfer Playtime, Kills, Wins & Nickname:</p>
+            <img id="qr-image" alt="QR" style="width:190px;height:190px;background:#fff;padding:8px;border-radius:10px;margin:8px auto;display:block" />
+            <div id="qr-summary" style="font-size:12px;color:#cbd5e1;margin-bottom:12px"></div>
+            <button class="btn" style="width:100%" onclick="document.getElementById('qr-modal').style.display='none'">CLOSE</button>
+        </div>
+    </div>
+    <div class="overlay-modal" id="death-modal">
+        <div class="modal-box">
+            <h2 style="color:#ff4d6d;margin-top:0">💥 YOU CRASHED!</h2>
+            <p id="death-reason" style="color:var(--muted);font-size:14px"></p>
+            <button class="btn" id="respawn-btn" style="width:100%;margin-top:10px">↻ RESPAWN NOW</button>
+        </div>
+    </div>
+
+    <div class="overlay-modal" id="round-end-modal">
+        <div class="modal-box" style="max-width:680px">
+            <h1 style="font-size:32px;margin-bottom:6px">🏁 5-MINUTE MATCH COMPLETE!</h1>
+            <p style="color:var(--muted);font-size:14px;margin-top:0">Final Server Standings • Next round starts in 12s...</p>
+            <div id="final-podium-list" style="text-align:left;margin:16px 0;font-size:15px"></div>
+        </div>
+    </div>
+
     <script>
-        window.initSnakeGame = function() {
+        window.initSnakeArena = function() {
+            const socket = io('https://snake-server-wf2i.' + 'onrender.com');
             const canvas = document.getElementById('gameCanvas');
             const ctx = canvas.getContext('2d');
-            const toast = document.getElementById('connection-toast');
-            const scoreDisplay = document.getElementById('current-score');
-            const hiDisplay = document.getElementById('hi-val');
-            const exitBtn = document.getElementById('exit-btn');
+            const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+            window.addEventListener('resize', resize); resize();
 
-            const GRID_COUNT_X = 64;
-            const GRID_COUNT_Y = 36;
-            let tileSize = 0;
-            let inputLocked = false;
-
-            function resizeCanvas() {
-                canvas.width = canvas.parentElement.clientWidth;
-                canvas.height = canvas.parentElement.clientHeight;
-                tileSize = canvas.width / GRID_COUNT_X;
+            let stats = JSON.parse(localStorage.getItem('neon_snake_stats') || '{"name":"","playtimeSec":0,"kills":0,"wins":0}');
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('transfer')) {
+                try {
+                    stats = { ...stats, ...JSON.parse(atob(params.get('transfer'))) };
+                    localStorage.setItem('neon_snake_stats', JSON.stringify(stats));
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                } catch (e) {}
             }
-            window.addEventListener('resize', resizeCanvas);
+            const nickInput = document.getElementById('nickname-input');
+            if (stats.name) nickInput.value = stats.name;
 
-            const socket = io('https://snake-server-wf2i.' + 'onrender.com');
+            function saveStats() {
+                stats.name = nickInput.value.trim() || stats.name;
+                localStorage.setItem('neon_snake_stats', JSON.stringify(stats));
+                document.getElementById('career-stats').innerHTML =
+                    `Name: <b>${stats.name || 'None'}</b><br>Playtime: <b>${Math.floor(stats.playtimeSec/60)}m ${stats.playtimeSec%60}s</b> • Kills: <b>${stats.kills}</b> • Wins: <b>${stats.wins}</b>`;
+            }
+            saveStats();
 
-            let currentPlayers = {};
-            let localSnake = {
-                x: Math.floor(Math.random() * (GRID_COUNT_X - 10)) + 5,
-                y: Math.floor(Math.random() * (GRID_COUNT_Y - 10)) + 5,
-                dx: 0,
-                dy: 0,
-                score: 0,
-                body: []
+            let inMatch = false;
+            setInterval(() => { if (inMatch) { stats.playtimeSec++; saveStats(); } }, 1000);
+
+            function ping() {
+                if (!socket.connected) return;
+                const t0 = performance.now();
+                socket.emit('pingCheck', () => {
+                    const ms = Math.round(performance.now() - t0);
+                    document.getElementById('home-ping').innerText = `${ms} ms`;
+                    document.getElementById('hud-ping').innerText = `${ms} ms`;
+                });
+            }
+            setInterval(ping, 2000); socket.on('connect', ping);
+
+            document.getElementById('open-readme-btn').onclick = () => document.getElementById('readme-modal').style.display = 'flex';
+            document.getElementById('open-qr-btn').onclick = () => {
+                saveStats();
+                const url = `${window.location.origin}${window.location.pathname}?transfer=${btoa(JSON.stringify(stats))}`;
+                document.getElementById('qr-image').src = `https://qrserver.com{encodeURIComponent(url)}`;
+                document.getElementById('qr-summary').innerText = `${stats.name || 'Player'} • ${Math.floor(stats.playtimeSec/60)}m • ${stats.kills} Kills • ${stats.wins} Wins`;
+                document.getElementById('qr-modal').style.display = 'flex';
             };
-            let tailLength = 5;
-            let foodArray = [];
-            const TOTAL_FOOD_COUNT = 150;
 
-            function spawnInitialFood() {
-                foodArray = [];
-                for (let i = 0; i < TOTAL_FOOD_COUNT; i++) {
-                    foodArray.push({
-                        x: Math.floor(Math.random() * GRID_COUNT_X),
-                        y: Math.floor(Math.random() * GRID_COUNT_Y)
-                    });
+            const renderRooms = list => {
+                document.getElementById('public-rooms-list').innerHTML = (list || []).map(r =>
+                    `<div class="room-item"><span><b>${r.title}</b> (${r.id})</span><span>${r.humans}/${r.max} <button class="btn" style="padding:4px 10px;font-size:12px;margin-left:6px" onclick="window.joinArena('${r.id}')">Join</button></span></div>`
+                ).join('') || '<div style="color:#64748b;font-size:12px;margin-top:6px">No extra public rooms yet</div>';
+            };
+            const renderGlobal = list => {
+                document.getElementById('global-lb-list').innerHTML = (list || []).map((p, i) =>
+                    `<div class="lb-row"><span>#${i+1} <b>${p.name}</b></span><span style="color:#00ffcc">${p.score} pts (${p.wins||0}W)</span></div>`
+                ).join('');
+            };
+            socket.on('homeData', d => { renderRooms(d.publicRooms); renderGlobal(d.globalLB); });
+            socket.on('roomsUpdate', renderRooms);
+            socket.on('globalUpdate', renderGlobal);
+
+            let world = { w: 2400, h: 1600 }, barriers = [], foodMap = new Map(), playersMap = {}, me = null, keys = {}, joyAngle = null;
+
+            window.joinArena = roomId => {
+                const name = nickInput.value.trim(), err = document.getElementById('home-error');
+                if (!name) { err.innerText = 'Enter a unique nickname!'; return; }
+                if (!socket.connected) { err.innerText = 'Connecting to Render... wait 2s'; return; }
+                socket.emit('joinRoom', { roomId, name }, res => {
+                    if (!res.ok) { err.innerText = res.error; return; }
+                    err.innerText = ''; saveStats();
+                    world = res.world; barriers = res.barriers || [];
+                    foodMap.clear(); (res.food || []).forEach(f => foodMap.set(f.id, f));
+                    me = { ...res.player, body: [], length: 18, angle: 0 };
+                    inMatch = true;
+                    document.getElementById('home-screen').style.display = 'none';
+                    document.getElementById('hud').style.display = 'flex';
+                    document.getElementById('hud-room').innerText = `${res.isPrivate ? '🔒' : '🌐'} ${res.roomId}`;
+                    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) document.getElementById('joystick-zone').style.display = 'block';
+                });
+            };
+            document.getElementById('quick-play-btn').onclick = () => window.joinArena('PUBLIC-1');
+            document.getElementById('join-code-btn').onclick = () => { const c = document.getElementById('join-code-input').value.trim(); if (c) window.joinArena(c); };
+            document.getElementById('create-room-btn').onclick = () => {
+                const name = nickInput.value.trim(), err = document.getElementById('home-error');
+                if (!name) { err.innerText = 'Enter a nickname first!'; return; }
+                socket.emit('createRoom', {
+                    name, isPrivate: document.getElementById('room-privacy').value === 'private',
+                    title: document.getElementById('custom-room-name').value.trim()
+                }, res => { if (res.ok) window.joinArena(res.roomId); else err.innerText = res.error; });
+            };
+
+            window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+            window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+            const jZone = document.getElementById('joystick-zone'), jKnob = document.getElementById('joystick-knob');
+            jZone.addEventListener('touchmove', e => {
+                e.preventDefault();
+                const r = jZone.getBoundingClientRect(), dx = e.touches[0].clientX - (r.left + r.width/2), dy = e.touches[0].clientY - (r.top + r.height/2);
+                joyAngle = Math.atan2(dy, dx);
+                const d = Math.min(34, Math.hypot(dx, dy));
+                jKnob.style.left = `${36 + Math.cos(joyAngle)*d}px`; jKnob.style.top = `${36 + Math.sin(joyAngle)*d}px`;
+            }, { passive: false });
+            jZone.addEventListener('touchend', () => { joyAngle = null; jKnob.style.left = '34px'; jKnob.style.top = '34px'; });
+
+            socket.on('foodUpdated', f => foodMap.set(f.id, f));
+            socket.on('stateTick', ({ players, leaderboard, timeLeftMs }) => {
+                playersMap = players || {};
+                if (me && playersMap[socket.id]) {
+                    document.getElementById('hud-score').innerText = playersMap[socket.id].score;
+                    document.getElementById('hud-kills').innerText = playersMap[socket.id].kills;
                 }
+                const sec = Math.ceil((timeLeftMs || 0) / 1000);
+                document.getElementById('timer-box').innerText = `${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+                document.getElementById('server-lb-list').innerHTML = (leaderboard || []).map((p, i) =>
+                    `<div class="lb-row"><span style="color:${p.color}">#${i+1} ${p.name}</span><b>${p.score}</b></div>`
+                ).join('');
+            });
+
+            socket.on('killFeed', ({ killer }) => { if (me && killer === me.name) { stats.kills++; saveStats(); } });
+            socket.on('roundEnded', ({ leaderboard }) => {
+                document.getElementById('death-modal').style.display = 'none';
+                if (leaderboard?.[0]?.id === socket.id) { stats.wins++; saveStats(); }
+                document.getElementById('final-podium-list').innerHTML = (leaderboard || []).map((p, i) =>
+                    `<div class="lb-row" style="padding:8px 4px"><span>${i===0?'👑':`#${i+1}`} <b style="color:${p.color}">${p.name}</b></span><span><b>${p.score} pts</b> • ${p.kills} kills</span></div>`
+                ).join('');
+                document.getElementById('round-end-modal').style.display = 'flex';
+            });
+            socket.on('roundStarted', ({ food, players }) => {
+                document.getElementById('round-end-modal').style.display = 'none';
+                foodMap.clear(); (food || []).forEach(f => foodMap.set(f.id, f));
+                if (players?.[socket.id]) { me = { ...players[socket.id], body: [], length: 18, angle: 0, alive: true }; }
+            });
+
+            document.getElementById('respawn-btn').onclick = () => {
+                socket.emit('respawn');
+                me.x = Math.floor(Math.random() * (world.w - 400)) + 200;
+                me.y = Math.floor(Math.random() * (world.h - 400)) + 200;
+                me.length = 18; me.body = []; me.alive = true;
+                document.getElementById('death-modal').style.display = 'none';
+            };
+
+            function die(reason, killerId = null) {
+                if (!me || !me.alive) return;
+                me.alive = false;
+                socket.emit('playerDied', { killerId });
+                document.getElementById('death-reason').innerText = reason;
+                document.getElementById('death-modal').style.display = 'flex';
             }
 
-            function resetSnake() {
-                localSnake.x = Math.floor(Math.random() * (GRID_COUNT_X - 10)) + 5;
-                localSnake.y = Math.floor(Math.random() * (GRID_COUNT_Y - 10)) + 5;
-                localSnake.dx = 0;
-                localSnake.dy = 0;
-                localSnake.score = 0;
-                localSnake.body = [];
-                tailLength = 5;
-                scoreDisplay.innerText = "0";
-                if (socket.connected) {
-                    socket.emit('playerUpdate', { x: localSnake.x, y: localSnake.y, score: 0, body: [] });
-                }
-            }
+            let lastSend = 0;
+            function loop(now) {
+                requestAnimationFrame(loop);
+                if (!inMatch || !me) return;
 
-            exitBtn.addEventListener('click', resetSnake);
-            resizeCanvas();
-            spawnInitialFood();
-
-            socket.on('connect', () => {
-                toast.innerText = "CONNECTED TO LOBBY";
-                toast.style.color = "#00ffcc";
-            });
-            socket.on('connect_error', () => {
-                toast.innerText = "WAKING SERVER / RETRYING...";
-                toast.style.color = "#ff9900";
-            });
-            socket.on('disconnect', () => {
-                toast.innerText = "DISCONNECTED";
-                toast.style.color = "#ff0055";
-            });
-
-            socket.on('currentPlayers', (players) => { currentPlayers = players; });
-            socket.on('newPlayer', (playerInfo) => { currentPlayers[playerInfo.id] = playerInfo; });
-            socket.on('playerDisconnected', (id) => { delete currentPlayers[id]; });
-            socket.on('playerMoved', (playerInfo) => {
-                if (currentPlayers[playerInfo.id]) {
-                    currentPlayers[playerInfo.id].x = playerInfo.x;
-                    currentPlayers[playerInfo.id].y = playerInfo.y;
-                    currentPlayers[playerInfo.id].body = playerInfo.body || [];
-                }
-            });
-
-            window.addEventListener('keydown', (e) => {
-                if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) > -1) {
-                    e.preventDefault();
-                }
-                if (inputLocked) return;
-                switch (e.key.toLowerCase()) {
-                    case 'arrowup': case 'w':
-                        if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = -1; inputLocked = true; } break;
-                    case 'arrowdown': case 's':
-                        if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = 1; inputLocked = true; } break;
-                    case 'arrowleft': case 'a':
-                        if (localSnake.dx === 0) { localSnake.dx = -1; localSnake.dy = 0; inputLocked = true; } break;
-                    case 'arrowright': case 'd':
-                        if (localSnake.dx === 0) { localSnake.dx = 1; localSnake.dy = 0; inputLocked = true; } break;
-                }
-            }, false);
-
-            function gameLoop() {
-                if (!tileSize) return;
-                inputLocked = false;
-
-                if (localSnake.dx !== 0 || localSnake.dy !== 0) {
-                    localSnake.body.push({ x: localSnake.x, y: localSnake.y });
-                    while (localSnake.body.length > tailLength) {
-                        localSnake.body.shift();
+                if (me.alive) {
+                    let sx = 0, sy = 0;
+                    if (keys['w'] || keys['arrowup']) sy -= 1;
+                    if (keys['s'] || keys['arrowdown']) sy += 1;
+                    if (keys['a'] || keys['arrowleft']) sx -= 1;
+                    if (keys['d'] || keys['arrowright']) sx += 1;
+                    const gp = navigator.getGamepads?.()?.[0];
+                    if (gp) {
+                        if (Math.abs(gp.axes[0]) > 0.25) sx = gp.axes[0];
+                        if (Math.abs(gp.axes[1]) > 0.25) sy = gp.axes[1];
+                        if (gp.buttons[12]?.pressed) sy = -1;
+                        if (gp.buttons[13]?.pressed) sy = 1;
+                        if (gp.buttons[14]?.pressed) sx = -1;
+                        if (gp.buttons[15]?.pressed) sx = 1;
                     }
-                }
+                    if (joyAngle !== null) me.angle = joyAngle;
+                    else if (sx !== 0 || sy !== 0) me.angle = Math.atan2(sy, sx);
 
-                localSnake.x += localSnake.dx;
-                localSnake.y += localSnake.dy;
+                    me.x += Math.cos(me.angle) * 2.3;
+                    me.y += Math.sin(me.angle) * 2.3;
+                    me.body.unshift({ x: me.x, y: me.y });
+                    while (me.body.length > me.length) me.body.pop();
 
-                if (localSnake.x < 0) localSnake.x = GRID_COUNT_X - 1;
-                if (localSnake.x >= GRID_COUNT_X) localSnake.x = 0;
-                if (localSnake.y < 0) localSnake.y = GRID_COUNT_Y - 1;
-                if (localSnake.y >= GRID_COUNT_Y) localSnake.y = 0;
-
-                for (let i = 0; i < foodArray.length; i++) {
-                    if (localSnake.x === foodArray[i].x && localSnake.y === foodArray[i].y) {
-                        localSnake.score += 10;
-                        tailLength++;
-                        scoreDisplay.innerText = localSnake.score;
-                        if (localSnake.score > parseInt(hiDisplay.innerText)) {
-                            hiDisplay.innerText = localSnake.score;
+                    if (me.x < 12 || me.x > world.w - 12 || me.y < 12 || me.y > world.h - 12) die('Hit outer arena border!');
+                    for (const b of barriers) {
+                        if (me.x > b.x - 8 && me.x < b.x + b.w + 8 && me.y > b.y - 8 && me.y < b.y + b.h + 8) {
+                            die('Crashed into an arena barrier!'); break;
                         }
-                        foodArray[i].x = Math.floor(Math.random() * GRID_COUNT_X);
-                        foodArray[i].y = Math.floor(Math.random() * GRID_COUNT_Y);
-                        break;
                     }
-                }
-
-                if (socket.connected && (localSnake.dx !== 0 || localSnake.dy !== 0)) {
-                    socket.emit('playerUpdate', {
-                        x: localSnake.x,
-                        y: localSnake.y,
-                        score: localSnake.score,
-                        body: localSnake.body
+                    Object.values(playersMap).forEach(o => {
+                        if (o.id === socket.id || !o.alive) return;
+                        for (let i = 2; i < (o.body || []).length; i++) {
+                            if (Math.hypot(me.x - o.body[i].x, me.y - o.body[i].y) < 12) { die(`Crashed into ${o.name}!`, o.id); return; }
+                        }
                     });
+                    foodMap.forEach((f, id) => {
+                        if (Math.hypot(me.x - f.x, me.y - f.y) < 18) {
+                            foodMap.delete(id); me.length = Math.min(240, me.length + 2); socket.emit('eatFood', id);
+                        }
+                    });
+                    if (now - lastSend > 50 && socket.connected) {
+                        lastSend = now;
+                        socket.emit('playerMove', { x: me.x, y: me.y, angle: me.angle, body: me.body });
+                    }
                 }
 
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#070d17';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.save();
+                ctx.translate(-(me.x - canvas.width / 2), -(me.y - canvas.height / 2));
 
-                ctx.fillStyle = '#ff7675';
-                foodArray.forEach(f => {
-                    ctx.beginPath();
-                    ctx.arc((f.x * tileSize) + (tileSize / 2), (f.y * tileSize) + (tileSize / 2), tileSize / 3, 0, 2 * Math.PI);
-                    ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+                for (let x = 0; x <= world.w; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, world.h); ctx.stroke(); }
+                for (let y = 0; y <= world.h; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(world.w, y); ctx.stroke(); }
+
+                ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 10;
+                ctx.strokeRect(0, 0, world.w, world.h);
+
+                ctx.fillStyle = '#1e3a5f'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+                barriers.forEach(b => { ctx.fillRect(b.x, b.y, b.w, b.h); ctx.strokeRect(b.x, b.y, b.w, b.h); });
+
+                foodMap.forEach(f => {
+                    ctx.fillStyle = f.color || '#00ffcc';
+                    ctx.beginPath(); ctx.arc(f.x, f.y, f.value > 10 ? 7 : 4.5, 0, Math.PI * 2); ctx.fill();
                 });
 
-                Object.keys(currentPlayers).forEach((id) => {
-                    if (id !== socket.id) {
-                        ctx.fillStyle = currentPlayers[id].color || '#fdcb6e';
-                        const pBody = currentPlayers[id].body || [];
-                        pBody.forEach(seg => {
-                            ctx.fillRect(seg.x * tileSize + 1, seg.y * tileSize + 1, tileSize - 2, tileSize - 2);
-                        });
-                        ctx.fillRect(currentPlayers[id].x * tileSize + 1, currentPlayers[id].y * tileSize + 1, tileSize - 2, tileSize - 2);
+                function drawSnake(p, isLocal) {
+                    if (!p || !p.alive) return;
+                    const body = isLocal ? me.body : (p.body || []);
+                    const hx = isLocal ? me.x : p.x, hy = isLocal ? me.y : p.y;
+                    ctx.fillStyle = isLocal ? '#00ffcc' : (p.color || '#7c5cff');
+                    for (let i = body.length - 1; i >= 0; i--) {
+                        ctx.beginPath();
+                        ctx.arc(body[i].x, body[i].y, Math.max(5, 8.5 - (i / body.length) * 3), 0, Math.PI * 2);
+                        ctx.fill();
                     }
-                });
+                    ctx.beginPath(); ctx.arc(hx, hy, 9.5, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath(); ctx.arc(hx - 3, hy - 3, 2, 0, Math.PI * 2); ctx.arc(hx + 3, hy - 3, 2, 0, Math.PI * 2); ctx.fill();
+                    ctx.font = 'bold 12px Segoe UI, sans-serif'; ctx.textAlign = 'center';
+                    ctx.fillText(isLocal ? me.name : p.name, hx, hy - 15);
+                }
 
-                ctx.fillStyle = '#00ffaa';
-                localSnake.body.forEach(seg => {
-                    ctx.fillRect(seg.x * tileSize + 1, seg.y * tileSize + 1, tileSize - 2, tileSize - 2);
-                });
-                ctx.fillRect(localSnake.x * tileSize + 1, localSnake.y * tileSize + 1, tileSize - 2, tileSize - 2);
+                Object.values(playersMap).forEach(p => { if (p.id !== socket.id) drawSnake(p, false); });
+                if (me.alive) drawSnake(me, true);
+                ctx.restore();
             }
-
-            setInterval(gameLoop, 90);
+            requestAnimationFrame(loop);
         };
     </script>
 </body>
