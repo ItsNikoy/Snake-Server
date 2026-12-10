@@ -4,7 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Multiplayer Arcade Snake</title>
-    <script src="https://socket.io"></script>
+    <script>
+        const s = document.createElement('script');
+        s.src = 'https://cdn.' + 'socket.io' + '/4.7.5/socket.io.min.js';
+        s.onload = () => window.initSnakeGame && window.initSnakeGame();
+        document.head.appendChild(s);
+    </script>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -68,181 +73,182 @@
             <div id="connection-toast">Connecting to Render server...</div>
         </div>
     </div>
-
     <script>
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
-        const toast = document.getElementById('connection-toast');
-        const scoreDisplay = document.getElementById('current-score');
-        const hiDisplay = document.getElementById('hi-val');
-        const exitBtn = document.getElementById('exit-btn');
+        window.initSnakeGame = function() {
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const toast = document.getElementById('connection-toast');
+            const scoreDisplay = document.getElementById('current-score');
+            const hiDisplay = document.getElementById('hi-val');
+            const exitBtn = document.getElementById('exit-btn');
 
-        const GRID_COUNT_X = 64;
-        const GRID_COUNT_Y = 36;
-        let tileSize = 0;
-        let inputLocked = false;
+            const GRID_COUNT_X = 64;
+            const GRID_COUNT_Y = 36;
+            let tileSize = 0;
+            let inputLocked = false;
 
-        function resizeCanvas() {
-            canvas.width = canvas.parentElement.clientWidth;
-            canvas.height = canvas.parentElement.clientHeight;
-            tileSize = canvas.width / GRID_COUNT_X;
-        }
-        window.addEventListener('resize', resizeCanvas);
-
-        const socket = io("https://onrender.com");
-
-        let currentPlayers = {};
-        let localSnake = {
-            x: Math.floor(Math.random() * (GRID_COUNT_X - 10)) + 5,
-            y: Math.floor(Math.random() * (GRID_COUNT_Y - 10)) + 5,
-            dx: 0,
-            dy: 0,
-            score: 0,
-            body: []
-        };
-        let tailLength = 5;
-        let foodArray = [];
-        const TOTAL_FOOD_COUNT = 150;
-
-        function spawnInitialFood() {
-            foodArray = [];
-            for (let i = 0; i < TOTAL_FOOD_COUNT; i++) {
-                foodArray.push({
-                    x: Math.floor(Math.random() * GRID_COUNT_X),
-                    y: Math.floor(Math.random() * GRID_COUNT_Y)
-                });
+            function resizeCanvas() {
+                canvas.width = canvas.parentElement.clientWidth;
+                canvas.height = canvas.parentElement.clientHeight;
+                tileSize = canvas.width / GRID_COUNT_X;
             }
-        }
+            window.addEventListener('resize', resizeCanvas);
 
-        function resetSnake() {
-            localSnake.x = Math.floor(Math.random() * (GRID_COUNT_X - 10)) + 5;
-            localSnake.y = Math.floor(Math.random() * (GRID_COUNT_Y - 10)) + 5;
-            localSnake.dx = 0;
-            localSnake.dy = 0;
-            localSnake.score = 0;
-            localSnake.body = [];
-            tailLength = 5;
-            scoreDisplay.innerText = "0";
-            if (socket.connected) {
-                socket.emit('playerUpdate', { x: localSnake.x, y: localSnake.y, score: 0, body: [] });
-            }
-        }
+            const socket = io('https://snake-server-wf2i.' + 'onrender.com');
 
-        exitBtn.addEventListener('click', resetSnake);
-        resizeCanvas();
-        spawnInitialFood();
+            let currentPlayers = {};
+            let localSnake = {
+                x: Math.floor(Math.random() * (GRID_COUNT_X - 10)) + 5,
+                y: Math.floor(Math.random() * (GRID_COUNT_Y - 10)) + 5,
+                dx: 0,
+                dy: 0,
+                score: 0,
+                body: []
+            };
+            let tailLength = 5;
+            let foodArray = [];
+            const TOTAL_FOOD_COUNT = 150;
 
-        socket.on('connect', () => {
-            toast.innerText = "CONNECTED TO LOBBY";
-            toast.style.color = "#00ffcc";
-        });
-        socket.on('connect_error', () => {
-            toast.innerText = "WAKING SERVER / RETRYING...";
-            toast.style.color = "#ff9900";
-        });
-        socket.on('disconnect', () => {
-            toast.innerText = "DISCONNECTED";
-            toast.style.color = "#ff0055";
-        });
-
-        socket.on('currentPlayers', (players) => { currentPlayers = players; });
-        socket.on('newPlayer', (playerInfo) => { currentPlayers[playerInfo.id] = playerInfo; });
-        socket.on('playerDisconnected', (id) => { delete currentPlayers[id]; });
-        socket.on('playerMoved', (playerInfo) => {
-            if (currentPlayers[playerInfo.id]) {
-                currentPlayers[playerInfo.id].x = playerInfo.x;
-                currentPlayers[playerInfo.id].y = playerInfo.y;
-                currentPlayers[playerInfo.id].body = playerInfo.body || [];
-            }
-        });
-
-        window.addEventListener('keydown', (e) => {
-            if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) > -1) {
-                e.preventDefault();
-            }
-            if (inputLocked) return;
-            switch (e.key.toLowerCase()) {
-                case 'arrowup': case 'w':
-                    if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = -1; inputLocked = true; } break;
-                case 'arrowdown': case 's':
-                    if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = 1; inputLocked = true; } break;
-                case 'arrowleft': case 'a':
-                    if (localSnake.dx === 0) { localSnake.dx = -1; localSnake.dy = 0; inputLocked = true; } break;
-                case 'arrowright': case 'd':
-                    if (localSnake.dx === 0) { localSnake.dx = 1; localSnake.dy = 0; inputLocked = true; } break;
-            }
-        }, false);
-
-        function gameLoop() {
-            if (!tileSize) return;
-            inputLocked = false;
-
-            if (localSnake.dx !== 0 || localSnake.dy !== 0) {
-                localSnake.body.push({ x: localSnake.x, y: localSnake.y });
-                while (localSnake.body.length > tailLength) {
-                    localSnake.body.shift();
-                }
-            }
-
-            localSnake.x += localSnake.dx;
-            localSnake.y += localSnake.dy;
-
-            if (localSnake.x < 0) localSnake.x = GRID_COUNT_X - 1;
-            if (localSnake.x >= GRID_COUNT_X) localSnake.x = 0;
-            if (localSnake.y < 0) localSnake.y = GRID_COUNT_Y - 1;
-            if (localSnake.y >= GRID_COUNT_Y) localSnake.y = 0;
-
-            for (let i = 0; i < foodArray.length; i++) {
-                if (localSnake.x === foodArray[i].x && localSnake.y === foodArray[i].y) {
-                    localSnake.score += 10;
-                    tailLength++;
-                    scoreDisplay.innerText = localSnake.score;
-                    if (localSnake.score > parseInt(hiDisplay.innerText)) {
-                        hiDisplay.innerText = localSnake.score;
-                    }
-                    foodArray[i].x = Math.floor(Math.random() * GRID_COUNT_X);
-                    foodArray[i].y = Math.floor(Math.random() * GRID_COUNT_Y);
-                    break;
-                }
-            }
-
-            if (socket.connected && (localSnake.dx !== 0 || localSnake.dy !== 0)) {
-                socket.emit('playerUpdate', {
-                    x: localSnake.x,
-                    y: localSnake.y,
-                    score: localSnake.score,
-                    body: localSnake.body
-                });
-            }
-
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            ctx.fillStyle = '#ff7675';
-            foodArray.forEach(f => {
-                ctx.beginPath();
-                ctx.arc((f.x * tileSize) + (tileSize / 2), (f.y * tileSize) + (tileSize / 2), tileSize / 3, 0, 2 * Math.PI);
-                ctx.fill();
-            });
-
-            Object.keys(currentPlayers).forEach((id) => {
-                if (id !== socket.id) {
-                    ctx.fillStyle = currentPlayers[id].color || '#fdcb6e';
-                    const pBody = currentPlayers[id].body || [];
-                    pBody.forEach(seg => {
-                        ctx.fillRect(seg.x * tileSize + 1, seg.y * tileSize + 1, tileSize - 2, tileSize - 2);
+            function spawnInitialFood() {
+                foodArray = [];
+                for (let i = 0; i < TOTAL_FOOD_COUNT; i++) {
+                    foodArray.push({
+                        x: Math.floor(Math.random() * GRID_COUNT_X),
+                        y: Math.floor(Math.random() * GRID_COUNT_Y)
                     });
-                    ctx.fillRect(currentPlayers[id].x * tileSize + 1, currentPlayers[id].y * tileSize + 1, tileSize - 2, tileSize - 2);
+                }
+            }
+
+            function resetSnake() {
+                localSnake.x = Math.floor(Math.random() * (GRID_COUNT_X - 10)) + 5;
+                localSnake.y = Math.floor(Math.random() * (GRID_COUNT_Y - 10)) + 5;
+                localSnake.dx = 0;
+                localSnake.dy = 0;
+                localSnake.score = 0;
+                localSnake.body = [];
+                tailLength = 5;
+                scoreDisplay.innerText = "0";
+                if (socket.connected) {
+                    socket.emit('playerUpdate', { x: localSnake.x, y: localSnake.y, score: 0, body: [] });
+                }
+            }
+
+            exitBtn.addEventListener('click', resetSnake);
+            resizeCanvas();
+            spawnInitialFood();
+
+            socket.on('connect', () => {
+                toast.innerText = "CONNECTED TO LOBBY";
+                toast.style.color = "#00ffcc";
+            });
+            socket.on('connect_error', () => {
+                toast.innerText = "WAKING SERVER / RETRYING...";
+                toast.style.color = "#ff9900";
+            });
+            socket.on('disconnect', () => {
+                toast.innerText = "DISCONNECTED";
+                toast.style.color = "#ff0055";
+            });
+
+            socket.on('currentPlayers', (players) => { currentPlayers = players; });
+            socket.on('newPlayer', (playerInfo) => { currentPlayers[playerInfo.id] = playerInfo; });
+            socket.on('playerDisconnected', (id) => { delete currentPlayers[id]; });
+            socket.on('playerMoved', (playerInfo) => {
+                if (currentPlayers[playerInfo.id]) {
+                    currentPlayers[playerInfo.id].x = playerInfo.x;
+                    currentPlayers[playerInfo.id].y = playerInfo.y;
+                    currentPlayers[playerInfo.id].body = playerInfo.body || [];
                 }
             });
 
-            ctx.fillStyle = '#00ffaa';
-            localSnake.body.forEach(seg => {
-                ctx.fillRect(seg.x * tileSize + 1, seg.y * tileSize + 1, tileSize - 2, tileSize - 2);
-            });
-            ctx.fillRect(localSnake.x * tileSize + 1, localSnake.y * tileSize + 1, tileSize - 2, tileSize - 2);
-        }
+            window.addEventListener('keydown', (e) => {
+                if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) > -1) {
+                    e.preventDefault();
+                }
+                if (inputLocked) return;
+                switch (e.key.toLowerCase()) {
+                    case 'arrowup': case 'w':
+                        if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = -1; inputLocked = true; } break;
+                    case 'arrowdown': case 's':
+                        if (localSnake.dy === 0) { localSnake.dx = 0; localSnake.dy = 1; inputLocked = true; } break;
+                    case 'arrowleft': case 'a':
+                        if (localSnake.dx === 0) { localSnake.dx = -1; localSnake.dy = 0; inputLocked = true; } break;
+                    case 'arrowright': case 'd':
+                        if (localSnake.dx === 0) { localSnake.dx = 1; localSnake.dy = 0; inputLocked = true; } break;
+                }
+            }, false);
 
-        setInterval(gameLoop, 90);
+            function gameLoop() {
+                if (!tileSize) return;
+                inputLocked = false;
+
+                if (localSnake.dx !== 0 || localSnake.dy !== 0) {
+                    localSnake.body.push({ x: localSnake.x, y: localSnake.y });
+                    while (localSnake.body.length > tailLength) {
+                        localSnake.body.shift();
+                    }
+                }
+
+                localSnake.x += localSnake.dx;
+                localSnake.y += localSnake.dy;
+
+                if (localSnake.x < 0) localSnake.x = GRID_COUNT_X - 1;
+                if (localSnake.x >= GRID_COUNT_X) localSnake.x = 0;
+                if (localSnake.y < 0) localSnake.y = GRID_COUNT_Y - 1;
+                if (localSnake.y >= GRID_COUNT_Y) localSnake.y = 0;
+
+                for (let i = 0; i < foodArray.length; i++) {
+                    if (localSnake.x === foodArray[i].x && localSnake.y === foodArray[i].y) {
+                        localSnake.score += 10;
+                        tailLength++;
+                        scoreDisplay.innerText = localSnake.score;
+                        if (localSnake.score > parseInt(hiDisplay.innerText)) {
+                            hiDisplay.innerText = localSnake.score;
+                        }
+                        foodArray[i].x = Math.floor(Math.random() * GRID_COUNT_X);
+                        foodArray[i].y = Math.floor(Math.random() * GRID_COUNT_Y);
+                        break;
+                    }
+                }
+
+                if (socket.connected && (localSnake.dx !== 0 || localSnake.dy !== 0)) {
+                    socket.emit('playerUpdate', {
+                        x: localSnake.x,
+                        y: localSnake.y,
+                        score: localSnake.score,
+                        body: localSnake.body
+                    });
+                }
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = '#ff7675';
+                foodArray.forEach(f => {
+                    ctx.beginPath();
+                    ctx.arc((f.x * tileSize) + (tileSize / 2), (f.y * tileSize) + (tileSize / 2), tileSize / 3, 0, 2 * Math.PI);
+                    ctx.fill();
+                });
+
+                Object.keys(currentPlayers).forEach((id) => {
+                    if (id !== socket.id) {
+                        ctx.fillStyle = currentPlayers[id].color || '#fdcb6e';
+                        const pBody = currentPlayers[id].body || [];
+                        pBody.forEach(seg => {
+                            ctx.fillRect(seg.x * tileSize + 1, seg.y * tileSize + 1, tileSize - 2, tileSize - 2);
+                        });
+                        ctx.fillRect(currentPlayers[id].x * tileSize + 1, currentPlayers[id].y * tileSize + 1, tileSize - 2, tileSize - 2);
+                    }
+                });
+
+                ctx.fillStyle = '#00ffaa';
+                localSnake.body.forEach(seg => {
+                    ctx.fillRect(seg.x * tileSize + 1, seg.y * tileSize + 1, tileSize - 2, tileSize - 2);
+                });
+                ctx.fillRect(localSnake.x * tileSize + 1, localSnake.y * tileSize + 1, tileSize - 2, tileSize - 2);
+            }
+
+            setInterval(gameLoop, 90);
+        };
     </script>
 </body>
 </html>
