@@ -1,548 +1,936 @@
 const express = require('express');
-const app = express();
-const http = require('http').createServer(app);
-const io = require('socket.io')(http, { cors: { origin: '*' } });
+const http = require('http');
+const { Server } = require('socket.io');
+const path = require('path');
 
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  },
+  pingInterval: 5000,
+  pingTimeout: 10000
+});
+
+// Serve static files directly from root folder (no public folder)
 app.use(express.static(__dirname));
 
-const WORLD_W = 3200;
-const WORLD_H = 3200;
-const MAX_HUMANS = 30;
-const BOTS_PER_SERVER = 5;
-const ROUND_MS = 5 * 60 * 1000;
-const NEXT_ROUND_MS = 15 * 1000;
-const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok', uptime: process.uptime() });
+});
 
-// 5 Distinct Visual Arenas (Kill Barriers + Decor Themes)
+// ==========================================
+// GAME CONSTANTS & MAPS
+// ==========================================
+const ARENA_SIZE = 3200;
+const TICK_RATE = 30;
+const DT = 1 / TICK_RATE;
+const ROUND_DURATION = 300; // 5 minutes
+const INTERMISSION_DURATION = 15; // 15 seconds map vote
+const RESPAWN_COOLDOWN = 5; // 5 seconds spectate cooldown
+const MAX_HUMANS_PER_ROOM = 30;
+const MAX_BOTS_ACTIVE = 5;
+const SERVER_ROTATION_MS = 2 * 60 * 60 * 1000; // 2 hours
+const FOOD_TARGET = 280;
+const BARRIER_SAFE_MARGIN = 75;
+
 const MAPS = [
-    {
-        id: 'cyber-grid',
-        name: 'Cyber Laser Core',
-        theme: 'cyber',
-        bg: '#070a18',
-        accent: '#00f3ff',
-        hazard: '#ff2a85',
-        barriers: [
-            { x: 1420, y: 1420, w: 360, h: 360, style: 'core' },
-            { x: 650, y: 650, w: 320, h: 48, style: 'laser' },
-            { x: 2230, y: 650, w: 320, h: 48, style: 'laser' },
-            { x: 650, y: 2500, w: 320, h: 48, style: 'laser' },
-            { x: 2230, y: 2500, w: 320, h: 48, style: 'laser' }
-        ]
-    },
-    {
-        id: 'reactor-meltdown',
-        name: 'Plasma Reactor',
-        theme: 'reactor',
-        bg: '#14080e',
-        accent: '#ff9e00',
-        hazard: '#ff3b30',
-        barriers: [
-            { x: 950, y: 950, w: 180, h: 180, style: 'pillar' },
-            { x: 2070, y: 950, w: 180, h: 180, style: 'pillar' },
-            { x: 950, y: 2070, w: 180, h: 180, style: 'pillar' },
-            { x: 2070, y: 2070, w: 180, h: 180, style: 'pillar' },
-            { x: 1520, y: 500, w: 160, h: 520, style: 'laser' },
-            { x: 1520, y: 2180, w: 160, h: 520, style: 'laser' }
-        ]
-    },
-    {
-        id: 'emerald-ruins',
-        name: 'Emerald Temple',
-        theme: 'ruins',
-        bg: '#061410',
-        accent: '#06d6a0',
-        hazard: '#ffd166',
-        barriers: [
-            { x: 750, y: 1100, w: 60, h: 1000, style: 'monolith' },
-            { x: 2390, y: 1100, w: 60, h: 1000, style: 'monolith' },
-            { x: 1200, y: 750, w: 800, h: 60, style: 'monolith' },
-            { x: 1200, y: 2390, w: 800, h: 60, style: 'monolith' }
-        ]
-    },
-    {
-        id: 'void-abyss',
-        name: 'Nebula Void',
-        theme: 'void',
-        bg: '#0c061a',
-        accent: '#b5179e',
-        hazard: '#4cc9f0',
-        barriers: [
-            { x: 550, y: 1520, w: 500, h: 160, style: 'crystal' },
-            { x: 2150, y: 1520, w: 500, h: 160, style: 'crystal' },
-            { x: 1520, y: 550, w: 160, h: 500, style: 'crystal' },
-            { x: 1520, y: 2150, w: 160, h: 500, style: 'crystal' },
-            { x: 1470, y: 1470, w: 260, h: 260, style: 'core' }
-        ]
-    },
-    {
-        id: 'solar-forge',
-        name: 'Solar Foundry',
-        theme: 'solar',
-        bg: '#160d05',
-        accent: '#ffd166',
-        hazard: '#f72585',
-        barriers: [
-            { x: 600, y: 600, w: 420, h: 70, style: 'laser' },
-            { x: 600, y: 600, w: 70, h: 420, style: 'laser' },
-            { x: 2180, y: 600, w: 420, h: 70, style: 'laser' },
-            { x: 2530, y: 600, w: 70, h: 420, style: 'laser' },
-            { x: 600, y: 2530, w: 420, h: 70, style: 'laser' },
-            { x: 600, y: 2180, w: 70, h: 420, style: 'laser' },
-            { x: 2180, y: 2530, w: 420, h: 70, style: 'laser' },
-            { x: 2530, y: 2180, w: 70, h: 420, style: 'laser' }
-        ]
-    }
+  {
+    id: 'cyber_laser',
+    name: 'Cyber Laser Core',
+    bg: '#070b14',
+    grid: '#10203a',
+    border: '#00f3ff',
+    barrierColor: '#ff0055',
+    barrierGlow: '#ff2a75',
+    barriers: [
+      { x: 850, y: 700, w: 420, h: 36 },
+      { x: 1930, y: 700, w: 420, h: 36 },
+      { x: 850, y: 2464, w: 420, h: 36 },
+      { x: 1930, y: 2464, w: 420, h: 36 },
+      { x: 1582, y: 1150, w: 36, h: 900 }
+    ]
+  },
+  {
+    id: 'plasma_reactor',
+    name: 'Plasma Reactor',
+    bg: '#0d0618',
+    grid: '#23113d',
+    border: '#b829ff',
+    barrierColor: '#ff9900',
+    barrierGlow: '#ffcc00',
+    barriers: [
+      { x: 1100, y: 1100, w: 320, h: 36 },
+      { x: 1780, y: 1100, w: 320, h: 36 },
+      { x: 1100, y: 2064, w: 320, h: 36 },
+      { x: 1780, y: 2064, w: 320, h: 36 },
+      { x: 750, y: 1400, w: 36, h: 400 },
+      { x: 2414, y: 1400, w: 36, h: 400 }
+    ]
+  },
+  {
+    id: 'emerald_temple',
+    name: 'Emerald Temple',
+    bg: '#04120c',
+    grid: '#0c2b1e',
+    border: '#00ff88',
+    barrierColor: '#ff3b30',
+    barrierGlow: '#ff6b6b',
+    barriers: [
+      { x: 900, y: 900, w: 36, h: 550 },
+      { x: 2264, y: 900, w: 36, h: 550 },
+      { x: 900, y: 1750, w: 36, h: 550 },
+      { x: 2264, y: 1750, w: 36, h: 550 },
+      { x: 1350, y: 1582, w: 500, h: 36 }
+    ]
+  },
+  {
+    id: 'nebula_void',
+    name: 'Nebula Void',
+    bg: '#090919',
+    grid: '#181838',
+    border: '#5e72eb',
+    barrierColor: '#ff1e8a',
+    barrierGlow: '#ff66b2',
+    barriers: [
+      { x: 1200, y: 800, w: 800, h: 36 },
+      { x: 1200, y: 2364, w: 800, h: 36 },
+      { x: 800, y: 1200, w: 36, h: 800 },
+      { x: 2364, y: 1200, w: 36, h: 800 }
+    ]
+  },
+  {
+    id: 'solar_foundry',
+    name: 'Solar Foundry',
+    bg: '#140904',
+    grid: '#2e160a',
+    border: '#ff7b00',
+    barrierColor: '#00e5ff',
+    barrierGlow: '#80f3ff',
+    barriers: [
+      { x: 700, y: 1050, w: 550, h: 36 },
+      { x: 1950, y: 1050, w: 550, h: 36 },
+      { x: 700, y: 2114, w: 550, h: 36 },
+      { x: 1950, y: 2114, w: 550, h: 36 },
+      { x: 1450, y: 1450, w: 300, h: 36 },
+      { x: 1450, y: 1714, w: 300, h: 36 }
+    ]
+  }
 ];
 
-const rooms = {};
-const transferProfiles = {}; // 12-char code -> { name, bestScore, totalKills, wins }
+const SNAKE_SKINS = [
+  { primary: '#00f3ff', secondary: '#0077ff' },
+  { primary: '#ff007f', secondary: '#7f00ff' },
+  { primary: '#00ff88', secondary: '#009944' },
+  { primary: '#ffbe0b', secondary: '#fb5607' },
+  { primary: '#b5179e', secondary: '#480ca8' },
+  { primary: '#3a86ff', secondary: '#8338ec' },
+  { primary: '#ff5400', secondary: '#ffbd00' },
+  { primary: '#4cc9f0', secondary: '#4361ee' }
+];
 
-function gen12Code() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let out = '';
-    for (let i = 0; i < 12; i++) out += chars[Math.floor(Math.random() * chars.length)];
-    return out;
+const BOT_NAMES = [
+  'Viper-X', 'NeonFang', 'CyberCoil', 'PulseByte', 'ZeroDrift',
+  'FluxScale', 'NovaVenom', 'GridRunner', 'ArcPython', 'SynthBoa'
+];
+
+// ==========================================
+// UTILITY & GEOMETRY HELPERS
+// ==========================================
+function randRange(min, max) {
+  return Math.random() * (max - min) + min;
 }
 
-// Strict safe-zone check so food & spawns NEVER touch or sit near kill barriers
-function isNearBarrier(x, y, barriers, margin = 95) {
-    if (x < margin || y < margin || x > WORLD_W - margin || y > WORLD_H - margin) return true;
-    return barriers.some(b =>
-        x > b.x - margin && x < b.x + b.w + margin &&
-        y > b.y - margin && y < b.y + b.h + margin
+function normalizeAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function circleRectCollision(cx, cy, radius, rect) {
+  const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+  const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return (dx * dx + dy * dy) < (radius * radius);
+}
+
+function isPointSafeFromBarriers(x, y, mapObj, margin = BARRIER_SAFE_MARGIN) {
+  if (x < margin || x > ARENA_SIZE - margin || y < margin || y > ARENA_SIZE - margin) {
+    return false;
+  }
+  for (const b of mapObj.barriers) {
+    if (
+      x >= b.x - margin &&
+      x <= b.x + b.w + margin &&
+      y >= b.y - margin &&
+      y <= b.y + b.h + margin
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getSafeSpawnPoint(mapObj, snakesMap) {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const x = randRange(180, ARENA_SIZE - 180);
+    const y = randRange(180, ARENA_SIZE - 180);
+    if (!isPointSafeFromBarriers(x, y, mapObj, 130)) continue;
+
+    let tooCloseToSnake = false;
+    for (const s of snakesMap.values()) {
+      if (!s.alive) continue;
+      const dist = Math.hypot(s.x - x, s.y - y);
+      if (dist < 260) {
+        tooCloseToSnake = true;
+        break;
+      }
+    }
+    if (!tooCloseToSnake) return { x, y };
+  }
+  return { x: ARENA_SIZE / 2, y: 300 };
+}
+
+function detectCountryFromSocket(socket) {
+  const headers = socket.handshake.headers || {};
+  const cfCountry = headers['cf-ipcountry'];
+  const vercelCountry = headers['x-vercel-ip-country'];
+  const renderCountry = headers['x-country'] || headers['x-geo-country'];
+  const raw = (cfCountry || vercelCountry || renderCountry || '').toUpperCase().trim();
+
+  const countryNames = {
+    CA: 'Canada',
+    US: 'United States',
+    GB: 'United Kingdom',
+    UK: 'United Kingdom',
+    DE: 'Germany',
+    FR: 'France',
+    BR: 'Brazil',
+    AU: 'Australia',
+    JP: 'Japan',
+    IN: 'India',
+    MX: 'Mexico',
+    SG: 'Singapore',
+    NL: 'Netherlands',
+    SE: 'Sweden',
+    KR: 'South Korea'
+  };
+
+  if (raw && countryNames[raw]) return countryNames[raw];
+  if (raw && raw.length === 2 && raw !== 'XX') return raw;
+  return 'Canada';
+}
+
+// ==========================================
+// ROOM & LOBBY MANAGEMENT
+// ==========================================
+const rooms = new Map();
+let roomCounter = 1;
+
+function createRoom(customId = null, country = 'Canada') {
+  const id = customId || `PUBLIC-${roomCounter++}`;
+  const initialMap = MAPS[0];
+  const room = {
+    id,
+    country,
+    createdAt: Date.now(),
+    mapIndex: 0,
+    map: initialMap,
+    phase: 'PLAYING', // 'PLAYING' or 'VOTING'
+    timer: ROUND_DURATION,
+    votes: [0, 0, 0, 0, 0],
+    voterIds: new Set(),
+    snakes: new Map(),
+    foods: [],
+    foodIdCounter: 1,
+    botVotesCast: false
+  };
+
+  // Populate initial safe food
+  for (let i = 0; i < FOOD_TARGET; i++) {
+    spawnFood(room);
+  }
+
+  // Spawn anchor bot immediately so server stays alive
+  ensureBots(room);
+
+  rooms.set(id, room);
+  return room;
+}
+
+function spawnFood(room, x = null, y = null, value = 10, color = null) {
+  let fx = x;
+  let fy = y;
+  if (fx === null || fy === null) {
+    for (let i = 0; i < 40; i++) {
+      const tx = randRange(BARRIER_SAFE_MARGIN, ARENA_SIZE - BARRIER_SAFE_MARGIN);
+      const ty = randRange(BARRIER_SAFE_MARGIN, ARENA_SIZE - BARRIER_SAFE_MARGIN);
+      if (isPointSafeFromBarriers(tx, ty, room.map, BARRIER_SAFE_MARGIN)) {
+        fx = tx;
+        fy = ty;
+        break;
+      }
+    }
+    if (fx === null) {
+      fx = 250;
+      fy = 250;
+    }
+  } else {
+    if (!isPointSafeFromBarriers(fx, fy, room.map, 35)) return;
+  }
+
+  const palette = ['#00f3ff', '#ff007f', '#00ff88', '#ffbe0b', '#b5179e', '#ffffff'];
+  room.foods.push({
+    id: room.foodIdCounter++,
+    x: Math.round(fx),
+    y: Math.round(fy),
+    value,
+    radius: value > 15 ? 9 : 6,
+    color: color || palette[Math.floor(Math.random() * palette.length)]
+  });
+}
+
+function createSnakeEntity(room, id, name, isBot = false) {
+  const spawn = getSafeSpawnPoint(room.map, room.snakes);
+  const angle = randRange(-Math.PI, Math.PI);
+  const skin = SNAKE_SKINS[Math.floor(Math.random() * SNAKE_SKINS.length)];
+  const initialLength = 18;
+  const segments = [];
+  for (let i = 0; i < initialLength; i++) {
+    segments.push({
+      x: spawn.x - Math.cos(angle) * i * 7,
+      y: spawn.y - Math.sin(angle) * i * 7
+    });
+  }
+
+  return {
+    id,
+    name: (name || '').trim().slice(0, 16) || `Guest-${Math.floor(1000 + Math.random() * 9000)}`,
+    isBot,
+    alive: true,
+    respawnTimer: 0,
+    spectateTargetId: null,
+    x: spawn.x,
+    y: spawn.y,
+    angle,
+    steer: 0, // -1 left, 0 straight, 1 right
+    boosting: false,
+    score: 0,
+    kills: 0,
+    targetLength: initialLength,
+    radius: 13,
+    skin,
+    segments,
+    botTurnTimer: 0,
+    botDesiredAngle: angle
+  };
+}
+
+function ensureBots(room) {
+  let humanCount = 0;
+  const existingBots = [];
+  for (const s of room.snakes.values()) {
+    if (s.isBot) existingBots.push(s);
+    else humanCount++;
+  }
+
+  // 1 anchor bot when empty, 5 smart bots when humans are active
+  const desiredBots = humanCount > 0 ? MAX_BOTS_ACTIVE : 1;
+
+  if (existingBots.length < desiredBots) {
+    for (let i = existingBots.length; i < desiredBots; i++) {
+      const botId = `bot_${room.id}_${i}_${Date.now()}`;
+      const botName = BOT_NAMES[i % BOT_NAMES.length];
+      room.snakes.set(botId, createSnakeEntity(room, botId, botName, true));
+    }
+  } else if (existingBots.length > desiredBots) {
+    const toRemove = existingBots.slice(desiredBots);
+    for (const b of toRemove) {
+      room.snakes.delete(b.id);
+    }
+  }
+}
+
+function eliminateSnake(room, snake, killerSnake = null) {
+  if (!snake.alive) return;
+  snake.alive = false;
+  snake.respawnTimer = RESPAWN_COOLDOWN;
+  snake.boosting = false;
+
+  // Drop glowing food orbs along body segments (strictly outside kill barriers)
+  for (let i = 0; i < snake.segments.length; i += 2) {
+    const seg = snake.segments[i];
+    spawnFood(
+      room,
+      seg.x + randRange(-10, 10),
+      seg.y + randRange(-10, 10),
+      18,
+      snake.skin.primary
     );
-}
+  }
 
-function safeSpawnPoint(barriers, margin = 110) {
-    for (let i = 0; i < 120; i++) {
-        const x = margin + Math.random() * (WORLD_W - margin * 2);
-        const y = margin + Math.random() * (WORLD_H - margin * 2);
-        if (!isNearBarrier(x, y, barriers, margin)) return { x, y };
+  if (killerSnake && killerSnake.id !== snake.id) {
+    killerSnake.kills += 1;
+    killerSnake.score += 100;
+    killerSnake.targetLength += 4;
+    if (!killerSnake.isBot) {
+      io.to(killerSnake.id).emit('kill_credit', {
+        victim: snake.name,
+        kills: killerSnake.kills,
+        score: killerSnake.score
+      });
     }
-    return { x: 250, y: 250 };
+  }
+
+  // Assign random live snake to spectate
+  const liveCandidates = Array.from(room.snakes.values()).filter(
+    (s) => s.alive && s.id !== snake.id
+  );
+  if (liveCandidates.length > 0) {
+    const chosen = liveCandidates[Math.floor(Math.random() * liveCandidates.length)];
+    snake.spectateTargetId = chosen.id;
+  } else {
+    snake.spectateTargetId = null;
+  }
+
+  if (!snake.isBot) {
+    io.to(snake.id).emit('player_died', {
+      respawnIn: RESPAWN_COOLDOWN,
+      spectateTargetId: snake.spectateTargetId,
+      finalScore: snake.score
+    });
+  }
 }
 
-function generateFood(barriers, count = 200) {
-    const colors = ['#00f3ff', '#ff2a85', '#ffd166', '#06d6a0', '#b5179e', '#4cc9f0'];
-    const items = [];
-    for (let i = 0; i < count; i++) {
-        const pt = safeSpawnPoint(barriers, 95);
-        items.push({
-            id: i,
-            x: pt.x,
-            y: pt.y,
-            value: Math.random() < 0.18 ? 25 : 10,
-            color: colors[i % colors.length]
-        });
+function respawnSnake(room, snake) {
+  const spawn = getSafeSpawnPoint(room.map, room.snakes);
+  const angle = randRange(-Math.PI, Math.PI);
+  const initialLength = 18;
+  const segments = [];
+  for (let i = 0; i < initialLength; i++) {
+    segments.push({
+      x: spawn.x - Math.cos(angle) * i * 7,
+      y: spawn.y - Math.sin(angle) * i * 7
+    });
+  }
+  snake.alive = true;
+  snake.respawnTimer = 0;
+  snake.spectateTargetId = null;
+  snake.x = spawn.x;
+  snake.y = spawn.y;
+  snake.angle = angle;
+  snake.steer = 0;
+  snake.boosting = false;
+  snake.score = 0;
+  snake.targetLength = initialLength;
+  snake.segments = segments;
+}
+
+// Create primary default Canada public room
+createRoom('PUBLIC-1', 'Canada');
+
+// ==========================================
+// BOT AI STEERING & BARRIER AVOIDANCE
+// ==========================================
+function updateBotAI(room, bot) {
+  bot.botTurnTimer -= DT;
+
+  // Look ahead whiskers to avoid walls and glowing kill barriers
+  const lookDistances = [90, 165, 240];
+  let dangerLeft = 0;
+  let dangerRight = 0;
+  let dangerCenter = 0;
+
+  for (const dist of lookDistances) {
+    const cx = bot.x + Math.cos(bot.angle) * dist;
+    const cy = bot.y + Math.sin(bot.angle) * dist;
+    if (!isPointSafeFromBarriers(cx, cy, room.map, 65)) dangerCenter += 2;
+
+    const lx = bot.x + Math.cos(bot.angle - 0.55) * dist;
+    const ly = bot.y + Math.sin(bot.angle - 0.55) * dist;
+    if (!isPointSafeFromBarriers(lx, ly, room.map, 65)) dangerLeft += 1;
+
+    const rx = bot.x + Math.cos(bot.angle + 0.55) * dist;
+    const ry = bot.y + Math.sin(bot.angle + 0.55) * dist;
+    if (!isPointSafeFromBarriers(rx, ry, room.map, 65)) dangerRight += 1;
+  }
+
+  if (dangerCenter > 0 || dangerLeft > 0 || dangerRight > 0) {
+    bot.boosting = false;
+    if (dangerLeft < dangerRight) {
+      bot.steer = -1;
+    } else if (dangerRight < dangerLeft) {
+      bot.steer = 1;
+    } else {
+      bot.steer = 1;
     }
-    return items;
-}
-const BOT_NAMES = ['ViperX', 'NeonByte', 'CobraZero', 'ApexPulse', 'ShadowCoil'];
+    return;
+  }
 
-function createRoom(id, isPrivate = false, title = 'Global Arena #1', country = 'Canada', mapIndex = 0) {
-    const map = MAPS[mapIndex % MAPS.length];
-    const r = {
-        id,
-        isPrivate,
-        title,
-        country,
-        mapId: map.id,
-        mapName: map.name,
-        mapTheme: map.theme,
-        mapBg: map.bg,
-        mapAccent: map.accent,
-        mapHazard: map.hazard,
-        barriers: map.barriers,
-        food: generateFood(map.barriers, 200),
-        players: {},
-        createdAt: Date.now(),
-        roundEndsAt: Date.now() + ROUND_MS,
-        nextRoundAt: 0,
-        roundOver: false,
-        votes: {}
-    };
-
-    for (let i = 0; i < BOTS_PER_SERVER; i++) {
-        const botId = `BOT_${id}_${i}`;
-        const pt = safeSpawnPoint(r.barriers, 110);
-        r.players[botId] = {
-            id: botId,
-            name: BOT_NAMES[i % BOT_NAMES.length],
-            isBot: true,
-            x: pt.x,
-            y: pt.y,
-            angle: Math.random() * Math.PI * 2,
-            length: 22,
-            body: [],
-            color: `hsl(${(i * 68 + 20) % 360}, 92%, 58%)`,
-            score: 0,
-            kills: 0,
-            alive: true
-        };
+  // Seek nearest safe food orb
+  if (bot.botTurnTimer <= 0) {
+    bot.botTurnTimer = randRange(0.15, 0.35);
+    let nearestFood = null;
+    let bestDist = 520;
+    for (let i = 0; i < room.foods.length; i += 2) {
+      const f = room.foods[i];
+      const d = Math.hypot(f.x - bot.x, f.y - bot.y);
+      if (d < bestDist && isPointSafeFromBarriers(f.x, f.y, room.map, 60)) {
+        bestDist = d;
+        nearestFood = f;
+      }
     }
 
-    rooms[id] = r;
-    return r;
+    if (nearestFood) {
+      bot.botDesiredAngle = Math.atan2(nearestFood.y - bot.y, nearestFood.x - bot.x);
+    } else {
+      bot.botDesiredAngle = normalizeAngle(bot.angle + randRange(-0.5, 0.5));
+    }
+  }
+
+  const diff = normalizeAngle(bot.botDesiredAngle - bot.angle);
+  if (diff > 0.12) bot.steer = 1;
+  else if (diff < -0.12) bot.steer = -1;
+  else bot.steer = 0;
+
+  bot.boosting = bot.score > 60 && Math.abs(diff) < 0.15 && Math.random() < 0.04;
 }
 
-createRoom('PUBLIC-1', false, 'Global Arena #1', 'Canada', 0);
+// ==========================================
+// MAIN GAME LOOP & SERVER ROTATION
+// ==========================================
+function startNextRound(room) {
+  // Pick highest voted map
+  let winningIdx = 0;
+  let maxVotes = -1;
+  for (let i = 0; i < room.votes.length; i++) {
+    if (room.votes[i] > maxVotes) {
+      maxVotes = room.votes[i];
+      winningIdx = i;
+    }
+  }
 
-function getPublicRooms() {
-    return Object.values(rooms)
-        .filter(r => !r.isPrivate)
-        .map(r => ({
-            id: r.id,
-            title: r.title,
-            country: r.country,
-            mapId: r.mapId,
-            mapName: r.mapName,
-            mapTheme: r.mapTheme,
-            mapBg: r.mapBg,
-            mapAccent: r.mapAccent,
-            mapHazard: r.mapHazard,
-            barriers: r.barriers,
-            humans: Object.values(r.players).filter(p => !p.isBot).length,
-            bots: Object.values(r.players).filter(p => p.isBot).length,
-            maxHumans: MAX_HUMANS
-        }));
-}
+  room.mapIndex = winningIdx;
+  room.map = MAPS[winningIdx];
+  room.phase = 'PLAYING';
+  room.timer = ROUND_DURATION;
+  room.votes = [0, 0, 0, 0, 0];
+  room.voterIds.clear();
+  room.botVotesCast = false;
 
-function getRoomLeaderboard(r) {
-    return Object.values(r.players)
-        .map(p => ({ id: p.id, name: p.name, score: p.score, kills: p.kills || 0, isBot: p.isBot }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10);
-}
+  // Reset foods safely for new map
+  room.foods = [];
+  for (let i = 0; i < FOOD_TARGET; i++) {
+    spawnFood(room);
+  }
 
-async function detectCountry(socket) {
-    try {
-        const hdr = socket.handshake.headers['cf-ipcountry'] || socket.handshake.headers['x-country-code'];
-        if (hdr && hdr !== 'XX') return String(hdr).toUpperCase();
-        const rawIp = (socket.handshake.headers['x-forwarded-for'] || socket.handshake.address || '').split(',')[0].trim();
-        if (!rawIp || rawIp === '::1' || rawIp.startsWith('127.')) return 'Canada';
-        const res = await fetch('https://ipapi.co/' + rawIp + '/country_name/');
-        if (res.ok) {
-            const txt = (await res.text()).trim();
-            if (txt && txt.length < 40 && !txt.includes('Undefined')) return txt;
-        }
-    } catch (e) {}
-    return 'Canada';
+  // Respawn all snakes cleanly on the new map
+  for (const snake of room.snakes.values()) {
+    respawnSnake(room, snake);
+    snake.kills = 0;
+  }
+
+  io.to(room.id).emit('round_started', {
+    mapIndex: room.mapIndex,
+    map: room.map
+  });
 }
 
 setInterval(() => {
-    const now = Date.now();
-    Object.values(rooms).forEach(r => {
-        // Rotate servers every 2 hours to prevent memory/socket outages
-        if (now - r.createdAt >= TWO_HOURS_MS) {
-            const oldId = r.id, oldTitle = r.title, oldCountry = r.country, isPriv = r.isPrivate;
-            io.to(oldId).emit('serverRotating', { msg: 'Scheduled 2-hour server refresh!' });
-            delete rooms[oldId];
-            if (!isPriv) createRoom(oldId, false, oldTitle, oldCountry, Math.floor(Math.random() * MAPS.length));
-            io.emit('roomsUpdate', getPublicRooms());
-            return;
+  const now = Date.now();
+
+  for (const [roomId, room] of rooms.entries()) {
+    // 2-hour automatic room rotation/refresh to prevent memory leaks
+    if (now - room.createdAt >= SERVER_ROTATION_MS) {
+      room.createdAt = now;
+      room.foods = [];
+      for (let i = 0; i < FOOD_TARGET; i++) spawnFood(room);
+      for (const snake of room.snakes.values()) {
+        respawnSnake(room, snake);
+      }
+      io.to(roomId).emit('server_refreshed', {
+        message: 'Arena refreshed for optimal performance!'
+      });
+    }
+
+    ensureBots(room);
+
+    // Handle Round Timer & Intermission Voting
+    room.timer -= DT;
+
+    if (room.phase === 'PLAYING') {
+      if (room.timer <= 0) {
+        room.phase = 'VOTING';
+        room.timer = INTERMISSION_DURATION;
+        room.votes = [0, 0, 0, 0, 0];
+        room.voterIds.clear();
+        room.botVotesCast = false;
+
+        // Determine round winner
+        let winner = null;
+        for (const s of room.snakes.values()) {
+          if (!winner || s.score > winner.score) {
+            winner = s;
+          }
+        }
+        if (winner && !winner.isBot && winner.score > 0) {
+          io.to(winner.id).emit('round_win', { score: winner.score });
+        }
+      }
+    } else if (room.phase === 'VOTING') {
+      // Bots cast random votes during map voting
+      if (!room.botVotesCast) {
+        room.botVotesCast = true;
+        for (const s of room.snakes.values()) {
+          if (s.isBot) {
+            const pick = Math.floor(Math.random() * MAPS.length);
+            room.votes[pick] += 1;
+          }
+        }
+      }
+
+      if (room.timer <= 0) {
+        startNextRound(room);
+      }
+    }
+
+    // Update Snakes ONLY while PLAYING (freeze completely during VOTING)
+    if (room.phase === 'PLAYING') {
+      const snakesList = Array.from(room.snakes.values());
+
+      for (const snake of snakesList) {
+        if (!snake.alive) {
+          snake.respawnTimer -= DT;
+          // Ensure spectate target is still alive
+          const target = room.snakes.get(snake.spectateTargetId);
+          if (!target || !target.alive) {
+            const liveOthers = snakesList.filter((s) => s.alive && s.id !== snake.id);
+            snake.spectateTargetId =
+              liveOthers.length > 0
+                ? liveOthers[Math.floor(Math.random() * liveOthers.length)].id
+                : null;
+          }
+
+          if (snake.respawnTimer <= 0) {
+            respawnSnake(room, snake);
+            if (!snake.isBot) {
+              io.to(snake.id).emit('player_respawned');
+            }
+          }
+          continue;
         }
 
-        // Clean up empty extra servers (1 bot stays active on PUBLIC-1)
-        const humans = Object.values(r.players).filter(p => !p.isBot);
-        if (r.id !== 'PUBLIC-1' && humans.length === 0 && now - r.createdAt > 90000) {
-            delete rooms[r.id];
-            io.emit('roomsUpdate', getPublicRooms());
-            return;
+        if (snake.isBot) {
+          updateBotAI(room, snake);
         }
 
-        // Round timer expired -> FREEZE everyone & start next-round countdown + random bot votes
-        if (!r.roundOver && now >= r.roundEndsAt) {
-            r.roundOver = true;
-            r.nextRoundAt = now + NEXT_ROUND_MS;
-            r.votes = {};
-            Object.values(r.players).forEach(p => {
-                if (p.isBot) r.votes[p.id] = MAPS[Math.floor(Math.random() * MAPS.length)].id;
-            });
-            io.to(r.id).emit('roundEnded', {
-                leaderboard: getRoomLeaderboard(r),
-                nextRoundAt: r.nextRoundAt,
-                maps: MAPS,
-                votes: r.votes
-            });
-            return;
+        // Steering & Speed
+        const turnSpeed = 3.6;
+        snake.angle = normalizeAngle(snake.angle + snake.steer * turnSpeed * DT);
+
+        let speed = 215;
+        if (snake.boosting && snake.score > 5) {
+          speed = 355;
+          snake.score = Math.max(0, snake.score - 12 * DT);
+          snake.targetLength = Math.max(14, 18 + Math.floor(snake.score / 12));
         }
 
-        // Intermission freeze & countdown
-        if (r.roundOver) {
-            if (now >= r.nextRoundAt) {
-                const counts = {};
-                MAPS.forEach(m => counts[m.id] = 0);
-                Object.values(r.votes).forEach(mId => { if (counts[mId] !== undefined) counts[mId]++; });
-                let bestIdx = 0, maxV = -1;
-                MAPS.forEach((m, idx) => { if (counts[m.id] > maxV) { maxV = counts[m.id]; bestIdx = idx; } });
+        snake.x += Math.cos(snake.angle) * speed * DT;
+        snake.y += Math.sin(snake.angle) * speed * DT;
 
-                const nextMap = MAPS[bestIdx];
-                r.mapId = nextMap.id;
-                r.mapName = nextMap.name;
-                r.mapTheme = nextMap.theme;
-                r.mapBg = nextMap.bg;
-                r.mapAccent = nextMap.accent;
-                r.mapHazard = nextMap.hazard;
-                r.barriers = nextMap.barriers;
-                r.roundOver = false;
-                r.roundEndsAt = now + ROUND_MS;
-                r.food = generateFood(r.barriers, 200);
-
-                Object.values(r.players).forEach(p => {
-                    const pt = safeSpawnPoint(r.barriers, 110);
-                    p.score = 0; p.kills = 0; p.length = 22; p.alive = true; p.body = [];
-                    p.x = pt.x; p.y = pt.y;
-                });
-
-                io.to(r.id).emit('roundStarted', {
-                    mapId: r.mapId, mapName: r.mapName, mapTheme: r.mapTheme,
-                    mapBg: r.mapBg, mapAccent: r.mapAccent, mapHazard: r.mapHazard,
-                    barriers: r.barriers, food: r.food, players: r.players, roundEndsAt: r.roundEndsAt
-                });
-                io.emit('roomsUpdate', getPublicRooms());
-            } else {
-                io.to(r.id).emit('intermissionTick', {
-                    nextRoundInMs: Math.max(0, r.nextRoundAt - now),
-                    votes: r.votes
-                });
-            }
-            return;
+        // Add new head segment & maintain spacing
+        snake.segments.unshift({ x: snake.x, y: snake.y });
+        while (snake.segments.length > snake.targetLength) {
+          snake.segments.pop();
         }
 
-        // Smart Bot Movement (Never enters kill barriers, respawns if killed)
-        const activeBots = Object.values(r.players).filter(p => p.isBot);
-        activeBots.forEach((b, idx) => {
-            if (!b.alive) {
-                const pt = safeSpawnPoint(r.barriers, 110);
-                b.x = pt.x; b.y = pt.y; b.length = 22; b.body = []; b.alive = true;
-            }
-            // Keep 1 anchor bot always patrolling even when lobby is empty, and all 5 when active
-            if (humans.length === 0 && idx > 0) return;
+        // Arena Border Collision
+        if (
+          snake.x - snake.radius <= 0 ||
+          snake.x + snake.radius >= ARENA_SIZE ||
+          snake.y - snake.radius <= 0 ||
+          snake.y + snake.radius >= ARENA_SIZE
+        ) {
+          eliminateSnake(room, snake, null);
+          continue;
+        }
 
-            const lookAhead = 72;
-            const lx = b.x + Math.cos(b.angle) * lookAhead;
-            const ly = b.y + Math.sin(b.angle) * lookAhead;
-            if (isNearBarrier(lx, ly, r.barriers, 42)) {
-                for (let t = 0; t < 16; t++) {
-                    const tryAng = b.angle + (t % 2 === 0 ? 1 : -1) * (0.45 + t * 0.22);
-                    if (!isNearBarrier(b.x + Math.cos(tryAng) * lookAhead, b.y + Math.sin(tryAng) * lookAhead, r.barriers, 42)) {
-                        b.angle = tryAng;
-                        break;
-                    }
-                }
-            } else if (Math.random() < 0.08) {
-                b.angle += (Math.random() - 0.5) * 0.95;
-            }
+        // Kill Barrier Collision
+        let hitBarrier = false;
+        for (const b of room.map.barriers) {
+          if (circleRectCollision(snake.x, snake.y, snake.radius - 2, b)) {
+            hitBarrier = true;
+            break;
+          }
+        }
+        if (hitBarrier) {
+          eliminateSnake(room, snake, null);
+          continue;
+        }
 
-            const speed = 4.1;
-            const nx = b.x + Math.cos(b.angle) * speed;
-            const ny = b.y + Math.sin(b.angle) * speed;
-            if (!isNearBarrier(nx, ny, r.barriers, 22)) {
-                b.x = nx; b.y = ny;
-                b.body.unshift({ x: b.x, y: b.y });
-                while (b.body.length > b.length) b.body.pop();
-            } else {
-                b.angle += Math.PI * 0.8;
-            }
+        // Food Pickup
+        for (let i = room.foods.length - 1; i >= 0; i--) {
+          const f = room.foods[i];
+          const dist = Math.hypot(snake.x - f.x, snake.y - f.y);
+          if (dist < snake.radius + f.radius + 8) {
+            snake.score += f.value;
+            snake.targetLength = 18 + Math.floor(snake.score / 12);
+            room.foods.splice(i, 1);
+          }
+        }
+      }
 
-            for (const f of r.food) {
-                if (Math.hypot(b.x - f.x, b.y - f.y) < 20) {
-                    b.score += f.value;
-                    b.length = Math.min(200, b.length + 2);
-                    const pt = safeSpawnPoint(r.barriers, 95);
-                    f.x = pt.x; f.y = pt.y;
-                    io.to(r.id).emit('foodUpdated', f);
-                    break;
-                }
+      // Snake-on-Snake Body Collisions
+      for (const snake of snakesList) {
+        if (!snake.alive) continue;
+        for (const other of snakesList) {
+          if (!other.alive || other.id === snake.id) continue;
+
+          // Check head of `snake` against body segments of `other`
+          for (let i = 2; i < other.segments.length; i++) {
+            const seg = other.segments[i];
+            const dist = Math.hypot(snake.x - seg.x, snake.y - seg.y);
+            if (dist < snake.radius + other.radius - 4) {
+              eliminateSnake(room, snake, other);
+              break;
             }
+          }
+          if (!snake.alive) break;
+        }
+      }
+
+      // Replenish food up to target
+      while (room.foods.length < FOOD_TARGET) {
+        spawnFood(room);
+      }
+    }
+
+    // Broadcast compact state to room
+    const serializedSnakes = [];
+    for (const s of room.snakes.values()) {
+      serializedSnakes.push({
+        id: s.id,
+        name: s.name,
+        isBot: s.isBot,
+        alive: s.alive,
+        respawnTimer: Math.max(0, Math.ceil(s.respawnTimer)),
+        spectateTargetId: s.spectateTargetId,
+        x: Math.round(s.x),
+        y: Math.round(s.y),
+        angle: Number(s.angle.toFixed(2)),
+        boosting: s.boosting,
+        score: Math.floor(s.score),
+        kills: s.kills,
+        skin: s.skin,
+        segments: s.segments.map((seg) => ({
+          x: Math.round(seg.x),
+          y: Math.round(seg.y)
+        }))
+      });
+    }
+
+    io.to(roomId).emit('game_state', {
+      roomId: room.id,
+      country: room.country,
+      phase: room.phase,
+      timer: Math.max(0, Math.ceil(room.timer)),
+      mapIndex: room.mapIndex,
+      map: room.map,
+      votes: room.votes,
+      snakes: serializedSnakes,
+      foods: room.foods
+    });
+  }
+}, 1000 / TICK_RATE);
+
+// ==========================================
+// SERVER BROWSER & SOCKET HANDLERS
+// ==========================================
+function buildServerList() {
+  const list = [];
+  for (const room of rooms.values()) {
+    let humans = 0;
+    const previewSnakes = [];
+    for (const s of room.snakes.values()) {
+      if (!s.isBot) humans++;
+      if (s.alive) {
+        previewSnakes.push({
+          x: Math.round(s.x),
+          y: Math.round(s.y),
+          color: s.skin.primary
         });
-
-        io.to(r.id).emit('stateTick', {
-            players: r.players,
-            leaderboard: getRoomLeaderboard(r),
-            timeLeftMs: Math.max(0, r.roundEndsAt - now),
-            roundOver: r.roundOver
-        });
+      }
+    }
+    list.push({
+      id: room.id,
+      country: room.country,
+      mapName: room.map.name,
+      mapIndex: room.mapIndex,
+      mapTheme: {
+        bg: room.map.bg,
+        border: room.map.border,
+        barrierColor: room.map.barrierColor,
+        barriers: room.map.barriers
+      },
+      humans,
+      maxHumans: MAX_HUMANS_PER_ROOM,
+      previewSnakes
     });
-}, 50);
-io.on('connection', async (socket) => {
-    let curRoom = null;
-    const clientCountry = await detectCountry(socket);
+  }
+  return list;
+}
 
-    socket.on('pingCheck', cb => { if (typeof cb === 'function') cb(); });
-    socket.emit('homeData', { publicRooms: getPublicRooms(), maps: MAPS, clientCountry });
+function joinPlayerToRoom(socket, room, rawName) {
+  // Leave any previous room
+  if (socket.data.roomId && rooms.has(socket.data.roomId)) {
+    const oldRoom = rooms.get(socket.data.roomId);
+    oldRoom.snakes.delete(socket.id);
+    ensureBots(oldRoom);
+    socket.leave(oldRoom.id);
+  }
 
-    // 12-Character Account Transfer Code Generation & Loading
-    socket.on('generateTransferCode', ({ stats, currentCode }, cb) => {
-        if (currentCode && transferProfiles[currentCode]) delete transferProfiles[currentCode];
-        let code = gen12Code();
-        while (transferProfiles[code]) code = gen12Code();
-        transferProfiles[code] = {
-            name: String(stats?.name || 'Player').slice(0, 16),
-            bestScore: Number(stats?.bestScore || 0),
-            totalKills: Number(stats?.totalKills || 0),
-            wins: Number(stats?.wins || 0),
-            updatedAt: Date.now()
-        };
-        cb?.({ ok: true, code });
+  const cleanName =
+    (rawName || '').trim().slice(0, 16) || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+
+  socket.join(room.id);
+  socket.data.roomId = room.id;
+  socket.data.nickname = cleanName;
+
+  const snake = createSnakeEntity(room, socket.id, cleanName, false);
+  room.snakes.set(socket.id, snake);
+  ensureBots(room);
+
+  socket.emit('joined_room', {
+    roomId: room.id,
+    country: room.country,
+    playerId: socket.id,
+    nickname: cleanName,
+    arenaSize: ARENA_SIZE,
+    maps: MAPS,
+    mapIndex: room.mapIndex,
+    map: room.map
+  });
+}
+
+io.on('connection', (socket) => {
+  const detectedCountry = detectCountryFromSocket(socket);
+  socket.data.country = detectedCountry;
+
+  socket.emit('welcome_info', {
+    country: detectedCountry,
+    maps: MAPS,
+    servers: buildServerList()
+  });
+
+  socket.on('get_servers', () => {
+    socket.emit('server_list', {
+      country: detectedCountry,
+      servers: buildServerList()
     });
+  });
 
-    socket.on('loadTransferCode', ({ code }, cb) => {
-        const clean = String(code || '').trim().toUpperCase();
-        if (clean.length !== 12 || !transferProfiles[clean]) {
-            return cb?.({ ok: false, error: 'Invalid or expired 12-character code!' });
+  socket.on('join_random', ({ nickname } = {}) => {
+    let targetRoom = null;
+    for (const room of rooms.values()) {
+      let humans = 0;
+      for (const s of room.snakes.values()) {
+        if (!s.isBot) humans++;
+      }
+      if (humans < MAX_HUMANS_PER_ROOM) {
+        targetRoom = room;
+        break;
+      }
+    }
+    if (!targetRoom) {
+      targetRoom = createRoom(null, detectedCountry);
+    }
+    joinPlayerToRoom(socket, targetRoom, nickname);
+  });
+
+  socket.on('join_low_ping', ({ nickname } = {}) => {
+    let targetRoom = null;
+    for (const room of rooms.values()) {
+      if (room.country.toLowerCase() === detectedCountry.toLowerCase()) {
+        let humans = 0;
+        for (const s of room.snakes.values()) {
+          if (!s.isBot) humans++;
         }
-        cb?.({ ok: true, stats: transferProfiles[clean], code: clean });
-    });
-
-    // High-ping auto-server in same IP country
-    socket.on('highPingAutoServer', (_, cb) => {
-        const existing = Object.values(rooms).find(r =>
-            !r.isPrivate && r.country === clientCountry &&
-            Object.values(r.players).filter(p => !p.isBot).length < MAX_HUMANS
-        );
-        if (existing) return cb?.({ ok: true, roomId: existing.id, country: existing.country, created: false });
-        const id = `PUB-${clientCountry.slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
-        createRoom(id, false, `${clientCountry} Low-Ping Arena`, clientCountry, Math.floor(Math.random() * MAPS.length));
-        io.emit('roomsUpdate', getPublicRooms());
-        cb?.({ ok: true, roomId: id, country: clientCountry, created: true });
-    });
-
-    socket.on('createRoom', ({ name, isPrivate, title, mapId }, cb) => {
-        const clean = String(name || '').trim().slice(0, 16);
-        if (!clean) return cb({ ok: false, error: 'Enter a nickname first!' });
-        const id = isPrivate ? gen12Code() : `PUB-${gen12Code().slice(0, 6)}`;
-        const mIdx = Math.max(0, MAPS.findIndex(m => m.id === mapId));
-        createRoom(id, isPrivate, String(title || `${clean}'s Arena`).slice(0, 24), clientCountry, mIdx);
-        io.emit('roomsUpdate', getPublicRooms());
-        cb({ ok: true, roomId: id });
-    });
-
-    socket.on('joinRoom', ({ roomId, name }, cb) => {
-        const clean = String(name || '').trim().slice(0, 16);
-        if (!clean) return cb({ ok: false, error: 'Enter a nickname first!' });
-        let r = null;
-        if (roomId === 'RANDOM') {
-            const avail = Object.values(rooms).filter(x =>
-                !x.isPrivate && Object.values(x.players).filter(p => !p.isBot).length < MAX_HUMANS
-            );
-            r = avail[Math.floor(Math.random() * avail.length)] || rooms['PUBLIC-1'] || createRoom('PUBLIC-1');
-        } else {
-            const id = String(roomId || 'PUBLIC-1').trim().toUpperCase();
-            r = rooms[id] || (id === 'PUBLIC-1' ? createRoom('PUBLIC-1') : null);
+        if (humans < MAX_HUMANS_PER_ROOM) {
+          targetRoom = room;
+          break;
         }
-        if (!r) return cb({ ok: false, error: 'Server / Room ID not found!' });
-        if (Object.values(r.players).filter(p => !p.isBot).length >= MAX_HUMANS) {
-            return cb({ ok: false, error: 'Server is full (30/30 players)!' });
-        }
-        if (Object.values(r.players).some(p => p.id !== socket.id && p.name.toLowerCase() === clean.toLowerCase())) {
-            return cb({ ok: false, error: 'Nickname already in use on this server!' });
-        }
+      }
+    }
+    if (!targetRoom) {
+      targetRoom = createRoom(null, detectedCountry);
+    }
+    joinPlayerToRoom(socket, targetRoom, nickname);
+  });
 
-        if (curRoom) socket.leave(curRoom);
-        curRoom = r.id;
-        socket.join(r.id);
+  socket.on('join_specific_room', ({ roomId, nickname } = {}) => {
+    let room = rooms.get(roomId);
+    if (!room) {
+      room = rooms.get('PUBLIC-1') || createRoom('PUBLIC-1', 'Canada');
+    }
+    let humans = 0;
+    for (const s of room.snakes.values()) {
+      if (!s.isBot) humans++;
+    }
+    if (humans >= MAX_HUMANS_PER_ROOM) {
+      room = createRoom(null, detectedCountry);
+    }
+    joinPlayerToRoom(socket, room, nickname);
+  });
 
-        const pt = safeSpawnPoint(r.barriers, 110);
-        r.players[socket.id] = {
-            id: socket.id,
-            name: clean,
-            isBot: false,
-            x: pt.x,
-            y: pt.y,
-            angle: 0,
-            length: 22,
-            body: [],
-            color: `hsl(${Math.floor(Math.random() * 360)}, 95%, 58%)`,
-            score: 0,
-            kills: 0,
-            alive: true,
-            canRespawnAt: 0
-        };
-        io.emit('roomsUpdate', getPublicRooms());
-        cb({
-            ok: true,
-            roomId: r.id,
-            isPrivate: r.isPrivate,
-            country: r.country,
-            mapId: r.mapId,
-            mapName: r.mapName,
-            mapTheme: r.mapTheme,
-            mapBg: r.mapBg,
-            mapAccent: r.mapAccent,
-            mapHazard: r.mapHazard,
-            maps: MAPS,
-            world: { w: WORLD_W, h: WORLD_H },
-            barriers: r.barriers,
-            food: r.food,
-            player: r.players[socket.id],
-            roundOver: r.roundOver
-        });
-    });
+  socket.on('player_input', ({ steer, boosting } = {}) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return;
+    const snake = room.snakes.get(socket.id);
+    if (!snake || !snake.alive) return;
 
-    socket.on('voteMap', mapId => {
-        const r = curRoom && rooms[curRoom];
-        if (!r || !r.roundOver) return;
-        if (MAPS.some(m => m.id === mapId)) r.votes[socket.id] = mapId;
-    });
+    if (typeof steer === 'number') {
+      snake.steer = Math.max(-1, Math.min(1, steer));
+    }
+    snake.boosting = Boolean(boosting);
+  });
 
-    socket.on('playerMove', d => {
-        const r = curRoom && rooms[curRoom], p = r?.players[socket.id];
-        // Freeze movement completely when roundOver is true
-        if (!p || !p.alive || r.roundOver || !d) return;
-        if (Number.isFinite(d.x)) p.x = d.x;
-        if (Number.isFinite(d.y)) p.y = d.y;
-        if (Number.isFinite(d.angle)) p.angle = d.angle;
-        if (Array.isArray(d.body)) p.body = d.body.slice(0, 260);
-    });
+  socket.on('cast_vote', ({ mapIndex } = {}) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room || room.phase !== 'VOTING') return;
+    if (typeof mapIndex !== 'number' || mapIndex < 0 || mapIndex >= MAPS.length) return;
+    if (room.voterIds.has(socket.id)) return;
 
-    socket.on('eatFood', foodId => {
-        const r = curRoom && rooms[curRoom], p = r?.players[socket.id];
-        const f = r?.food.find(x => x.id === foodId);
-        if (!p || !p.alive || r.roundOver || !f) return;
-        p.score += f.value;
-        p.length = Math.min(260, p.length + 2);
-        const pt = safeSpawnPoint(r.barriers, 95);
-        f.x = pt.x; f.y = pt.y;
-        io.to(r.id).emit('foodUpdated', f);
-    });
+    room.voterIds.add(socket.id);
+    room.votes[mapIndex] += 1;
+  });
 
-    socket.on('playerDied', ({ killerId }) => {
-        const r = curRoom && rooms[curRoom], v = r?.players[socket.id];
-        if (!v || !v.alive) return;
-        v.alive = false;
-        v.body = [];
-        v.canRespawnAt = Date.now() + 5000;
-        const k = killerId && r.players[killerId];
-        if (k && killerId !== socket.id) {
-            k.kills = (k.kills || 0) + 1;
-            k.score += 50;
-            io.to(r.id).emit('killFeed', { killer: k.name });
-        }
-        // Server chooses a random live snake to spectate
-        const aliveSnakes = Object.values(r.players).filter(p => p.alive && p.id !== socket.id);
-        const randomTarget = aliveSnakes.length
-            ? aliveSnakes[Math.floor(Math.random() * aliveSnakes.length)].id
-            : null;
-        socket.emit('startSpectate', { targetId: randomTarget, respawnInMs: 5000 });
-    });
+  socket.on('ping_check', (clientTime) => {
+    socket.emit('pong_check', clientTime);
+  });
 
-    socket.on('respawn', () => {
-        const r = curRoom && rooms[curRoom], p = r?.players[socket.id];
-        if (!p || r.roundOver) return;
-        if (p.canRespawnAt && Date.now() < p.canRespawnAt) return;
-        const pt = safeSpawnPoint(r.barriers, 110);
-        p.x = pt.x; p.y = pt.y;
-        p.score = 0; p.length = 22; p.alive = true; p.body = [];
-    });
+  socket.on('leave_room', () => {
+    const room = rooms.get(socket.data.roomId);
+    if (room) {
+      room.snakes.delete(socket.id);
+      ensureBots(room);
+      socket.leave(room.id);
+      socket.data.roomId = null;
+    }
+  });
 
-    socket.on('disconnect', () => {
-        if (curRoom && rooms[curRoom]) {
-            delete rooms[curRoom].players[socket.id];
-            io.emit('roomsUpdate', getPublicRooms());
-        }
-    });
+  socket.on('disconnect', () => {
+    const room = rooms.get(socket.data.roomId);
+    if (room) {
+      room.snakes.delete(socket.id);
+      ensureBots(room);
+    }
+  });
 });
 
-http.listen(process.env.PORT || 3000, () => console.log('Neon Serpent Server Live'));
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`Neon Serpent server running on port ${PORT}`);
+});
