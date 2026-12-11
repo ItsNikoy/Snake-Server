@@ -1,5 +1,7 @@
 const express = require('express');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { Server } = require('socket.io');
 
 const app = express();
@@ -35,12 +37,16 @@ const DEFAULT_PUBLIC_BOTS = 5;
 const MAX_PRIVATE_BOTS = 10;
 const SERVER_ROTATION_MS = 2 * 60 * 60 * 1000;
 const FOOD_TARGET = 280;
-const BARRIER_SAFE_MARGIN = 75;
+const BARRIER_SAFE_MARGIN = 95;
+const SPAWN_BARRIER_CLEARANCE = 230;
 const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const PLAYER_TAUNT_COOLDOWN_MS = 60 * 1000;
 const FREEZE_DURATION_SEC = 8;
+const MAX_VOICE_PARTY_SIZE = 30;
+const MIN_VOICE_PARTY_SIZE = 2;
 
+const DATA_FILE = path.join(__dirname, 'snake_accounts.json');
 const RAINBOW_SPECTRUM = ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#00e5ff', '#0066ff', '#9400d3'];
 
 const REGION_PREFIX_MAP = {
@@ -159,14 +165,158 @@ const BOT_NAMES = [
 ];
 
 // ==========================================
-// NAME REGISTRY (1-MONTH HOLD), SOCIAL & MODERATION
+// PERSISTENT DISK-BACKED ACCOUNTS & STRICT USERNAME OWNERSHIP
 // ==========================================
+const accountProfiles = new Map();
 const nameRegistry = new Map();
 const ipBannedSet = new Set();
 const publicBannedNames = new Set();
 const socketByName = new Map();
 const nikoyIpAddresses = new Set();
 const playerTauntCooldowns = new Map();
+const voiceParties = new Map();
+
+let saveQueued = false;
+function scheduleSaveData() {
+  if (saveQueued) return;
+  saveQueued = true;
+  setTimeout(() => {
+    saveQueued = false;
+    try {
+      const profilesObj = {};
+      for (const [pid, acc] of accountProfiles.entries()) {
+        profilesObj[pid] = acc;
+      }
+      const namesObj = {};
+      for (const [key, entry] of nameRegistry.entries()) {
+        namesObj[key] = {
+          ...entry,
+          friends: Array.from(entry.friends || []),
+          invitedRooms: Array.from(entry.invitedRooms || [])
+        };
+      }
+      fs.writeFileSync(
+        DATA_FILE,
+        JSON.stringify(
+          {
+            profiles: profilesObj,
+            names: namesObj,
+            publicBannedNames: Array.from(publicBannedNames),
+            ipBannedSet: Array.from(ipBannedSet)
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+    } catch (err) {
+      console.error('Failed to persist snake_accounts.json:', err.message);
+    }
+  }, 500);
+}
+
+function loadPersistedData() {
+  try {
+    if (!fs.existsSync(DATA_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    if (raw.profiles) {
+      for (const [pid, acc] of Object.entries(raw.profiles)) {
+        accountProfiles.set(pid, acc);
+      }
+    }
+    if (raw.names) {
+      for (const [key, entry] of Object.entries(raw.names)) {
+        nameRegistry.set(key, {
+          ...entry,
+          friends: new Set(entry.friends || []),
+          invitedRooms: new Set(entry.invitedRooms || [])
+        });
+      }
+    }
+    if (Array.isArray(raw.publicBannedNames)) {
+      raw.publicBannedNames.forEach((n) => publicBannedNames.add(n));
+    }
+    if (Array.isArray(raw.ipBannedSet)) {
+      raw.ipBannedSet.forEach((ip) => ipBannedSet.add(ip));
+    }
+  } catch (err) {
+    console.error('Failed to load snake_accounts.json:', err.message);
+  }
+}
+
+loadPersistedData();
+
+const PROFILE_ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateServerProfileId() {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    let body = '';
+    for (let i = 0; i < 8; i++) {
+      body += PROFILE_ID_CHARS[Math.floor(Math.random() * PROFILE_ID_CHARS.length)];
+    }
+    const candidate = `ACC-${body}`;
+    if (!accountProfiles.has(candidate)) return candidate;
+  }
+  return `ACC-${Date.now().toString(36).toUpperCase().slice(-8)}`;
+}
+
+function serializeAccountProfile(acc) {
+  return {
+    profileId: acc.profileId,
+    nickname: acc.nickname || '',
+    skinEffect: sanitizeEffect(acc.skinEffect),
+    bestScore: acc.bestScore || 0,
+    totalKills: acc.totalKills || 0,
+    foodCollected: acc.foodCollected || 0,
+    roundWins: acc.roundWins || 0,
+    friends: Array.isArray(acc.friends) ? acc.friends : [],
+    mainDeviceId: acc.mainDeviceId || null,
+    devices: Array.isArray(acc.devices) ? acc.devices : []
+  };
+}
+
+function getOrCreateAccountProfile(requestedId, deviceLabel = 'Browser Device') {
+  const cleanId = (requestedId || '').trim().toUpperCase();
+  if (cleanId && accountProfiles.has(cleanId)) {
+    const existing = accountProfiles.get(cleanId);
+    existing.updatedAt = Date.now();
+    return existing;
+  }
+  const newId = generateServerProfileId();
+  const devId = `DEV-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const created = {
+    profileId: newId,
+    nickname: '',
+    skinEffect: 'rainbow',
+    bestScore: 0,
+    totalKills: 0,
+    foodCollected: 0,
+    roundWins: 0,
+    friends: [],
+    mainDeviceId: devId,
+    devices: [{ id: devId, name: `${deviceLabel} (${devId})`, lastActive: Date.now() }],
+    updatedAt: Date.now()
+  };
+  accountProfiles.set(newId, created);
+  scheduleSaveData();
+  return created;
+}
+
+function emitSystemLog(roomId, text) {
+  const payload = {
+    privateMsg: false,
+    friendMsg: false,
+    systemLog: true,
+    from: 'SYSTEM',
+    text,
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  };
+  if (roomId) {
+    io.to(roomId).emit('chat_message', payload);
+  } else {
+    io.emit('chat_message', payload);
+  }
+}
 
 function isNikoyActor(socket, claimedNick = '') {
   const nick = ((socket && socket.data && socket.data.nickname) || claimedNick || '').trim().toLowerCase();
@@ -182,15 +332,37 @@ function getClientIp(socket) {
 }
 
 function pruneExpiredNames(now = Date.now()) {
+  let changed = false;
   for (const [key, entry] of nameRegistry.entries()) {
     const lastUsed = entry.lastUsed || entry.lastActive || 0;
     if (now - lastUsed >= ONE_MONTH_MS) {
       nameRegistry.delete(key);
+      changed = true;
     }
   }
+  if (changed) scheduleSaveData();
 }
 
-function claimOrTouchUniqueName(rawName, stats = {}, friends = [], clientIp = '') {
+function sanitizeEffect(eff) {
+  return ['none', 'fire', 'frost', 'rainbow'].includes(eff) ? eff : 'rainbow';
+}
+
+function createUniqueFallbackName(baseCandidate) {
+  const safeBase = baseCandidate.toLowerCase() === 'nikoy' ? 'Player' : baseCandidate.slice(0, 11);
+  for (let i = 0; i < 100; i++) {
+    const tag = Math.floor(1000 + Math.random() * 9000);
+    const candidate = `${safeBase}#${tag}`;
+    if (!nameRegistry.has(candidate.toLowerCase())) {
+      return candidate;
+    }
+  }
+  return `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+// ==========================================
+// STRICT USERNAME OWNERSHIP LOCK BY PROFILE ID
+// ==========================================
+function claimOrTouchUniqueName(rawName, stats = {}, friends = [], clientIp = '', requestedEffect = null, profileId = null) {
   const now = Date.now();
   pruneExpiredNames(now);
 
@@ -201,41 +373,93 @@ function claimOrTouchUniqueName(rawName, stats = {}, friends = [], clientIp = ''
 
   const key = candidate.toLowerCase();
   const existing = nameRegistry.get(key);
-  const activeSockId = socketByName.get(key);
-  const activeSock = activeSockId ? io.sockets.sockets.get(activeSockId) : null;
+  const acc = profileId ? accountProfiles.get(profileId) : null;
+  const chosenEffect = sanitizeEffect(
+    requestedEffect || (acc && acc.skinEffect) || (existing && existing.skinEffect) || 'rainbow'
+  );
 
-  if (!existing || !activeSock || (key === 'nikoy' && nikoyIpAddresses.has(clientIp)) || existing.ownerIp === clientIp) {
+  // If the name is unclaimed, OR owned by this exact profileId, grant ownership
+  const isOwner =
+    !existing ||
+    (profileId && existing.ownerProfileId === profileId) ||
+    (!existing.ownerProfileId && profileId);
+
+  if (isOwner) {
+    const canonicalName = existing ? existing.name : candidate;
+    const bestScoreVal = Math.max(
+      existing ? (existing.bestScore || 0) : 0,
+      acc ? (acc.bestScore || 0) : 0,
+      stats.bestScore || 0
+    );
+
+    // If this profile previously owned a different username, release the old one so names stay 1-to-1
+    if (acc && acc.nickname && acc.nickname.toLowerCase() !== key) {
+      const oldEntry = nameRegistry.get(acc.nickname.toLowerCase());
+      if (oldEntry && oldEntry.ownerProfileId === profileId) {
+        nameRegistry.delete(acc.nickname.toLowerCase());
+      }
+    }
+
     nameRegistry.set(key, {
-      name: existing ? existing.name : candidate,
-      ownerIp: existing && existing.ownerIp ? existing.ownerIp : clientIp,
+      name: canonicalName,
+      ownerProfileId: profileId || (existing && existing.ownerProfileId) || null,
+      ownerIp: clientIp,
       claimedAt: existing && existing.claimedAt ? existing.claimedAt : now,
       lastUsed: now,
       lastActive: now,
-      allTimeKills: Math.max(existing ? existing.allTimeKills : 0, stats.totalKills || 0),
-      allTimeFood: Math.max(existing ? existing.allTimeFood : 0, stats.foodCollected || 0),
+      bestScore: bestScoreVal,
+      allTimeKills: Math.max(existing ? existing.allTimeKills : 0, acc ? (acc.totalKills || 0) : 0, stats.totalKills || 0),
+      allTimeFood: Math.max(existing ? existing.allTimeFood : 0, acc ? (acc.foodCollected || 0) : 0, stats.foodCollected || 0),
+      skinEffect: chosenEffect,
       friends: new Set([
         ...(existing ? Array.from(existing.friends) : []),
         ...(Array.isArray(friends) ? friends : [])
-      ])
+      ]),
+      invitedRooms: existing && existing.invitedRooms ? existing.invitedRooms : new Set()
     });
-    return existing ? existing.name : candidate;
+
+    if (acc) {
+      acc.nickname = canonicalName;
+      acc.skinEffect = chosenEffect;
+    }
+    scheduleSaveData();
+    return {
+      claimedName: canonicalName,
+      savedEffect: chosenEffect,
+      wasTakenByAnother: false
+    };
   }
 
-  const disambiguated = `${candidate.slice(0, 12)}#${Math.floor(100 + Math.random() * 900)}`;
-  nameRegistry.set(disambiguated.toLowerCase(), {
+  // Name is strictly owned by another Server Profile ID -> assign a non-impersonating fallback name
+  const disambiguated = createUniqueFallbackName(candidate);
+  const dKey = disambiguated.toLowerCase();
+  nameRegistry.set(dKey, {
     name: disambiguated,
+    ownerProfileId: profileId || null,
     ownerIp: clientIp,
     claimedAt: now,
     lastUsed: now,
     lastActive: now,
-    allTimeKills: stats.totalKills || 0,
-    allTimeFood: stats.foodCollected || 0,
-    friends: new Set(Array.isArray(friends) ? friends : [])
+    bestScore: acc ? (acc.bestScore || 0) : (stats.bestScore || 0),
+    allTimeKills: acc ? (acc.totalKills || 0) : (stats.totalKills || 0),
+    allTimeFood: acc ? (acc.foodCollected || 0) : (stats.foodCollected || 0),
+    skinEffect: chosenEffect,
+    friends: new Set(Array.isArray(friends) ? friends : []),
+    invitedRooms: new Set()
   });
-  return disambiguated;
+  if (acc) {
+    acc.nickname = disambiguated;
+    acc.skinEffect = chosenEffect;
+  }
+  scheduleSaveData();
+  return {
+    claimedName: disambiguated,
+    savedEffect: chosenEffect,
+    wasTakenByAnother: true
+  };
 }
 
-function recordPlayerProgress(name, killsDelta = 0, foodDelta = 0) {
+function recordPlayerProgress(name, killsDelta = 0, foodDelta = 0, scoreSample = 0, profileId = null, roundWinDelta = 0) {
   if (!name) return;
   const now = Date.now();
   const key = name.toLowerCase();
@@ -243,12 +467,16 @@ function recordPlayerProgress(name, killsDelta = 0, foodDelta = 0) {
   if (!entry) {
     entry = {
       name,
+      ownerProfileId: profileId || null,
       claimedAt: now,
       lastUsed: now,
       lastActive: now,
+      bestScore: 0,
       allTimeKills: 0,
       allTimeFood: 0,
-      friends: new Set()
+      skinEffect: 'rainbow',
+      friends: new Set(),
+      invitedRooms: new Set()
     };
     nameRegistry.set(key, entry);
   }
@@ -256,6 +484,22 @@ function recordPlayerProgress(name, killsDelta = 0, foodDelta = 0) {
   entry.lastActive = now;
   entry.allTimeKills += Math.max(0, killsDelta);
   entry.allTimeFood += Math.max(0, foodDelta);
+  if (scoreSample > (entry.bestScore || 0)) {
+    entry.bestScore = Math.floor(scoreSample);
+  }
+
+  const resolvedProfileId = profileId || entry.ownerProfileId;
+  if (resolvedProfileId && accountProfiles.has(resolvedProfileId)) {
+    const acc = accountProfiles.get(resolvedProfileId);
+    acc.totalKills = (acc.totalKills || 0) + Math.max(0, killsDelta);
+    acc.foodCollected = (acc.foodCollected || 0) + Math.max(0, foodDelta);
+    acc.roundWins = (acc.roundWins || 0) + Math.max(0, roundWinDelta);
+    if (scoreSample > (acc.bestScore || 0)) {
+      acc.bestScore = Math.floor(scoreSample);
+    }
+    acc.updatedAt = now;
+  }
+  scheduleSaveData();
 }
 
 function getAllTimeLeaderboard() {
@@ -265,12 +509,32 @@ function getAllTimeLeaderboard() {
   for (const entry of nameRegistry.values()) {
     list.push({
       name: entry.name,
-      allTimeKills: entry.allTimeKills,
-      allTimeFood: entry.allTimeFood
+      bestScore: entry.bestScore || 0,
+      allTimeKills: entry.allTimeKills || 0,
+      allTimeFood: entry.allTimeFood || 0
     });
   }
-  list.sort((a, b) => b.allTimeKills - a.allTimeKills || b.allTimeFood - a.allTimeFood);
+  list.sort((a, b) => b.bestScore - a.bestScore || b.allTimeKills - a.allTimeKills || b.allTimeFood - a.allTimeFood);
   return list.slice(0, 500);
+}
+
+function broadcastVoicePartiesList() {
+  const list = [];
+  for (const vp of voiceParties.values()) {
+    const memberNames = [];
+    for (const sid of vp.members) {
+      const s = io.sockets.sockets.get(sid);
+      if (s) memberNames.push(s.data.nickname || 'Player');
+    }
+    list.push({
+      id: vp.id,
+      hostName: vp.hostName,
+      count: vp.members.size,
+      maxSize: vp.maxSize,
+      members: memberNames
+    });
+  }
+  io.emit('voice_parties_update', list);
 }
 
 // ==========================================
@@ -294,6 +558,12 @@ function circleRectCollision(cx, cy, radius, rect) {
   return (dx * dx + dy * dy) < (radius * radius);
 }
 
+function distanceToRect(px, py, rect) {
+  const dx = Math.max(rect.x - px, 0, px - (rect.x + rect.w));
+  const dy = Math.max(rect.y - py, 0, py - (rect.y + rect.h));
+  return Math.hypot(dx, dy);
+}
+
 function getRoomArenaSize(room) {
   return room.mods && room.mods.expandBoundaries ? EXPANDED_ARENA_SIZE : BASE_ARENA_SIZE;
 }
@@ -312,36 +582,42 @@ function isPointSafeFromBarriers(x, y, room, margin = BARRIER_SAFE_MARGIN) {
     return false;
   }
   for (const b of barriers) {
-    if (
-      x >= b.x - margin &&
-      x <= b.x + b.w + margin &&
-      y >= b.y - margin &&
-      y <= b.y + b.h + margin
-    ) {
+    if (distanceToRect(x, y, b) < margin) {
       return false;
     }
   }
   return true;
 }
 
-function getSafeSpawnPoint(room, snakesMap) {
+function getSafeSpawnPoint(room, snakesMap, angle = 0) {
   const arenaSize = getRoomArenaSize(room);
-  for (let attempt = 0; attempt < 80; attempt++) {
-    const x = randRange(180, arenaSize - 180);
-    const y = randRange(180, arenaSize - 180);
-    if (!isPointSafeFromBarriers(x, y, room, 130)) continue;
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const x = randRange(260, arenaSize - 260);
+    const y = randRange(260, arenaSize - 260);
+    if (!isPointSafeFromBarriers(x, y, room, SPAWN_BARRIER_CLEARANCE)) continue;
+
+    let trailSafe = true;
+    for (let step = 1; step <= 18; step++) {
+      const bx = x - Math.cos(angle) * step * 7;
+      const by = y - Math.sin(angle) * step * 7;
+      if (!isPointSafeFromBarriers(bx, by, room, SPAWN_BARRIER_CLEARANCE * 0.75)) {
+        trailSafe = false;
+        break;
+      }
+    }
+    if (!trailSafe) continue;
 
     let tooCloseToSnake = false;
     for (const s of snakesMap.values()) {
       if (!s.alive) continue;
-      if (Math.hypot(s.x - x, s.y - y) < 260) {
+      if (Math.hypot(s.x - x, s.y - y) < 300) {
         tooCloseToSnake = true;
         break;
       }
     }
     if (!tooCloseToSnake) return { x, y };
   }
-  return { x: arenaSize / 2, y: 300 };
+  return { x: arenaSize * 0.5, y: arenaSize * 0.2 };
 }
 
 function detectRegionFromSocket(socket) {
@@ -472,7 +748,7 @@ function spawnFood(room, x = null, y = null, value = 10, color = null, radiusOve
       fx = 250;
       fy = 250;
     }
-  } else if (!isPointSafeFromBarriers(fx, fy, room, 20)) {
+  } else if (!isPointSafeFromBarriers(fx, fy, room, 24)) {
     return;
   }
 
@@ -487,9 +763,7 @@ function spawnFood(room, x = null, y = null, value = 10, color = null, radiusOve
 }
 
 function normalizeRainbowSkin(skinInput) {
-  const effect = skinInput && ['none', 'fire', 'frost', 'rainbow'].includes(skinInput.effect)
-    ? skinInput.effect
-    : 'rainbow';
+  const effect = sanitizeEffect(skinInput && skinInput.effect);
   return {
     id: 'rainbow_full',
     name: 'Full Rainbow Spectrum',
@@ -498,9 +772,9 @@ function normalizeRainbowSkin(skinInput) {
   };
 }
 
-function createSnakeEntity(room, id, name, isBot = false, skinPayload = null) {
-  const spawn = getSafeSpawnPoint(room, room.snakes);
+function createSnakeEntity(room, id, name, isBot = false, skinPayload = null, profileId = null) {
   const angle = randRange(-Math.PI, Math.PI);
+  const spawn = getSafeSpawnPoint(room, room.snakes, angle);
   const effectsList = ['rainbow', 'fire', 'frost', 'none'];
   const skin = isBot
     ? { id: 'bot_rainbow', name: 'Rainbow Bot', colors: [...RAINBOW_SPECTRUM], effect: effectsList[Math.floor(Math.random() * effectsList.length)] }
@@ -517,6 +791,7 @@ function createSnakeEntity(room, id, name, isBot = false, skinPayload = null) {
 
   return {
     id,
+    profileId,
     name: (name || '').trim().slice(0, 16) || `Guest-${Math.floor(1000 + Math.random() * 9000)}`,
     isBot,
     alive: true,
@@ -577,20 +852,20 @@ function applyTauntEffect(room, target, tauntType, actorLabel = 'Someone') {
   if (tauntType === 'fling') {
     target.flingTimer = 2.0;
     target.angle = normalizeAngle(target.angle + randRange(-1.3, 1.3));
-    io.to(room.id).emit('action_notice', { message: `${actorLabel} FLUNG ${target.name}!` });
+    emitSystemLog(room.id, `${actorLabel} FLUNG ${target.name}!`);
   } else if (tauntType === 'burn') {
     target.burnTimer = 5.5;
-    io.to(room.id).emit('action_notice', { message: `${actorLabel} BURNED ${target.name}!` });
+    emitSystemLog(room.id, `${actorLabel} BURNED ${target.name}!`);
   } else if (tauntType === 'freeze') {
     target.freezeTimer = FREEZE_DURATION_SEC;
     target.boosting = false;
-    io.to(room.id).emit('action_notice', { message: `${actorLabel} FROZE ${target.name} (${FREEZE_DURATION_SEC}s)!` });
+    emitSystemLog(room.id, `${actorLabel} FROZE ${target.name} (${FREEZE_DURATION_SEC}s)!`);
   } else if (tauntType === 'explode') {
     eliminateSnake(room, target, null, true);
-    io.to(room.id).emit('action_notice', { message: `${actorLabel} EXPLODED ${target.name}!` });
+    emitSystemLog(room.id, `${actorLabel} EXPLODED ${target.name}!`);
   } else if (tauntType === 'scramble') {
     target.scrambleTimer = 6.5;
-    io.to(room.id).emit('action_notice', { message: `${actorLabel} SCRAMBLED ${target.name}'s steering!` });
+    emitSystemLog(room.id, `${actorLabel} SCRAMBLED ${target.name}'s steering!`);
   }
 }
 
@@ -622,11 +897,13 @@ function eliminateSnake(room, snake, killerSnake = null, exploded = false) {
     killerSnake.score += 100;
     killerSnake.targetLength += 4;
     if (!killerSnake.isBot) {
-      recordPlayerProgress(killerSnake.name, 1, 0);
+      recordPlayerProgress(killerSnake.name, 1, 0, killerSnake.score, killerSnake.profileId, 0);
+      const killerAcc = killerSnake.profileId ? accountProfiles.get(killerSnake.profileId) : null;
       io.to(killerSnake.id).emit('kill_credit', {
         victim: snake.name,
         kills: killerSnake.kills,
         score: killerSnake.score,
+        profile: killerAcc ? serializeAccountProfile(killerAcc) : null,
         leaderboard: getAllTimeLeaderboard()
       });
     }
@@ -650,8 +927,8 @@ function eliminateSnake(room, snake, killerSnake = null, exploded = false) {
 }
 
 function respawnSnake(room, snake) {
-  const spawn = getSafeSpawnPoint(room, room.snakes);
   const angle = randRange(-Math.PI, Math.PI);
+  const spawn = getSafeSpawnPoint(room, room.snakes, angle);
   const initialLength = 18;
   const segments = [];
   for (let i = 0; i < initialLength; i++) {
@@ -659,6 +936,14 @@ function respawnSnake(room, snake) {
       x: spawn.x - Math.cos(angle) * i * 7,
       y: spawn.y - Math.sin(angle) * i * 7
     });
+  }
+  if (!snake.isBot) {
+    const acc = snake.profileId ? accountProfiles.get(snake.profileId) : null;
+    const regEntry = nameRegistry.get((snake.name || '').toLowerCase());
+    const savedEff = (acc && acc.skinEffect) || (regEntry && regEntry.skinEffect);
+    if (savedEff) {
+      snake.skin = normalizeRainbowSkin({ effect: savedEff });
+    }
   }
   snake.alive = true;
   snake.respawnTimer = 0;
@@ -688,7 +973,7 @@ createRoom({ id: 'US-VA-1-DUP-1', region: 'United States', countryCode: 'US', lo
 createRoom({ id: 'JP-TYO-1-DUP-1', region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 });
 
 // ==========================================
-// BOT AI (RESPECTS room.mods.allowTaunts)
+// BOT AI
 // ==========================================
 const TAUNT_TYPES = ['fling', 'burn', 'freeze', 'explode', 'scramble'];
 
@@ -716,15 +1001,15 @@ function updateBotAI(room, bot) {
   for (const dist of lookDistances) {
     const cx = bot.x + Math.cos(bot.angle) * dist;
     const cy = bot.y + Math.sin(bot.angle) * dist;
-    if (!isPointSafeFromBarriers(cx, cy, room, 65)) dangerCenter += 2;
+    if (!isPointSafeFromBarriers(cx, cy, room, 75)) dangerCenter += 2;
 
     const lx = bot.x + Math.cos(bot.angle - 0.55) * dist;
     const ly = bot.y + Math.sin(bot.angle - 0.55) * dist;
-    if (!isPointSafeFromBarriers(lx, ly, room, 65)) dangerLeft += 1;
+    if (!isPointSafeFromBarriers(lx, ly, room, 75)) dangerLeft += 1;
 
     const rx = bot.x + Math.cos(bot.angle + 0.55) * dist;
     const ry = bot.y + Math.sin(bot.angle + 0.55) * dist;
-    if (!isPointSafeFromBarriers(rx, ry, room, 65)) dangerRight += 1;
+    if (!isPointSafeFromBarriers(rx, ry, room, 75)) dangerRight += 1;
   }
 
   if (dangerCenter > 0 || dangerLeft > 0 || dangerRight > 0) {
@@ -740,7 +1025,7 @@ function updateBotAI(room, bot) {
     for (let i = 0; i < room.foods.length; i += 2) {
       const f = room.foods[i];
       const d = Math.hypot(f.x - bot.x, f.y - bot.y);
-      if (d < bestDist && isPointSafeFromBarriers(f.x, f.y, room, 60)) {
+      if (d < bestDist && isPointSafeFromBarriers(f.x, f.y, room, 70)) {
         bestDist = d;
         nearestFood = f;
       }
@@ -809,9 +1094,7 @@ setInterval(() => {
       room.foods = [];
       for (let i = 0; i < FOOD_TARGET; i++) spawnFood(room);
       for (const snake of room.snakes.values()) respawnSnake(room, snake);
-      io.to(roomId).emit('server_refreshed', {
-        message: 'Arena refreshed for optimal performance!'
-      });
+      emitSystemLog(roomId, 'Arena refreshed for optimal performance!');
     }
 
     ensureBots(room);
@@ -846,9 +1129,12 @@ setInterval(() => {
         if (winner) {
           room.roundWinnerBanner = `@${winner.name} Won!`;
           if (!winner.isBot && winner.score > 0) {
+            recordPlayerProgress(winner.name, 0, 0, winner.score, winner.profileId, 1);
+            const winAcc = winner.profileId ? accountProfiles.get(winner.profileId) : null;
             io.to(winner.id).emit('round_win', {
               score: winner.score,
               winnerBanner: room.roundWinnerBanner,
+              profile: winAcc ? serializeAccountProfile(winAcc) : null,
               leaderboard: getAllTimeLeaderboard()
             });
           }
@@ -980,7 +1266,7 @@ setInterval(() => {
             snake.targetLength = 18 + Math.floor(snake.score / 12);
             room.foods.splice(i, 1);
             if (!snake.isBot) {
-              recordPlayerProgress(snake.name, 0, 1);
+              recordPlayerProgress(snake.name, 0, 1, snake.score, snake.profileId, 0);
             }
           }
         }
@@ -1074,7 +1360,7 @@ setInterval(() => {
 }, 1000 / TICK_RATE);
 
 // ==========================================
-// SERVER BROWSER, PROFILES, SOCIAL & SOCKET HANDLERS
+// SERVER BROWSER, PROFILES, SOCIAL, VOICE PARTIES & SOCKET HANDLERS
 // ==========================================
 function buildServerList() {
   const list = [];
@@ -1175,7 +1461,7 @@ function findClosestPublicRoom(detected) {
 function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {}, friends = []) {
   const ip = getClientIp(socket);
   if (ipBannedSet.has(ip)) {
-    socket.emit('action_notice', { message: 'You are IP-banned from the server.' });
+    emitSystemLog(room.id, 'You are IP-banned from the server.');
     return;
   }
 
@@ -1193,31 +1479,35 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
 
   const isPartySpectator = Boolean(room.isPrivate && room.hostMode === 'party' && socket.id === room.hostSocketId);
   if (isPartySpectator && currentBots < 2 && currentHumans === 0) {
-    socket.emit('action_notice', {
-      message: 'TV Spectator requires at least 2 bots or 1 player in the server.'
-    });
+    emitSystemLog(room.id, 'TV Spectator requires at least 2 bots or 1 player in the server.');
     return;
   }
 
   const cap = room.isPrivate ? Math.min(MAX_PRIVATE_HUMANS, room.maxHumans || MAX_PRIVATE_HUMANS) : (room.maxHumans || MAX_PUBLIC_HUMANS);
   if (currentHumans >= cap) {
-    socket.emit('action_notice', { message: `Server is full (${cap} players max).` });
+    emitSystemLog(room.id, `Server is full (${cap} players max).`);
     return;
   }
 
-  const claimedName = claimOrTouchUniqueName(rawName, stats, friends, ip);
+  const profileId = socket.data.profileId || null;
+  const { claimedName, savedEffect, wasTakenByAnother } = claimOrTouchUniqueName(
+    rawName,
+    stats,
+    friends,
+    ip,
+    skinPayload && skinPayload.effect,
+    profileId
+  );
   const lowerClaimed = claimedName.toLowerCase();
 
   if (!room.isPrivate && publicBannedNames.has(lowerClaimed)) {
-    socket.emit('action_notice', { message: 'This name is banned from public servers.' });
+    emitSystemLog(room.id, 'This name is banned from public servers.');
     return;
   }
 
   const kickedExpiry = room.kickedUntil.get(lowerClaimed);
   if (kickedExpiry && Date.now() < kickedExpiry) {
-    socket.emit('action_notice', {
-      message: 'You were kicked from this private server and cannot rejoin for 24h unless invited.'
-    });
+    emitSystemLog(room.id, 'You were kicked from this private server and cannot rejoin for 24h unless invited.');
     return;
   }
 
@@ -1244,11 +1534,15 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
   socket.data.nickname = claimedName;
   socketByName.set(lowerClaimed, socket.id);
 
+  const resolvedSkin = normalizeRainbowSkin({ effect: savedEffect });
+
   if (!isPartySpectator) {
-    const snake = createSnakeEntity(room, socket.id, claimedName, false, skinPayload);
+    const snake = createSnakeEntity(room, socket.id, claimedName, false, resolvedSkin, profileId);
     room.snakes.set(socket.id, snake);
     ensureBots(room);
   }
+
+  const acc = profileId ? accountProfiles.get(profileId) : null;
 
   socket.emit('joined_room', {
     roomId: room.id,
@@ -1266,6 +1560,9 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
     lon: room.lon,
     playerId: socket.id,
     nickname: claimedName,
+    savedEffect,
+    wasTakenByAnother,
+    profile: acc ? serializeAccountProfile(acc) : null,
     arenaSize: getRoomArenaSize(room),
     maps: MAPS,
     mapIndex: room.mapIndex,
@@ -1274,12 +1571,17 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
       barriers: getActiveBarriers(room)
     }
   });
+  if (wasTakenByAnother) {
+    socket.emit('action_notice', {
+      message: `That username is owned by another Server Account ID. Assigned ${claimedName}.`
+    });
+  }
+  emitSystemLog(room.id, `${claimedName} joined ${room.id}.`);
 }
 
 io.on('connection', (socket) => {
   const ip = getClientIp(socket);
   if (ipBannedSet.has(ip)) {
-    socket.emit('action_notice', { message: 'Access denied: IP banned.' });
     socket.disconnect(true);
     return;
   }
@@ -1300,81 +1602,162 @@ io.on('connection', (socket) => {
     friendServers: [],
     leaderboard: getAllTimeLeaderboard()
   });
+  broadcastVoicePartiesList();
+
+  // ==========================================
+  // SERVER-SAVED ACCOUNT INIT, SYNC & ROTATABLE PROFILE ID
+  // ==========================================
+  socket.on('init_server_profile', ({ profileId, deviceLabel } = {}) => {
+    const acc = getOrCreateAccountProfile(profileId, deviceLabel || 'Browser Device');
+    socket.data.profileId = acc.profileId;
+    if (acc.nickname) {
+      socket.data.nickname = acc.nickname;
+      socketByName.set(acc.nickname.toLowerCase(), socket.id);
+      if (acc.nickname.toLowerCase() === 'nikoy') nikoyIpAddresses.add(ip);
+    }
+    socket.emit('server_profile_loaded', serializeAccountProfile(acc));
+    socket.emit('friend_servers_update', buildFriendPrivateServers(acc.friends));
+    socket.emit('leaderboard_update', getAllTimeLeaderboard());
+  });
+
+  socket.on('rotate_server_profile_id', () => {
+    const oldId = socket.data.profileId;
+    const existing = oldId ? accountProfiles.get(oldId) : null;
+    if (!existing) {
+      const fresh = getOrCreateAccountProfile(null, 'Browser Device');
+      socket.data.profileId = fresh.profileId;
+      socket.emit('server_profile_id_rotated', serializeAccountProfile(fresh));
+      return;
+    }
+
+    const newId = generateServerProfileId();
+    const migrated = {
+      ...existing,
+      profileId: newId,
+      updatedAt: Date.now()
+    };
+
+    accountProfiles.delete(oldId);
+    accountProfiles.set(newId, migrated);
+    socket.data.profileId = newId;
+
+    // Transfer strict username ownership to the rotated profile ID
+    for (const entry of nameRegistry.values()) {
+      if (entry.ownerProfileId === oldId) {
+        entry.ownerProfileId = newId;
+      }
+    }
+    for (const room of rooms.values()) {
+      const s = room.snakes.get(socket.id);
+      if (s) s.profileId = newId;
+    }
+
+    scheduleSaveData();
+    socket.emit('server_profile_id_rotated', serializeAccountProfile(migrated));
+    emitSystemLog(socket.data.roomId, `Account Server ID changed to ${newId} (all progress & username ownership preserved).`);
+  });
 
   socket.on('get_servers', ({ friends } = {}) => {
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
+    const effectiveFriends = acc ? acc.friends : friends;
     socket.emit('server_list', {
       region: detected.region,
       location: detected.location,
       lat: detected.lat,
       lon: detected.lon,
       servers: buildServerList(),
-      friendServers: buildFriendPrivateServers(friends),
+      friendServers: buildFriendPrivateServers(effectiveFriends),
       leaderboard: getAllTimeLeaderboard()
     });
+    broadcastVoicePartiesList();
   });
 
-  socket.on('sync_profile', ({ nickname, stats, friends } = {}) => {
-    const cleanNick = (nickname || '').trim().slice(0, 16);
-    const prevNick = (socket.data.nickname || '').trim();
+  socket.on('sync_profile', ({ profileId, nickname, stats, friends, skinEffect, mainDeviceId, devices } = {}) => {
+    const resolvedId = (profileId || socket.data.profileId || '').trim().toUpperCase();
+    const acc = getOrCreateAccountProfile(resolvedId, 'Browser Device');
+    socket.data.profileId = acc.profileId;
 
-    if (prevNick && cleanNick && prevNick.toLowerCase() !== cleanNick.toLowerCase()) {
-      const prevSocketOwner = socketByName.get(prevNick.toLowerCase());
-      if (prevSocketOwner === socket.id) {
-        socketByName.delete(prevNick.toLowerCase());
-      }
+    const cleanNick = (nickname || '').trim().slice(0, 16);
+
+    if (skinEffect) {
+      acc.skinEffect = sanitizeEffect(skinEffect);
     }
+    if (stats) {
+      acc.bestScore = Math.max(acc.bestScore || 0, Number(stats.bestScore) || 0);
+      acc.totalKills = Math.max(acc.totalKills || 0, Number(stats.totalKills) || 0);
+      acc.foodCollected = Math.max(acc.foodCollected || 0, Number(stats.foodCollected) || 0);
+      acc.roundWins = Math.max(acc.roundWins || 0, Number(stats.roundWins) || 0);
+    }
+    if (Array.isArray(friends)) {
+      acc.friends = Array.from(new Set(friends.map((f) => String(f).trim()).filter(Boolean)));
+    }
+    if (mainDeviceId !== undefined) {
+      acc.mainDeviceId = mainDeviceId;
+    }
+    if (Array.isArray(devices)) {
+      acc.devices = devices;
+    }
+    acc.updatedAt = Date.now();
 
     if (cleanNick) {
-      const key = cleanNick.toLowerCase();
-      if (key === 'nikoy') nikoyIpAddresses.add(ip);
-      socket.data.nickname = cleanNick;
-      socketByName.set(key, socket.id);
+      const { claimedName, wasTakenByAnother } = claimOrTouchUniqueName(
+        cleanNick,
+        acc,
+        acc.friends,
+        ip,
+        acc.skinEffect,
+        acc.profileId
+      );
 
-      let entry = nameRegistry.get(key);
-      if (!entry) {
-        entry = {
-          name: cleanNick,
-          ownerIp: ip,
-          claimedAt: Date.now(),
-          lastUsed: Date.now(),
-          lastActive: Date.now(),
-          allTimeKills: 0,
-          allTimeFood: 0,
-          friends: new Set()
-        };
-        nameRegistry.set(key, entry);
-      } else {
-        entry.name = cleanNick;
-        entry.lastUsed = Date.now();
-        entry.lastActive = Date.now();
+      const prevNick = (socket.data.nickname || '').trim();
+      if (prevNick && prevNick.toLowerCase() !== claimedName.toLowerCase()) {
+        const prevSocketOwner = socketByName.get(prevNick.toLowerCase());
+        if (prevSocketOwner === socket.id) {
+          socketByName.delete(prevNick.toLowerCase());
+        }
       }
-      if (stats) {
-        entry.allTimeKills = Math.max(entry.allTimeKills, stats.totalKills || 0);
-        entry.allTimeFood = Math.max(entry.allTimeFood, stats.foodCollected || 0);
-      }
-      if (Array.isArray(friends)) {
-        friends.forEach((f) => entry.friends.add(f));
+
+      const key = claimedName.toLowerCase();
+      if (key === 'nikoy') nikoyIpAddresses.add(ip);
+      socket.data.nickname = claimedName;
+      socketByName.set(key, socket.id);
+      acc.nickname = claimedName;
+
+      if (wasTakenByAnother) {
+        socket.emit('action_notice', {
+          message: `Username "${cleanNick}" is owned by another account. Assigned "${claimedName}".`
+        });
       }
 
       if (socket.data.roomId && rooms.has(socket.data.roomId)) {
         const curRoom = rooms.get(socket.data.roomId);
         const liveSnake = curRoom.snakes.get(socket.id);
         if (liveSnake) {
-          liveSnake.name = cleanNick;
+          liveSnake.name = claimedName;
+          liveSnake.skin = normalizeRainbowSkin({ effect: acc.skinEffect });
         }
       }
     }
 
-    socket.emit('friend_servers_update', buildFriendPrivateServers(friends));
+    scheduleSaveData();
+    socket.emit('server_profile_loaded', serializeAccountProfile(acc));
+    socket.emit('friend_servers_update', buildFriendPrivateServers(acc.friends));
     socket.emit('leaderboard_update', getAllTimeLeaderboard());
   });
 
-  socket.on('add_friend_by_name', ({ targetName, friends } = {}) => {
-    const cleanTarget = (targetName || '').trim();
+  socket.on('add_friend_by_name', ({ targetName } = {}) => {
+    const cleanTarget = (targetName || '').trim().slice(0, 16);
     if (!cleanTarget) return;
-    socket.emit('friend_added', { friendName: cleanTarget });
-    socket.emit('friend_servers_update', buildFriendPrivateServers(friends));
-    socket.emit('action_notice', { message: `Added ${cleanTarget} to your friends list!` });
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
+    if (acc) {
+      if (!acc.friends.includes(cleanTarget)) {
+        acc.friends.push(cleanTarget);
+        scheduleSaveData();
+      }
+      socket.emit('server_profile_loaded', serializeAccountProfile(acc));
+      socket.emit('friend_servers_update', buildFriendPrivateServers(acc.friends));
+    }
+    emitSystemLog(socket.data.roomId, `Added ${cleanTarget} to your friends list!`);
   });
 
   socket.on('view_player_profile', ({ targetName } = {}) => {
@@ -1382,8 +1765,10 @@ io.on('connection', (socket) => {
     const entry = nameRegistry.get(clean.toLowerCase());
     socket.emit('player_profile_data', {
       name: entry ? entry.name : clean,
-      allTimeKills: entry ? entry.allTimeKills : 0,
-      allTimeFood: entry ? entry.allTimeFood : 0,
+      bestScore: entry ? (entry.bestScore || 0) : 0,
+      allTimeKills: entry ? (entry.allTimeKills || 0) : 0,
+      allTimeFood: entry ? (entry.allTimeFood || 0) : 0,
+      skinEffect: entry ? (entry.skinEffect || 'rainbow') : 'rainbow',
       isOnline: socketByName.has(clean.toLowerCase())
     });
   });
@@ -1412,12 +1797,102 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('quick_play_closest', ({ nickname, skin, stats, friends } = {}) => {
-    const closestRoom = findClosestPublicRoom(detected);
-    joinPlayerToRoom(socket, closestRoom, nickname, skin, stats, friends);
+  // ==========================================
+  // VOICE PARTY (2 TO 30 PEOPLE MAX) & WEBRTC SIGNALING
+  // ==========================================
+  socket.on('create_voice_party', ({ partySize } = {}) => {
+    const desiredCap = Math.max(MIN_VOICE_PARTY_SIZE, Math.min(MAX_VOICE_PARTY_SIZE, Number(partySize) || MAX_VOICE_PARTY_SIZE));
+    for (const vp of voiceParties.values()) {
+      vp.members.delete(socket.id);
+    }
+    const partyId = `VP-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const hostName = socket.data.nickname || 'Host';
+    voiceParties.set(partyId, {
+      id: partyId,
+      hostName,
+      maxSize: desiredCap,
+      members: new Set([socket.id])
+    });
+    socket.join(partyId);
+    socket.data.voicePartyId = partyId;
+    socket.emit('voice_party_joined', { partyId, hostName, maxSize: desiredCap, peers: [] });
+    broadcastVoicePartiesList();
+    emitSystemLog(socket.data.roomId, `${hostName} started Voice Party ${partyId} (max ${desiredCap} players).`);
+
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
+    const friends = acc ? acc.friends : [];
+    friends.forEach((f) => {
+      const fid = socketByName.get(String(f).toLowerCase());
+      if (fid) {
+        io.to(fid).emit('chat_message', {
+          privateMsg: false,
+          friendMsg: true,
+          systemLog: true,
+          from: 'VOICE PARTY',
+          text: `${hostName} started Voice Party ${partyId} (${desiredCap} max).`,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+      }
+    });
   });
 
-  socket.on('join_random', ({ nickname, skin, stats, friends } = {}) => {
+  socket.on('join_voice_party', ({ partyId } = {}) => {
+    const vp = voiceParties.get(partyId);
+    if (!vp) {
+      emitSystemLog(socket.data.roomId, 'Voice party not found.');
+      return;
+    }
+    if (!vp.members.has(socket.id) && vp.members.size >= vp.maxSize) {
+      emitSystemLog(socket.data.roomId, `Voice party ${partyId} is full (${vp.maxSize} max).`);
+      return;
+    }
+    for (const otherParty of voiceParties.values()) {
+      if (otherParty.id !== partyId) otherParty.members.delete(socket.id);
+    }
+    const existingPeers = Array.from(vp.members).filter((id) => id !== socket.id);
+    vp.members.add(socket.id);
+    socket.join(partyId);
+    socket.data.voicePartyId = partyId;
+    socket.emit('voice_party_joined', {
+      partyId: vp.id,
+      hostName: vp.hostName,
+      maxSize: vp.maxSize,
+      peers: existingPeers
+    });
+    for (const peerId of existingPeers) {
+      io.to(peerId).emit('voice_peer_joined', { peerId: socket.id, peerName: socket.data.nickname || 'Player' });
+    }
+    broadcastVoicePartiesList();
+    emitSystemLog(socket.data.roomId, `${socket.data.nickname || 'Player'} joined Voice Party ${partyId}.`);
+  });
+
+  socket.on('leave_voice_party', () => {
+    const pid = socket.data.voicePartyId;
+    if (!pid) return;
+    const vp = voiceParties.get(pid);
+    if (vp) {
+      vp.members.delete(socket.id);
+      socket.leave(pid);
+      io.to(pid).emit('voice_peer_left', { peerId: socket.id });
+      if (vp.members.size === 0) voiceParties.delete(pid);
+    }
+    socket.data.voicePartyId = null;
+    broadcastVoicePartiesList();
+  });
+
+  socket.on('voice_signal', ({ to, signal } = {}) => {
+    if (!to || !signal) return;
+    io.to(to).emit('voice_signal', { from: socket.id, signal });
+  });
+
+  socket.on('quick_play_closest', ({ nickname, skin } = {}) => {
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
+    const closestRoom = findClosestPublicRoom(detected);
+    joinPlayerToRoom(socket, closestRoom, nickname, skin, acc || {}, acc ? acc.friends : []);
+  });
+
+  socket.on('join_random', ({ nickname, skin } = {}) => {
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
     const publicOpen = Array.from(rooms.values()).filter((r) => {
       if (r.isPrivate) return false;
       let humans = 0;
@@ -1430,15 +1905,17 @@ io.on('connection', (socket) => {
       publicOpen.length > 0
         ? publicOpen[Math.floor(Math.random() * publicOpen.length)]
         : createRoom({ region: detected.region, countryCode: detected.countryCode, location: detected.location });
-    joinPlayerToRoom(socket, targetRoom, nickname, skin, stats, friends);
+    joinPlayerToRoom(socket, targetRoom, nickname, skin, acc || {}, acc ? acc.friends : []);
   });
 
-  socket.on('join_low_ping', ({ nickname, skin, stats, friends } = {}) => {
+  socket.on('join_low_ping', ({ nickname, skin } = {}) => {
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
     const closestRoom = findClosestPublicRoom(detected);
-    joinPlayerToRoom(socket, closestRoom, nickname, skin, stats, friends);
+    joinPlayerToRoom(socket, closestRoom, nickname, skin, acc || {}, acc ? acc.friends : []);
   });
 
-  socket.on('join_specific_room', ({ roomId, nickname, skin, stats, friends } = {}) => {
+  socket.on('join_specific_room', ({ roomId, nickname, skin } = {}) => {
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
     let room = rooms.get(roomId);
     if (!room) {
       room = findClosestPublicRoom(detected);
@@ -1458,7 +1935,7 @@ io.on('connection', (socket) => {
         lon: room.lon
       });
     }
-    joinPlayerToRoom(socket, room, nickname, skin, stats, friends);
+    joinPlayerToRoom(socket, room, nickname, skin, acc || {}, acc ? acc.friends : []);
   });
 
   socket.on('create_server', ({
@@ -1471,10 +1948,9 @@ io.on('connection', (socket) => {
     botCount,
     maxPlayers,
     mods,
-    skin,
-    stats,
-    friends
+    skin
   } = {}) => {
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
     const cleanHostName = (nickname || '').trim().slice(0, 16) || `Host-${Math.floor(1000 + Math.random() * 9000)}`;
     const chosenRegion = region || detected.region || 'Canada';
     const matchedBase = INITIAL_SERVERS.find((s) => s.region === chosenRegion) || INITIAL_SERVERS[0];
@@ -1497,7 +1973,7 @@ io.on('connection', (socket) => {
       noKillSnakes: Boolean(mods && mods.noKillSnakes),
       expandBoundaries: Boolean(mods && mods.expandBoundaries),
       unknownColour: Boolean(mods && mods.unknownColour),
-      allowTaunts: mods && typeof mods.allowTaunts === 'boolean' ? mods.allowTaunts : true
+      allowTaunts: Boolean(mods && mods.allowTaunts)
     };
 
     const parsedBots = isPrivate
@@ -1509,9 +1985,7 @@ io.on('connection', (socket) => {
 
     const chosenHostMode = isPrivate && hostMode === 'party' ? 'party' : 'online';
     if (isPrivate && chosenHostMode === 'party' && parsedBots < 2) {
-      socket.emit('action_notice', {
-        message: 'TV Spectator requires at least 2 bots or 1 player. Set Bot Amount to at least 2!'
-      });
+      emitSystemLog(socket.data.roomId, 'TV Spectator requires at least 2 bots or 1 player. Set Bot Amount to at least 2!');
       return;
     }
 
@@ -1533,7 +2007,7 @@ io.on('connection', (socket) => {
     });
     newRoom.mods = safeMods;
 
-    joinPlayerToRoom(socket, newRoom, cleanHostName, skin, stats, friends);
+    joinPlayerToRoom(socket, newRoom, cleanHostName, skin, acc || {}, acc ? acc.friends : []);
     io.emit('server_list', {
       region: detected.region,
       location: detected.location,
@@ -1542,7 +2016,8 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('join_private_by_code', ({ code, nickname, skin, stats, friends } = {}) => {
+  socket.on('join_private_by_code', ({ code, nickname, skin } = {}) => {
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
     const cleanCode = (code || '').trim().toLowerCase();
     let target = null;
     for (const room of rooms.values()) {
@@ -1552,16 +2027,21 @@ io.on('connection', (socket) => {
       }
     }
     if (!target) {
-      socket.emit('action_notice', { message: 'Private server code not found.' });
+      emitSystemLog(socket.data.roomId, 'Private server code not found.');
       return;
     }
 
-    const claimedName = claimOrTouchUniqueName(nickname, stats, friends, ip);
+    const { claimedName } = claimOrTouchUniqueName(
+      nickname,
+      acc || {},
+      acc ? acc.friends : [],
+      ip,
+      skin && skin.effect,
+      socket.data.profileId
+    );
     const kickedExpiry = target.kickedUntil.get(claimedName.toLowerCase());
     if (kickedExpiry && Date.now() < kickedExpiry) {
-      socket.emit('action_notice', {
-        message: 'You were kicked from this server and cannot rejoin for 1 day unless invited.'
-      });
+      emitSystemLog(socket.data.roomId, 'You were kicked from this server and cannot rejoin for 1 day unless invited.');
       return;
     }
 
@@ -1569,14 +2049,12 @@ io.on('connection', (socket) => {
       const entry = nameRegistry.get(claimedName.toLowerCase());
       const invited = entry && entry.invitedRooms && entry.invitedRooms.has(target.id);
       if (!invited) {
-        socket.emit('action_notice', {
-          message: 'This server is set to Invite Friends only.'
-        });
+        emitSystemLog(socket.data.roomId, 'This server is set to Invite Friends only.');
         return;
       }
     }
 
-    joinPlayerToRoom(socket, target, claimedName, skin, stats, friends);
+    joinPlayerToRoom(socket, target, claimedName, skin, acc || {}, acc ? acc.friends : []);
   });
 
   socket.on('invite_friend_to_room', ({ friendName } = {}) => {
@@ -1592,29 +2070,36 @@ io.on('connection', (socket) => {
     if (!entry) {
       entry = {
         name: cleanFriend,
+        ownerProfileId: null,
         ownerIp: '',
         claimedAt: Date.now(),
         lastUsed: Date.now(),
         lastActive: Date.now(),
+        bestScore: 0,
         allTimeKills: 0,
         allTimeFood: 0,
-        friends: new Set()
+        skinEffect: 'rainbow',
+        friends: new Set(),
+        invitedRooms: new Set()
       };
       nameRegistry.set(lowerF, entry);
     }
     if (!entry.invitedRooms) entry.invitedRooms = new Set();
     entry.invitedRooms.add(room.id);
+    scheduleSaveData();
 
     const targetSocketId = socketByName.get(lowerF);
     if (targetSocketId) {
-      io.to(targetSocketId).emit('server_invite_notification', {
-        from: socket.data.nickname || 'Host',
-        roomId: room.id,
-        privateCode: room.privateCode,
-        location: room.location
+      io.to(targetSocketId).emit('chat_message', {
+        privateMsg: false,
+        friendMsg: true,
+        systemLog: true,
+        from: 'INVITE',
+        text: `Invited by ${socket.data.nickname || 'Host'} to ${room.id} (Code: ${room.privateCode || 'N/A'})`,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       });
     }
-    socket.emit('action_notice', { message: `Invite sent to ${cleanFriend}!` });
+    emitSystemLog(room.id, `Invite sent to ${cleanFriend}!`);
   });
 
   socket.on('host_kick_player', ({ targetName } = {}) => {
@@ -1636,7 +2121,7 @@ io.on('connection', (socket) => {
         });
       }
     }
-    socket.emit('action_notice', { message: `Removed ${targetName} from the room.` });
+    emitSystemLog(room.id, `Removed ${targetName} from the room.`);
   });
 
   socket.on('host_change_code', ({ newCode } = {}) => {
@@ -1644,12 +2129,12 @@ io.on('connection', (socket) => {
     if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
     const clean = (newCode || '').trim().toLowerCase() || generateUniqueServerCode(room.region);
     if (isCodeInUse(clean) && room.privateCode !== clean) {
-      socket.emit('action_notice', { message: 'That code is already in use by another server.' });
+      emitSystemLog(room.id, 'That code is already in use by another server.');
       return;
     }
     room.privateCode = clean;
     room.id = `PRIV-${clean.toUpperCase()}`;
-    socket.emit('action_notice', { message: `Server code updated to ${clean}!` });
+    emitSystemLog(room.id, `Server code updated to ${clean}!`);
   });
 
   socket.on('party_switch_spectate', () => {
@@ -1663,13 +2148,11 @@ io.on('connection', (socket) => {
     room.partyCycleTimer = 0;
   });
 
-  // Taunts respect room.mods.allowTaunts strictly for both players and bots.
-  // TV Spectator has no cooldown; regular players have a 60s cooldown.
   socket.on('trigger_taunt', ({ targetId, tauntType } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
     if (!room.mods || !room.mods.allowTaunts) {
-      socket.emit('action_notice', { message: 'Taunts are turned OFF in this server.' });
+      emitSystemLog(room.id, 'Taunts are turned OFF in this server.');
       return;
     }
 
@@ -1679,7 +2162,7 @@ io.on('connection', (socket) => {
       const elapsed = Date.now() - lastUsed;
       if (elapsed < PLAYER_TAUNT_COOLDOWN_MS) {
         const remSec = Math.ceil((PLAYER_TAUNT_COOLDOWN_MS - elapsed) / 1000);
-        socket.emit('action_notice', { message: `Taunt cooldown: ${remSec}s remaining (1 min cooldown).` });
+        emitSystemLog(room.id, `Taunt cooldown: ${remSec}s remaining (1 min cooldown).`);
         return;
       }
       playerTauntCooldowns.set(socket.id, Date.now());
@@ -1695,27 +2178,37 @@ io.on('connection', (socket) => {
   socket.on('update_room_mods', ({ mods } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
+    const prev = room.mods || {};
     room.mods = {
       noKillSnakes: Boolean(mods && mods.noKillSnakes),
       expandBoundaries: Boolean(mods && mods.expandBoundaries),
       unknownColour: Boolean(mods && mods.unknownColour),
       allowTaunts: Boolean(mods && mods.allowTaunts)
     };
-    const tauntStatus = room.mods.allowTaunts ? 'ON' : 'OFF';
-    io.to(room.id).emit('action_notice', {
-      message: `Server mods updated! Taunts: ${tauntStatus}`
-    });
+
+    const modLabels = [
+      ['noKillSnakes', 'No Kill Snakes'],
+      ['expandBoundaries', 'Expand Boundaries'],
+      ['unknownColour', 'Unknown Colour'],
+      ['allowTaunts', 'Taunts']
+    ];
+    for (const [k, label] of modLabels) {
+      if (Boolean(prev[k]) !== Boolean(room.mods[k])) {
+        const verb = room.mods[k] ? 'applied' : 'disabled';
+        emitSystemLog(room.id, `@Nikoy ${verb} [${label}]`);
+      }
+    }
   });
 
-  // ONLY players named Nikoy can ban or IP-ban
   socket.on('ban_player_public', ({ targetName, nickname } = {}) => {
     if (!isNikoyActor(socket, nickname)) {
-      socket.emit('action_notice', { message: 'Only the Nikoy account can ban players.' });
+      emitSystemLog(socket.data.roomId, 'Only the Nikoy account can ban players.');
       return;
     }
     const clean = (targetName || '').trim().toLowerCase();
     if (!clean || clean === 'nikoy') return;
     publicBannedNames.add(clean);
+    scheduleSaveData();
     const targetSockId = socketByName.get(clean);
     if (targetSockId) {
       const targetSock = io.sockets.sockets.get(targetSockId);
@@ -1728,15 +2221,15 @@ io.on('connection', (socket) => {
             targetSock.data.roomId = null;
           }
         }
-        targetSock.emit('action_notice', { message: 'You were banned by Nikoy.' });
+        targetSock.emit('kicked_from_server', { message: 'You were banned by Nikoy.' });
       }
     }
-    socket.emit('action_notice', { message: `Banned ${targetName}.` });
+    emitSystemLog(socket.data.roomId, `@Nikoy banned ${targetName}.`);
   });
 
   socket.on('ip_ban_player', ({ targetName, nickname } = {}) => {
     if (!isNikoyActor(socket, nickname)) {
-      socket.emit('action_notice', { message: 'Only the Nikoy account can IP-ban players.' });
+      emitSystemLog(socket.data.roomId, 'Only the Nikoy account can IP-ban players.');
       return;
     }
     const clean = (targetName || '').trim().toLowerCase();
@@ -1744,7 +2237,7 @@ io.on('connection', (socket) => {
 
     const targetSockId = socketByName.get(clean);
     if (!targetSockId) {
-      socket.emit('action_notice', { message: 'Player not currently connected.' });
+      emitSystemLog(socket.data.roomId, 'Player not currently connected.');
       return;
     }
     const targetSock = io.sockets.sockets.get(targetSockId);
@@ -1752,22 +2245,23 @@ io.on('connection', (socket) => {
 
     const targetIp = getClientIp(targetSock);
     if (nikoyIpAddresses.has(targetIp) || targetIp === ip) {
-      socket.emit('action_notice', { message: 'Cannot IP-ban Nikoy IP.' });
+      emitSystemLog(socket.data.roomId, 'Cannot IP-ban Nikoy IP.');
       return;
     }
 
     ipBannedSet.add(targetIp);
-    targetSock.emit('action_notice', { message: 'Your IP has been banned by Nikoy.' });
+    scheduleSaveData();
     targetSock.disconnect(true);
-    socket.emit('action_notice', { message: `IP-banned ${targetName}.` });
+    emitSystemLog(socket.data.roomId, `@Nikoy IP-banned ${targetName}.`);
   });
 
-  socket.on('send_chat', ({ text } = {}) => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room) return;
+  socket.on('send_chat', ({ text, friendsOnly } = {}) => {
     const sender = socket.data.nickname || 'Guest';
     const raw = (text || '').trim().slice(0, 220);
     if (!raw) return;
+    const room = rooms.get(socket.data.roomId);
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
 
     const whisperMatch = raw.match(/^@(\S+)\s+([\s\S]+)$/);
     if (whisperMatch) {
@@ -1776,10 +2270,11 @@ io.on('connection', (socket) => {
       const targetSockId = socketByName.get(targetLower);
       const payload = {
         privateMsg: true,
+        friendMsg: true,
         from: sender,
         to: whisperMatch[1],
         text: msgBody,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        time: timeStr
       };
       socket.emit('chat_message', payload);
       if (targetSockId && targetSockId !== socket.id) {
@@ -1788,12 +2283,35 @@ io.on('connection', (socket) => {
       return;
     }
 
-    io.to(room.id).emit('chat_message', {
-      privateMsg: false,
-      from: sender,
-      text: raw,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    });
+    if (friendsOnly) {
+      const friendSet = new Set(
+        ((acc && acc.friends) || []).map((f) => String(f).toLowerCase())
+      );
+      const payload = {
+        privateMsg: false,
+        friendMsg: true,
+        from: sender,
+        text: raw,
+        time: timeStr
+      };
+      socket.emit('chat_message', payload);
+      for (const [fLower, fSid] of socketByName.entries()) {
+        if (friendSet.has(fLower) && fSid !== socket.id) {
+          io.to(fSid).emit('chat_message', payload);
+        }
+      }
+      return;
+    }
+
+    if (room) {
+      io.to(room.id).emit('chat_message', {
+        privateMsg: false,
+        friendMsg: false,
+        from: sender,
+        text: raw,
+        time: timeStr
+      });
+    }
   });
 
   socket.on('player_input', ({ steer, boosting } = {}) => {
@@ -1840,6 +2358,14 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     playerTauntCooldowns.delete(socket.id);
+    const pid = socket.data.voicePartyId;
+    if (pid && voiceParties.has(pid)) {
+      const vp = voiceParties.get(pid);
+      vp.members.delete(socket.id);
+      io.to(pid).emit('voice_peer_left', { peerId: socket.id });
+      if (vp.members.size === 0) voiceParties.delete(pid);
+      broadcastVoicePartiesList();
+    }
     if (socket.data.nickname) {
       const lower = socket.data.nickname.toLowerCase();
       if (socketByName.get(lower) === socket.id) {
