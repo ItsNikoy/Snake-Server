@@ -634,6 +634,16 @@
           <button id="saveNameBtn" type="button" class="small-btn">💾 SAVE NAME</button>
         </div>
 
+        <!-- NIKOY BAN PANEL ON HOME SCREEN (ONLY VISIBLE WHEN NAMED NIKOY) -->
+        <div id="homeNikoyBanBox" class="box-section" style="display:none; border-color:rgba(255,190,11,0.55);">
+          <div class="box-title" style="color:#ffbe0b;"><span>🛡️ NIKOY BAN CONTROLS</span></div>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="homeBanTargetInput" maxlength="16" placeholder="Player name to ban..." style="flex:1;" />
+            <button id="homeBanBtn" type="button" class="btn-danger">BAN</button>
+            <button id="homeIpBanBtn" type="button" class="btn-danger">IP BAN</button>
+          </div>
+        </div>
+
         <button id="quickPlayBtn" class="btn btn-primary">⚡ QUICK PLAY (CLOSEST SERVER)</button>
 
         <div class="btn-row-3">
@@ -854,8 +864,8 @@
         <button class="close-btn" data-close="rulesModal">✕</button>
       </div>
       <div class="rule-item"><h4>TV Spectator Rule</h4><p>TV Spectator requires at least 2 bots or 1 player in the server, and has infinite taunts with no cooldown.</p></div>
-      <div class="rule-item"><h4>Taunts & 1-Minute Cooldown</h4><p>Taunts work in both public and private servers. Players have a 1-minute cooldown; bots can also trigger random taunts on other bots or you.</p></div>
-      <div class="rule-item"><h4>Mod Controls & Bans</h4><p>Anyone can ban or IP-ban without @Nikoy, and private/public server mods can be toggled right inside the game.</p></div>
+      <div class="rule-item"><h4>Taunts & 1-Minute Cooldown</h4><p>Taunts work in both public and private servers when enabled. Players have a 1-minute cooldown; bots can also trigger random taunts.</p></div>
+      <div class="rule-item"><h4>Nikoy Bans</h4><p>Only players named Nikoy can ban or IP-ban players.</p></div>
     </div>
   </div>
 
@@ -881,9 +891,9 @@
       <div id="profileModalBody" style="font-size:13px; margin-bottom:12px;"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button id="profileAddFriendBtn" class="small-btn">➕ ADD FRIEND</button>
-        <button id="profileKickBtn" class="btn-danger">KICK PLAYER</button>
-        <button id="profilePubBanBtn" class="btn-danger">BAN PLAYER</button>
-        <button id="profileIpBanBtn" class="btn-danger">IP BAN</button>
+        <button id="profileKickBtn" class="btn-danger" style="display:none;">KICK PLAYER</button>
+        <button id="profilePubBanBtn" class="btn-danger" style="display:none;">NIKOY BAN</button>
+        <button id="profileIpBanBtn" class="btn-danger" style="display:none;">NIKOY IP BAN</button>
       </div>
     </div>
   </div>
@@ -904,7 +914,7 @@
         <button id="changePrivCodeBtn" class="small-btn" style="display:none;">🔑 NEW CODE</button>
       </div>
 
-      <!-- IN-GAME SERVER MOD CONTROLS (WORKS IN PRIVATE & PUBLIC) -->
+      <!-- IN-GAME SERVER MOD CONTROLS -->
       <div id="roomModPanel" style="margin-top:8px; border-top:1px solid rgba(255,190,11,0.35); padding-top:6px;">
         <div style="font-size:11px; font-weight:900; color:#ffbe0b; margin-bottom:4px;">⚙️ SERVER MOD CONTROLS</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:11px;">
@@ -1175,7 +1185,6 @@
       setMobileControlsVisible(detectedDevice === 'MOBILE');
     }
 
-    // Immediate switch to MOBILE whenever touch is detected
     window.addEventListener('touchstart', () => {
       touchDetected = true;
       controllerDetected = false;
@@ -1231,6 +1240,17 @@
     const nickInputEl = document.getElementById('nicknameInput');
     const savedNamesSelectEl = document.getElementById('savedNamesSelect');
 
+    function isNikoyName() {
+      return (nickInputEl.value || '').trim().toLowerCase() === 'nikoy';
+    }
+
+    function syncNikoyBanVisibility() {
+      const isNikoy = isNikoyName();
+      document.getElementById('homeNikoyBanBox').style.display = isNikoy ? 'block' : 'none';
+      document.getElementById('profilePubBanBtn').style.display = isNikoy ? 'inline-block' : 'none';
+      document.getElementById('profileIpBanBtn').style.display = isNikoy ? 'inline-block' : 'none';
+    }
+
     function loadPermanentNames() {
       try {
         const list = JSON.parse(localStorage.getItem(CLAIMED_NAMES_KEY));
@@ -1254,6 +1274,8 @@
       });
     }
 
+    // Only adds to permanent saved list when explicitly saved (Save button or Enter),
+    // so typing "N", "NI", "NIK", "NIKO" does not pollute saved names.
     function saveNameForever(name) {
       const clean = (name || '').trim().slice(0, 16);
       if (!clean) return;
@@ -1310,14 +1332,30 @@
     }
 
     nickInputEl.addEventListener('input', () => {
-      saveNameForever(nickInputEl.value);
+      const val = nickInputEl.value;
+      if (val.trim()) {
+        localStorage.setItem(NICK_STORAGE_KEY, val.trim().slice(0, 16));
+      }
+      syncNikoyBanVisibility();
       persistAndSync();
+    });
+
+    nickInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const clean = nickInputEl.value.trim();
+        if (clean) {
+          saveNameForever(clean);
+          persistAndSync();
+          showToast(`Saved "${clean}" forever!`);
+        }
+      }
     });
 
     savedNamesSelectEl.addEventListener('change', (e) => {
       if (!e.target.value) return;
       nickInputEl.value = e.target.value;
       saveNameForever(e.target.value);
+      syncNikoyBanVisibility();
       persistAndSync();
     });
 
@@ -1328,6 +1366,7 @@
         return;
       }
       saveNameForever(clean);
+      syncNikoyBanVisibility();
       persistAndSync();
       showToast(`Saved "${clean}" forever in localStorage!`);
     });
@@ -1338,6 +1377,7 @@
       document.getElementById('statTotalKills').textContent = appData.totalKills;
       document.getElementById('statFoodCollected').textContent = appData.foodCollected;
       document.getElementById('statRoundWins').textContent = appData.roundWins;
+      syncNikoyBanVisibility();
       renderFriendsList();
       renderDevicesList();
 
@@ -1360,6 +1400,28 @@
       clearTimeout(t._timer);
       t._timer = setTimeout(() => { t.style.display = 'none'; }, 3200);
     }
+
+    document.getElementById('homeBanBtn').addEventListener('click', () => {
+      if (!isNikoyName()) {
+        showToast('Only Nikoy can ban.');
+        return;
+      }
+      const target = document.getElementById('homeBanTargetInput').value.trim();
+      if (!target) return;
+      socket.emit('ban_player_public', { targetName: target, nickname: nickInputEl.value.trim() });
+      document.getElementById('homeBanTargetInput').value = '';
+    });
+
+    document.getElementById('homeIpBanBtn').addEventListener('click', () => {
+      if (!isNikoyName()) {
+        showToast('Only Nikoy can IP-ban.');
+        return;
+      }
+      const target = document.getElementById('homeBanTargetInput').value.trim();
+      if (!target) return;
+      socket.emit('ip_ban_player', { targetName: target, nickname: nickInputEl.value.trim() });
+      document.getElementById('homeBanTargetInput').value = '';
+    });
 
     function generate12CharCode() {
       const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1691,7 +1753,6 @@
       const lat2 = srv.lat || lat1;
       const lon2 = srv.lon || lon1;
       const degDist = Math.hypot(lat2 - lat1, lon2 - lon1);
-      // ~1.4ms per degree of distance + small network jitter
       return Math.max(12, Math.round(14 + degDist * 1.45));
     }
 
@@ -1851,6 +1912,7 @@
     let lastKnownFoodCount = 0;
     let isTvSpectatorMode = false;
     let lastPlayerTauntSentAt = 0;
+    let lastSyncedModsKey = '';
 
     function startChat10sFade() {
       const box = document.getElementById('chatBox');
@@ -1903,6 +1965,7 @@
 
       nickInputEl.value = d.nickname;
       saveNameForever(d.nickname);
+      syncNikoyBanVisibility();
       document.getElementById('homeScreen').style.display = 'none';
       document.getElementById('gameHud').style.display = 'block';
       document.getElementById('pingBadge').style.display = 'block';
@@ -1915,9 +1978,11 @@
       isTvSpectatorMode = Boolean(isPrivateHost && d.hostMode === 'party');
       document.getElementById('switchSpecBtn').style.display = isTvSpectatorMode ? 'inline-block' : 'none';
       document.getElementById('changePrivCodeBtn').style.display = isPrivateHost ? 'inline-block' : 'none';
+      document.getElementById('profileKickBtn').style.display = isPrivateHost ? 'inline-block' : 'none';
       document.getElementById('tauntCooldownTag').textContent = isTvSpectatorMode ? 'INFINITE (NO CD)' : 'READY (1m CD)';
 
       if (d.mods) {
+        lastSyncedModsKey = JSON.stringify(d.mods);
         document.getElementById('roomModNoKill').checked = Boolean(d.mods.noKillSnakes);
         document.getElementById('roomModExpand').checked = Boolean(d.mods.expandBoundaries);
         document.getElementById('roomModUnknownColor').checked = Boolean(d.mods.unknownColour);
@@ -1967,6 +2032,7 @@
 
     function openPlayerProfile(playerName) {
       inspectedPlayerName = playerName;
+      syncNikoyBanVisibility();
       socket.emit('view_player_profile', { targetName: playerName });
     }
 
@@ -1977,6 +2043,7 @@
         <div>All-Time Kills: <strong>${p.allTimeKills}</strong></div>
         <div>All-Time Food: <strong>${p.allTimeFood}</strong></div>
       `;
+      syncNikoyBanVisibility();
       openModal('profileModal');
     });
 
@@ -1989,27 +2056,43 @@
     });
 
     document.getElementById('profilePubBanBtn').addEventListener('click', () => {
-      if (inspectedPlayerName) socket.emit('ban_player_public', { targetName: inspectedPlayerName });
+      if (!isNikoyName()) {
+        showToast('Only Nikoy can ban.');
+        return;
+      }
+      if (inspectedPlayerName) {
+        socket.emit('ban_player_public', { targetName: inspectedPlayerName, nickname: nickInputEl.value.trim() });
+      }
     });
 
     document.getElementById('profileIpBanBtn').addEventListener('click', () => {
-      if (inspectedPlayerName) socket.emit('ip_ban_player', { targetName: inspectedPlayerName });
+      if (!isNikoyName()) {
+        showToast('Only Nikoy can IP-ban.');
+        return;
+      }
+      if (inspectedPlayerName) {
+        socket.emit('ip_ban_player', { targetName: inspectedPlayerName, nickname: nickInputEl.value.trim() });
+      }
     });
 
     document.getElementById('roomApplyModsBtn').addEventListener('click', () => {
-      socket.emit('update_room_mods', {
-        mods: {
-          noKillSnakes: document.getElementById('roomModNoKill').checked,
-          expandBoundaries: document.getElementById('roomModExpand').checked,
-          unknownColour: document.getElementById('roomModUnknownColor').checked,
-          allowTaunts: document.getElementById('roomModTaunts').checked
-        }
-      });
+      const nextMods = {
+        noKillSnakes: document.getElementById('roomModNoKill').checked,
+        expandBoundaries: document.getElementById('roomModExpand').checked,
+        unknownColour: document.getElementById('roomModUnknownColor').checked,
+        allowTaunts: document.getElementById('roomModTaunts').checked
+      };
+      lastSyncedModsKey = JSON.stringify(nextMods);
+      socket.emit('update_room_mods', { mods: nextMods });
     });
 
     document.querySelectorAll('.taunt-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!currentGameState) return;
+        if (!currentGameState.mods || !currentGameState.mods.allowTaunts) {
+          showToast('Taunts are turned OFF in this server.');
+          return;
+        }
         const targetId = document.getElementById('tauntPlayerSelect').value;
         if (!targetId) {
           showToast('Select a player or bot from the taunt list first.');
@@ -2033,6 +2116,11 @@
     setInterval(() => {
       if (!inGame) return;
       const tag = document.getElementById('tauntCooldownTag');
+      if (currentGameState && currentGameState.mods && !currentGameState.mods.allowTaunts) {
+        tag.textContent = 'TAUNTS OFF';
+        tag.style.color = '#ff6b81';
+        return;
+      }
       if (isTvSpectatorMode) {
         tag.textContent = 'INFINITE (NO CD)';
         tag.style.color = '#00ff88';
@@ -2150,6 +2238,17 @@
       currentGameState = state;
       arenaSize = state.arenaSize || 3200;
       if (!inGame) return;
+
+      if (state.mods) {
+        const key = JSON.stringify(state.mods);
+        if (key !== lastSyncedModsKey) {
+          lastSyncedModsKey = key;
+          document.getElementById('roomModNoKill').checked = Boolean(state.mods.noKillSnakes);
+          document.getElementById('roomModExpand').checked = Boolean(state.mods.expandBoundaries);
+          document.getElementById('roomModUnknownColor').checked = Boolean(state.mods.unknownColour);
+          document.getElementById('roomModTaunts').checked = Boolean(state.mods.allowTaunts);
+        }
+      }
 
       if (lastPhase === 'PLAYING' && state.phase === 'VOTING') {
         audio.playCustomBell(false);
@@ -2460,7 +2559,6 @@
         const palette = hideOtherColors ? ['#475569', '#334155'] : RAINBOW_7;
         const effect = hideOtherColors ? 'none' : ((s.skin && s.skin.effect) || 'rainbow');
 
-        // Draw body segments from tail to head; index 0 is the clean face/head with NO effects
         for (let i = s.segments.length - 1; i >= 0; i--) {
           const seg = s.segments[i];
           const isHead = i === 0;
@@ -2472,7 +2570,6 @@
             c = `hsl(${(hue + 360) % 360}, 100%, 58%)`;
           }
 
-          // Effects apply ONLY to body segments (i > 0), never on snake face (i === 0)
           if (!isHead && (effect === 'fire' || s.burning)) {
             const grad = ctx.createRadialGradient(seg.x, seg.y, segRadius * 0.2, seg.x, seg.y, segRadius * 2.8);
             grad.addColorStop(0, 'rgba(255, 210, 60, 0.85)');
