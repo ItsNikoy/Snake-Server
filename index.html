@@ -77,11 +77,15 @@
       overflow-y: auto;
     }
 
+    #homeScreen.hidden {
+      display: none;
+    }
+
     .home-layout {
       width: 100%;
-      max-width: 1080px;
+      max-width: 1020px;
       display: grid;
-      grid-template-columns: 1.3fr 0.9fr;
+      grid-template-columns: 1.25fr 0.95fr;
       gap: 16px;
       align-items: start;
     }
@@ -130,12 +134,6 @@
       font-weight: 700;
       text-align: center;
       outline: none;
-      margin-bottom: 6px;
-    }
-
-    .saved-names-row {
-      display: flex;
-      gap: 6px;
       margin-bottom: 10px;
     }
 
@@ -144,7 +142,7 @@
       padding: 12px 14px;
       border-radius: 11px;
       border: none;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 800;
       letter-spacing: 0.8px;
       cursor: pointer;
@@ -154,7 +152,7 @@
     .btn-primary {
       background: linear-gradient(135deg, var(--neon-cyan), #0088ff);
       color: #030914;
-      font-size: 15.5px;
+      font-size: 15px;
       margin-bottom: 8px;
       box-shadow: 0 0 20px rgba(0, 243, 255, 0.35);
     }
@@ -174,27 +172,11 @@
       padding: 10px 8px;
     }
 
-    .btn-green {
-      background: linear-gradient(135deg, var(--neon-green), #00a86b);
-      color: #03140c;
-    }
-
-    .btn-danger {
-      background: rgba(255, 45, 85, 0.16);
-      border: 1px solid rgba(255, 45, 85, 0.5);
-      color: #ff6b81;
-      font-size: 11px;
-      padding: 7px 10px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: 800;
-    }
-
     .box-section {
       background: rgba(5, 10, 22, 0.84);
       border: 1px solid rgba(0, 243, 255, 0.2);
       border-radius: 12px;
-      padding: 11px;
+      padding: 12px;
       margin-bottom: 10px;
     }
 
@@ -202,7 +184,7 @@
       font-size: 12px;
       font-weight: 800;
       color: var(--neon-cyan);
-      margin-bottom: 6px;
+      margin-bottom: 8px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -210,7 +192,7 @@
       flex-wrap: wrap;
     }
 
-    select, input[type="text"], input[type="number"] {
+    select, input[type="text"] {
       background: rgba(10, 18, 36, 0.95);
       border: 1px solid rgba(0, 243, 255, 0.35);
       border-radius: 8px;
@@ -220,24 +202,22 @@
       outline: none;
     }
 
-    .rainbow-strip {
-      display: flex;
-      gap: 6px;
-      margin-top: 8px;
-    }
-
-    .rainbow-swatch {
-      flex: 1;
-      height: 16px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.25);
+    .small-btn {
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 243, 255, 0.45);
+      background: rgba(0, 243, 255, 0.16);
+      color: var(--neon-cyan);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
     }
 
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 6px;
-      margin-bottom: 8px;
       text-align: center;
     }
 
@@ -245,7 +225,7 @@
       background: rgba(14, 24, 46, 0.85);
       border: 1px solid rgba(0, 243, 255, 0.18);
       border-radius: 8px;
-      padding: 6px 4px;
+      padding: 7px 4px;
     }
 
     .stat-val {
@@ -260,40 +240,7 @@
       text-transform: uppercase;
     }
 
-    .small-btn {
-      padding: 7px 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(0, 243, 255, 0.45);
-      background: rgba(0, 243, 255, 0.16);
-      color: var(--neon-cyan);
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .small-btn.active-mode {
-      background: rgba(0, 255, 136, 0.24);
-      border-color: var(--neon-green);
-      color: var(--neon-green);
-    }
-
-    .revealed-code-box {
-      margin-top: 6px;
-      padding: 7px;
-      border-radius: 8px;
-      background: rgba(255, 190, 11, 0.14);
-      border: 1px dashed var(--neon-amber);
-      color: var(--neon-amber);
-      font-family: monospace;
-      font-size: 13.5px;
-      font-weight: 800;
-      text-align: center;
-      letter-spacing: 2px;
-      display: none;
-    }
-
-    .device-row, .friend-row, .alltime-row, .party-row {
+    .alltime-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -305,100 +252,6 @@
       font-size: 11.5px;
     }
 
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 60;
-      background: rgba(3, 6, 14, 0.86);
-      backdrop-filter: blur(6px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 14px;
-    }
-
-    .modal-backdrop.active {
-      display: flex;
-    }
-
-    .modal-box {
-      width: 100%;
-      max-width: 680px;
-      max-height: 88vh;
-      overflow-y: auto;
-      background: var(--panel-bg);
-      border: 1.5px solid var(--neon-cyan);
-      border-radius: 18px;
-      padding: 20px;
-    }
-
-    .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-      padding-bottom: 8px;
-    }
-
-    .modal-title {
-      font-size: 17px;
-      font-weight: 900;
-      color: var(--neon-cyan);
-    }
-
-    .close-btn {
-      background: rgba(255, 255, 255, 0.12);
-      border: none;
-      color: #fff;
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
-      font-size: 16px;
-      font-weight: 900;
-      cursor: pointer;
-    }
-
-    .rule-item {
-      background: rgba(8, 15, 32, 0.88);
-      border-left: 3px solid var(--neon-cyan);
-      padding: 10px 12px;
-      border-radius: 8px;
-      margin-bottom: 8px;
-    }
-
-    .rule-item h4 {
-      color: var(--neon-cyan);
-      font-size: 13.5px;
-      margin-bottom: 3px;
-    }
-
-    .rule-item p {
-      color: #cbd8e8;
-      font-size: 12.5px;
-      line-height: 1.4;
-    }
-
-    .server-card {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: rgba(8, 15, 32, 0.92);
-      border: 1px solid rgba(0, 243, 255, 0.25);
-      border-radius: 11px;
-      padding: 9px 11px;
-      margin-bottom: 7px;
-    }
-
-    .server-minimap {
-      width: 56px;
-      height: 56px;
-      border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      flex-shrink: 0;
-    }
-
     #gameHud {
       position: fixed;
       inset: 0;
@@ -407,15 +260,20 @@
       display: none;
     }
 
+    #gameHud.active {
+      display: block;
+    }
+
     .hud-top-left {
       position: absolute;
       top: 12px;
       left: 14px;
-      background: rgba(8, 14, 28, 0.86);
+      background: rgba(8, 14, 28, 0.88);
       border: 1px solid rgba(0, 243, 255, 0.28);
       border-radius: 12px;
       padding: 9px 12px;
       pointer-events: auto;
+      font-size: 12px;
     }
 
     .hud-timer-center {
@@ -428,31 +286,16 @@
       border-radius: 999px;
       padding: 7px 18px;
       font-weight: 900;
-      font-size: 14px;
+      font-size: 13px;
       text-align: center;
-    }
-
-    .winner-banner {
-      position: absolute;
-      top: 64px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: linear-gradient(90deg, var(--neon-amber), var(--neon-pink));
-      color: #050811;
-      padding: 8px 20px;
-      border-radius: 999px;
-      font-weight: 900;
-      font-size: 15px;
-      display: none;
-      z-index: 30;
     }
 
     .hud-leaderboard {
       position: absolute;
       top: 56px;
       right: 14px;
-      width: 255px;
-      max-height: 360px;
+      width: 240px;
+      max-height: 300px;
       overflow-y: auto;
       background: rgba(8, 14, 28, 0.88);
       border: 1px solid rgba(0, 243, 255, 0.25);
@@ -465,144 +308,56 @@
     .lb-row {
       display: flex;
       justify-content: space-between;
-      align-items: center;
       padding: 3px 0;
-      gap: 4px;
+      gap: 6px;
     }
 
     .chat-box {
       position: absolute;
-      bottom: 118px;
+      bottom: 14px;
       left: 14px;
-      width: 430px;
+      width: 390px;
       max-width: calc(100vw - 28px);
-      background: rgba(8, 14, 28, 0.86);
+      background: rgba(8, 14, 28, 0.88);
       border: 1px solid rgba(0, 243, 255, 0.28);
       border-radius: 12px;
-      padding: 12px;
+      padding: 10px;
       pointer-events: auto;
-      transition: background 0.45s ease, border-color 0.45s ease;
-    }
-
-    .chat-box.faded-transparent:not(:hover):not(:focus-within) {
-      background: transparent;
-      border-color: transparent;
-    }
-
-    .chat-box.faded-transparent:not(:hover):not(:focus-within) input,
-    .chat-box.faded-transparent:not(:hover):not(:focus-within) button {
-      opacity: 0.35;
-    }
-
-    .chat-box:hover,
-    .chat-box:focus-within {
-      background: rgba(8, 14, 28, 0.92);
-      border-color: rgba(0, 243, 255, 0.45);
-    }
-
-    .chat-box:hover input,
-    .chat-box:hover button,
-    .chat-box:focus-within input,
-    .chat-box:focus-within button {
-      opacity: 1;
-    }
-
-    .chat-tabs {
-      display: flex;
-      gap: 5px;
-      margin-bottom: 6px;
     }
 
     .chat-messages {
-      height: 190px;
+      height: 135px;
       overflow-y: auto;
-      font-size: 12.5px;
+      font-size: 12px;
       margin-bottom: 8px;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
     }
 
-    .vc-window {
+    .vote-panel {
       position: fixed;
-      bottom: 18px;
-      right: 18px;
-      width: 310px;
-      max-width: calc(100vw - 36px);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 360px;
+      max-width: calc(100vw - 28px);
       background: var(--panel-bg);
-      border: 1.5px solid var(--neon-green);
-      border-radius: 14px;
-      padding: 12px;
-      z-index: 95;
+      border: 1.5px solid var(--neon-cyan);
+      border-radius: 16px;
+      padding: 16px;
+      z-index: 40;
       display: none;
-      box-shadow: 0 0 24px rgba(0, 255, 136, 0.25);
+      pointer-events: auto;
     }
 
-    .vc-window.active {
+    .vote-panel.active {
       display: block;
     }
 
-    .touch-controls {
-      position: absolute;
-      bottom: 18px;
-      left: 18px;
-      right: 18px;
-      display: none;
-      justify-content: space-between;
-      align-items: flex-end;
-      pointer-events: none;
-      z-index: 40;
-    }
-
-    .touch-controls.mobile-visible {
-      display: flex;
-    }
-
-    .joystick-base {
-      position: relative;
-      width: 114px;
-      height: 114px;
-      border-radius: 50%;
-      background: rgba(0, 243, 255, 0.16);
-      border: 2px solid rgba(0, 243, 255, 0.65);
-      pointer-events: auto;
-      touch-action: none;
-    }
-
-    .joystick-stick {
-      position: absolute;
-      width: 44px;
-      height: 44px;
-      left: 35px;
-      top: 35px;
-      border-radius: 50%;
-      background: rgba(0, 243, 255, 0.78);
-      box-shadow: 0 0 14px rgba(0, 243, 255, 0.75);
-      pointer-events: none;
-    }
-
-    .boost-btn {
-      width: 84px;
-      height: 84px;
-      border-radius: 50%;
-      background: rgba(255, 0, 127, 0.28);
-      border: 2px solid rgba(255, 0, 127, 0.8);
-      color: #fff;
-      font-size: 13px;
-      font-weight: 900;
-      pointer-events: auto;
-      touch-action: none;
-    }
-
-    .vote-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 7px;
-      margin-top: 10px;
-    }
-
     .vote-option {
+      width: 100%;
       display: flex;
       justify-content: space-between;
-      padding: 11px 13px;
+      padding: 10px 12px;
+      margin-top: 7px;
       border-radius: 10px;
       background: rgba(10, 18, 36, 0.92);
       border: 1.5px solid rgba(0, 243, 255, 0.35);
@@ -611,24 +366,490 @@
       cursor: pointer;
     }
 
-    .vote-option.voted {
-      border-color: var(--neon-green);
-      background: rgba(0, 255, 136, 0.2);
-    }
-
     .toast-msg {
       position: fixed;
       bottom: 18px;
-      left: 50%;
-      transform: translateX(-50%);
+      right: 18px;
       background: rgba(0, 243, 255, 0.96);
       color: #030914;
       font-weight: 800;
       font-size: 12.5px;
-      padding: 9px 18px;
+      padding: 9px 16px;
       border-radius: 999px;
       z-index: 120;
       display: none;
     }
   </style>
 </head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="top-bar-global">
+    <div class="pill-badge" id="pingBadge">Ping: -- ms</div>
+    <div class="pill-badge" id="regionBadge">Region: Detecting...</div>
+  </div>
+
+  <div id="homeScreen">
+    <div class="home-layout">
+      <div class="home-card">
+        <div class="game-title">SNAKE</div>
+        <div class="subtitle">Real-Time Multiplayer Arena</div>
+
+        <input id="nickInput" class="nickname-input" type="text" maxlength="16" placeholder="Enter your nickname..." />
+
+        <button class="btn btn-primary" id="playBtn">Play Closest Server</button>
+        <div class="btn-row-3">
+          <button class="btn btn-outline" id="randomBtn">Random Server</button>
+          <button class="btn btn-outline" id="lowPingBtn">Low Ping</button>
+          <button class="btn btn-outline" id="refreshBtn">Refresh List</button>
+        </div>
+
+        <div class="box-section">
+          <div class="box-title">
+            <span>Trail Effect</span>
+            <select id="effectSelect">
+              <option value="rainbow">Rainbow Glow</option>
+              <option value="fire">Fire Trail</option>
+              <option value="frost">Frost Trail</option>
+              <option value="none">Clean</option>
+            </select>
+          </div>
+          <div class="box-title" style="margin-bottom:0;">
+            <span>Join Private Code</span>
+            <span style="display:flex;gap:6px;">
+              <input id="privateCodeInput" type="text" maxlength="12" placeholder="e.g. ca7x9k2p" style="width:120px;" />
+              <button class="small-btn" id="joinCodeBtn">Join</button>
+            </span>
+          </div>
+        </div>
+
+        <div class="box-section">
+          <div class="box-title"><span>Your Stats</span><span id="profileIdLabel">ACC-...</span></div>
+          <div class="stats-grid">
+            <div class="stat-box"><div class="stat-val" id="statBest">0</div><div class="stat-lbl">Best</div></div>
+            <div class="stat-box"><div class="stat-val" id="statKills">0</div><div class="stat-lbl">Kills</div></div>
+            <div class="stat-box"><div class="stat-val" id="statFood">0</div><div class="stat-lbl">Food</div></div>
+            <div class="stat-box"><div class="stat-val" id="statWins">0</div><div class="stat-lbl">Wins</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-card">
+        <div class="box-section" style="margin-bottom:0;">
+          <div class="box-title"><span>All-Time Leaderboard</span></div>
+          <div id="allTimeBoard" style="max-height:360px;overflow-y:auto;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameHud">
+    <div class="hud-top-left">
+      <div id="hudRoomInfo">Room: --</div>
+      <div id="hudPlayerStats" style="margin-top:4px;color:#00f3ff;font-weight:800;">Score: 0 | Kills: 0</div>
+      <button class="small-btn" id="leaveRoomBtn" style="margin-top:6px;">Leave to Lobby</button>
+    </div>
+
+    <div class="hud-timer-center" id="hudTimer">PLAYING • 05:00</div>
+
+    <div class="hud-leaderboard">
+      <div style="font-weight:800;color:#00f3ff;margin-bottom:6px;">Live Arena</div>
+      <div id="liveLeaderboard"></div>
+    </div>
+
+    <div class="chat-box">
+      <div class="chat-messages" id="chatMessages"></div>
+      <form id="chatForm" style="display:flex;gap:6px;">
+        <input id="chatInput" type="text" maxlength="220" placeholder="Type message or @name msg..." style="flex:1;" />
+        <button class="small-btn" type="submit">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="vote-panel" id="votePanel">
+    <div style="font-weight:900;color:#00f3ff;font-size:15px;">Vote Next Map</div>
+    <div id="voteOptions"></div>
+  </div>
+
+  <div class="toast-msg" id="toastMsg"></div>
+
+  <script>
+    const socket = io();
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const homeScreen = document.getElementById('homeScreen');
+    const gameHud = document.getElementById('gameHud');
+    const nickInput = document.getElementById('nickInput');
+    const effectSelect = document.getElementById('effectSelect');
+    const privateCodeInput = document.getElementById('privateCodeInput');
+    const pingBadge = document.getElementById('pingBadge');
+    const regionBadge = document.getElementById('regionBadge');
+    const toastMsg = document.getElementById('toastMsg');
+    const votePanel = document.getElementById('votePanel');
+    const voteOptions = document.getElementById('voteOptions');
+    const chatMessages = document.getElementById('chatMessages');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+
+    const STORAGE_KEYS = {
+      profileId: 'snake_profile_id_v1',
+      nick: 'snake_nick_v1',
+      effect: 'snake_effect_v1'
+    };
+
+    let state = {
+      inGame: false,
+      playerId: null,
+      roomId: null,
+      arenaSize: 3200,
+      phase: 'PLAYING',
+      timer: 300,
+      map: { bg: '#070b14', grid: '#10203a', border: '#00f3ff', barrierColor: '#ff0055', barriers: [] },
+      maps: [],
+      votes: [0, 0, 0, 0, 0],
+      hasVoted: false,
+      snakes: [],
+      foods: [],
+      steer: 0,
+      boosting: false
+    };
+
+    function showToast(text) {
+      toastMsg.textContent = text;
+      toastMsg.style.display = 'block';
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        toastMsg.style.display = 'none';
+      }, 3000);
+    }
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Load saved local values
+    const savedNick = localStorage.getItem(STORAGE_KEYS.nick) || '';
+    const savedEffect = localStorage.getItem(STORAGE_KEYS.effect) || 'rainbow';
+    const savedProfileId = localStorage.getItem(STORAGE_KEYS.profileId) || '';
+    if (savedNick) nickInput.value = savedNick;
+    effectSelect.value = savedEffect;
+
+    socket.on('connect', () => {
+      socket.emit('init_server_profile', { profileId: savedProfileId, deviceLabel: 'Web' });
+    });
+
+    socket.on('server_profile_loaded', (acc) => {
+      if (!acc) return;
+      localStorage.setItem(STORAGE_KEYS.profileId, acc.profileId);
+      document.getElementById('profileIdLabel').textContent = acc.profileId;
+      document.getElementById('statBest').textContent = acc.bestScore || 0;
+      document.getElementById('statKills').textContent = acc.totalKills || 0;
+      document.getElementById('statFood').textContent = acc.foodCollected || 0;
+      document.getElementById('statWins').textContent = acc.roundWins || 0;
+      if (acc.nickname && !nickInput.value) nickInput.value = acc.nickname;
+      if (acc.skinEffect) {
+        effectSelect.value = acc.skinEffect;
+        localStorage.setItem(STORAGE_KEYS.effect, acc.skinEffect);
+      }
+    });
+
+    function renderAllTime(list = []) {
+      const box = document.getElementById('allTimeBoard');
+      box.innerHTML = '';
+      if (!list.length) {
+        box.innerHTML = '<div style="color:#8ea8c3;font-size:12px;">No records yet.</div>';
+        return;
+      }
+      list.slice(0, 15).forEach((row, idx) => {
+        const div = document.createElement('div');
+        div.className = 'alltime-row';
+        div.innerHTML = `<span>#${idx + 1} <b>${row.name}</b></span><span>${row.bestScore} pts • ${row.allTimeKills} K</span>`;
+        box.appendChild(div);
+      });
+    }
+
+    socket.on('welcome_info', (info) => {
+      regionBadge.textContent = `Region: ${info.region || 'Canada'}`;
+      if (info.maps) state.maps = info.maps;
+      renderAllTime(info.leaderboard || []);
+    });
+
+    socket.on('server_list', (data) => {
+      if (data.region) regionBadge.textContent = `Region: ${data.region}`;
+      renderAllTime(data.leaderboard || []);
+      showToast('Server list refreshed');
+    });
+
+    socket.on('leaderboard_update', renderAllTime);
+    socket.on('action_notice', (n) => n && n.message && showToast(n.message));
+    socket.on('kicked_from_server', (d) => {
+      showToast((d && d.message) || 'Disconnected from server');
+      leaveToLobby();
+    });
+
+    function getJoinPayload() {
+      const nickname = (nickInput.value || '').trim() || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+      const effect = effectSelect.value || 'rainbow';
+      localStorage.setItem(STORAGE_KEYS.nick, nickname);
+      localStorage.setItem(STORAGE_KEYS.effect, effect);
+      socket.emit('sync_profile', {
+        profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
+        nickname,
+        skinEffect: effect
+      });
+      return { nickname, skin: { effect } };
+    }
+
+    document.getElementById('playBtn').addEventListener('click', () => {
+      socket.emit('quick_play_closest', getJoinPayload());
+    });
+
+    document.getElementById('randomBtn').addEventListener('click', () => {
+      socket.emit('join_random', getJoinPayload());
+    });
+
+    document.getElementById('lowPingBtn').addEventListener('click', () => {
+      socket.emit('join_low_ping', getJoinPayload());
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      socket.emit('get_servers');
+    });
+
+    document.getElementById('joinCodeBtn').addEventListener('click', () => {
+      const code = (privateCodeInput.value || '').trim();
+      if (!code) return showToast('Enter a private room code first');
+      socket.emit('join_private_by_code', { code, ...getJoinPayload() });
+    });
+
+    function leaveToLobby() {
+      state.inGame = false;
+      state.steer = 0;
+      state.boosting = false;
+      votePanel.classList.remove('active');
+      gameHud.classList.remove('active');
+      homeScreen.classList.remove('hidden');
+      socket.emit('leave_room');
+    }
+
+    document.getElementById('leaveRoomBtn').addEventListener('click', leaveToLobby);
+
+    socket.on('joined_room', (info) => {
+      state.inGame = true;
+      state.playerId = info.playerId;
+      state.roomId = info.roomId;
+      state.arenaSize = info.arenaSize || 3200;
+      if (info.maps) state.maps = info.maps;
+      if (info.map) state.map = info.map;
+      state.hasVoted = false;
+      homeScreen.classList.add('hidden');
+      gameHud.classList.add('active');
+      document.getElementById('hudRoomInfo').textContent = `Room: ${info.roomId} (${info.location || info.region})`;
+      showToast(`Joined ${info.roomId}`);
+    });
+
+    socket.on('round_started', (d) => {
+      state.hasVoted = false;
+      votePanel.classList.remove('active');
+      if (d && d.map) state.map = d.map;
+      showToast(`New round: ${d && d.map ? d.map.name : 'Arena'}`);
+    });
+
+    socket.on('vote_confirmed', () => {
+      state.hasVoted = true;
+      showToast('Vote recorded!');
+    });
+
+    function renderVotePanel() {
+      if (state.phase !== 'VOTING' || !state.maps.length) {
+        votePanel.classList.remove('active');
+        return;
+      }
+      votePanel.classList.add('active');
+      voteOptions.innerHTML = '';
+      state.maps.forEach((m, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'vote-option';
+        btn.innerHTML = `<span>${m.name}</span><span>${state.votes[idx] || 0} votes</span>`;
+        btn.onclick = () => socket.emit('cast_vote', { mapIndex: idx });
+        voteOptions.appendChild(btn);
+      });
+    }
+
+    socket.on('game_state', (gs) => {
+      state.arenaSize = gs.arenaSize || 3200;
+      state.phase = gs.phase || 'PLAYING';
+      state.timer = gs.timer ?? 0;
+      state.votes = gs.votes || [0, 0, 0, 0, 0];
+      if (gs.map) state.map = gs.map;
+      state.snakes = gs.snakes || [];
+      state.foods = gs.foods || [];
+
+      const mins = String(Math.floor(state.timer / 60)).padStart(2, '0');
+      const secs = String(state.timer % 60).padStart(2, '0');
+      document.getElementById('hudTimer').textContent = `${state.phase} • ${mins}:${secs}`;
+
+      const me = state.snakes.find((s) => s.id === state.playerId);
+      if (me) {
+        document.getElementById('hudPlayerStats').textContent =
+          `Score: ${me.score} | Kills: ${me.kills} | ${me.alive ? 'Alive' : `Respawn in ${me.respawnTimer}s`}`;
+      }
+
+      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 10);
+      const lb = document.getElementById('liveLeaderboard');
+      lb.innerHTML = sorted
+        .map((s, i) => `<div class="lb-row"><span>#${i + 1} ${s.name}</span><b>${s.score}</b></div>`)
+        .join('');
+
+      renderVotePanel();
+    });
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      socket.emit('send_chat', { text });
+      chatInput.value = '';
+    });
+
+    socket.on('chat_message', (msg) => {
+      const line = document.createElement('div');
+      line.style.marginBottom = '4px';
+      line.innerHTML = `<span style="color:#8ea8c3">[${msg.time || ''}]</span> <b>${msg.from}:</b> ${msg.text}`;
+      chatMessages.appendChild(line);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+
+    // Controls
+    const keysDown = new Set();
+    function updateInputs() {
+      if (!state.inGame) return;
+      let steer = 0;
+      if (keysDown.has('ArrowLeft') || keysDown.has('KeyA')) steer -= 1;
+      if (keysDown.has('ArrowRight') || keysDown.has('KeyD')) steer += 1;
+      const boosting = keysDown.has('Space') || keysDown.has('ShiftLeft');
+      if (steer !== state.steer || boosting !== state.boosting) {
+        state.steer = steer;
+        state.boosting = boosting;
+        socket.emit('player_input', { steer, boosting });
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      keysDown.add(e.code);
+      updateInputs();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysDown.delete(e.code);
+      updateInputs();
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (!state.inGame || e.button !== 0) return;
+      state.boosting = true;
+      socket.emit('player_input', { steer: state.steer, boosting: true });
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!state.inGame) return;
+      state.boosting = false;
+      socket.emit('player_input', { steer: state.steer, boosting: false });
+    });
+
+    // Ping monitor
+    setInterval(() => {
+      socket.emit('ping_check', Date.now());
+    }, 3000);
+
+    socket.on('pong_check', ({ clientTime }) => {
+      if (typeof clientTime === 'number') {
+        pingBadge.textContent = `Ping: ${Math.max(1, Date.now() - clientTime)} ms`;
+      }
+    });
+
+    // Render loop
+    function draw() {
+      ctx.fillStyle = state.map.bg || '#070b14';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const me = state.snakes.find((s) => s.id === state.playerId);
+      const spectated = me && !me.alive ? state.snakes.find((s) => s.id === me.spectateTargetId) : null;
+      const focus = (me && me.alive ? me : spectated) || state.snakes.find((s) => s.alive) || {
+        x: state.arenaSize / 2,
+        y: state.arenaSize / 2
+      };
+
+      const camX = canvas.width / 2 - focus.x;
+      const camY = canvas.height / 2 - focus.y;
+
+      ctx.save();
+      ctx.translate(camX, camY);
+
+      // Grid
+      const gridSize = 80;
+      ctx.strokeStyle = state.map.grid || '#10203a';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= state.arenaSize; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, state.arenaSize);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= state.arenaSize; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(state.arenaSize, y);
+        ctx.stroke();
+      }
+
+      // Arena border
+      ctx.strokeStyle = state.map.border || '#00f3ff';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(0, 0, state.arenaSize, state.arenaSize);
+
+      // Barriers
+      ctx.fillStyle = state.map.barrierColor || '#ff0055';
+      for (const b of state.map.barriers || []) {
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      }
+
+      // Food
+      for (const f of state.foods) {
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.radius || 6, 0, Math.PI * 2);
+        ctx.fillStyle = f.color || '#00f3ff';
+        ctx.fill();
+      }
+
+      // Snakes
+      for (const s of state.snakes) {
+        if (!s.alive || !s.segments || !s.segments.length) continue;
+        const colors = (s.skin && s.skin.colors) || ['#00f3ff'];
+        for (let i = s.segments.length - 1; i >= 0; i--) {
+          const seg = s.segments[i];
+          const r = i === 0 ? 14 : Math.max(7, 13 - i * 0.12);
+          ctx.beginPath();
+          ctx.arc(seg.x, seg.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.name, s.x, s.y - 20);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
