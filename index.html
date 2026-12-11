@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>SNAKE — Multiplayer Arena</title>
-  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
       --neon-cyan: #00f3ff;
@@ -137,6 +137,8 @@
       display: flex;
       gap: 6px;
       margin-bottom: 10px;
+      align-items: center;
+      flex-wrap: wrap;
     }
 
     .btn {
@@ -270,21 +272,6 @@
       font-weight: 800;
       cursor: pointer;
       white-space: nowrap;
-    }
-
-    .revealed-code-box {
-      margin-top: 6px;
-      padding: 7px;
-      border-radius: 8px;
-      background: rgba(255, 190, 11, 0.14);
-      border: 1px dashed var(--neon-amber);
-      color: var(--neon-amber);
-      font-family: monospace;
-      font-size: 13.5px;
-      font-weight: 800;
-      text-align: center;
-      letter-spacing: 2px;
-      display: none;
     }
 
     .device-row, .friend-row, .alltime-row {
@@ -617,7 +604,7 @@
     <div class="home-layout">
       <div class="home-card">
         <div class="game-title">SNAKE</div>
-        <div class="subtitle">Full Rainbow Arena • Auto-Generated Server Codes</div>
+        <div class="subtitle">Full Rainbow Arena • Locked Server Account ID</div>
 
         <input
           type="text"
@@ -628,10 +615,12 @@
         />
 
         <div class="saved-names-row">
-          <select id="savedNamesSelect" style="flex:1;" title="Saved names in localStorage">
-            <option value="">Saved Names (Forever)</option>
+          <select id="savedNamesSelect" style="flex:1;" title="Saved names">
+            <option value="">Saved Names</option>
           </select>
-          <button id="saveNameBtn" type="button" class="small-btn">💾 SAVE NAME</button>
+          <button id="saveNameBtn" type="button" class="small-btn">💾 LOCK NAME</button>
+          <span id="serverProfileIdBadge" class="pill-badge" style="padding:5px 10px; font-size:11px;">ACC-...</span>
+          <button id="rotateProfileIdBtn" type="button" class="small-btn" title="Rotate Server Account ID while keeping account & name lock">🔄 NEW ID</button>
         </div>
 
         <!-- NIKOY BAN PANEL ON HOME SCREEN (ONLY VISIBLE WHEN NAMED NIKOY) -->
@@ -698,15 +687,8 @@
             </div>
           </div>
 
-          <button id="revealCodeBtn" class="small-btn" style="width:100%;">
-            🔑 REVEAL 12-CHAR CODE (STATS + FRIENDS)
-          </button>
-          <div id="revealedCodeBox" class="revealed-code-box"></div>
-
-          <div style="display:flex; gap:6px; margin-top:7px;">
-            <input type="text" id="importCodeInput" maxlength="12" placeholder="12-CHAR CODE" style="flex:1; font-family:monospace; color:#ffbe0b;" />
-            <button id="importCodeBtn" class="small-btn">IMPORT</button>
-            <button id="resetStatsBtn" class="btn-danger">RESET</button>
+          <div style="font-size:11px; color:#8ea8c3;">
+            Account, stats, and strict username lock are saved on the server under your rotatable <strong style="color:#00f3ff;">ACC-...</strong> ID.
           </div>
         </div>
 
@@ -740,10 +722,23 @@
           </div>
         </div>
 
+        <div class="side-card" style="margin-bottom:14px;">
+          <div class="box-title" style="color:#00f3ff;">
+            <span>🎙️ VOICE PARTIES (2–30 MAX)</span>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <input type="number" id="voicePartySizeInput" min="2" max="30" value="30" style="width:54px;" />
+              <button id="createVoicePartyBtn" type="button" class="small-btn">+ HOST</button>
+              <button id="leaveVoicePartyBtn" type="button" class="btn-danger" style="display:none;">LEAVE</button>
+            </div>
+          </div>
+          <div id="voiceStatusText" style="font-size:11px; color:#8ea8c3; margin-bottom:6px;">Not in a voice party.</div>
+          <div id="voicePartiesContainer" style="max-height:130px; overflow-y:auto;"></div>
+        </div>
+
         <div class="side-card">
           <div class="box-title" style="color:#ffbe0b;"><span>🏆 TOP 500 ALL-TIME LEADERBOARD</span></div>
           <div style="font-size:11px; color:#8ea8c3; margin-bottom:8px;">All-Time Kills & Food Collected</div>
-          <div id="outerLeaderboardList" style="max-height:300px; overflow-y:auto;"></div>
+          <div id="outerLeaderboardList" style="max-height:260px; overflow-y:auto;"></div>
         </div>
       </div>
     </div>
@@ -863,6 +858,7 @@
         <div class="modal-title">📜 SNAKE RULES BOOK</div>
         <button class="close-btn" data-close="rulesModal">✕</button>
       </div>
+      <div class="rule-item"><h4>Strict Username Ownership</h4><p>Claimed usernames lock to your Server Account ID (<code>ACC-...</code>). Use <strong>🔄 NEW ID</strong> to rotate your ID while keeping ownership.</p></div>
       <div class="rule-item"><h4>TV Spectator Rule</h4><p>TV Spectator requires at least 2 bots or 1 player in the server, and has infinite taunts with no cooldown.</p></div>
       <div class="rule-item"><h4>Taunts & 1-Minute Cooldown</h4><p>Taunts work in both public and private servers when enabled. Players have a 1-minute cooldown; bots can also trigger random taunts.</p></div>
       <div class="rule-item"><h4>Nikoy Bans</h4><p>Only players named Nikoy can ban or IP-ban players.</p></div>
@@ -988,8 +984,7 @@
   <div id="toastMsg" class="toast-msg"></div>
 
   <script>
-    const RENDER_SERVER_URL = 'https://snake-server-wf2i.onrender.com';
-    const socket = io(RENDER_SERVER_URL, {
+    const socket = io({
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -1226,19 +1221,22 @@
       activeSkin.effect = e.target.value;
       activeSkin.colors = [...RAINBOW_7];
       document.getElementById('skinEffectTag').textContent = `EFFECT: ${activeSkin.effect.toUpperCase()}`;
+      persistAndSync();
     });
 
     // ==========================================
-    // PERMANENT LOCALSTORAGE NAMES + STATS + DEVICES
+    // SERVER PROFILE ID (ONLY ROTATABLE ID IN LOCALSTORAGE) + STATS + DEVICES
     // ==========================================
-    const STORAGE_KEY = 'snake_state_v4';
+    const SERVER_PROFILE_ID_KEY = 'snake_server_profile_id_v1';
     const DEVICE_ID_KEY = 'snake_device_id_v2';
-    const NICK_STORAGE_KEY = 'snake_nickname_v1';
-    const CLAIMED_NAMES_KEY = 'snake_claimed_names_v1';
     const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
 
     const nickInputEl = document.getElementById('nicknameInput');
     const savedNamesSelectEl = document.getElementById('savedNamesSelect');
+    const serverProfileIdBadgeEl = document.getElementById('serverProfileIdBadge');
+
+    let serverProfileId = localStorage.getItem(SERVER_PROFILE_ID_KEY) || '';
+    let savedNames = [];
 
     function isNikoyName() {
       return (nickInputEl.value || '').trim().toLowerCase() === 'nikoy';
@@ -1251,21 +1249,10 @@
       document.getElementById('profileIpBanBtn').style.display = isNikoy ? 'inline-block' : 'none';
     }
 
-    function loadPermanentNames() {
-      try {
-        const list = JSON.parse(localStorage.getItem(CLAIMED_NAMES_KEY));
-        return Array.isArray(list) ? list : [];
-      } catch (e) {
-        return [];
-      }
-    }
-
-    let permanentNames = loadPermanentNames();
-
     function renderSavedNamesDropdown() {
       const currentVal = nickInputEl.value.trim();
-      savedNamesSelectEl.innerHTML = `<option value="">Saved Names (Forever)</option>`;
-      permanentNames.forEach((n) => {
+      savedNamesSelectEl.innerHTML = `<option value="">Saved Names</option>`;
+      savedNames.forEach((n) => {
         const opt = document.createElement('option');
         opt.value = n;
         opt.textContent = `★ ${n}`;
@@ -1274,15 +1261,11 @@
       });
     }
 
-    // Only adds to permanent saved list when explicitly saved (Save button or Enter),
-    // so typing "N", "NI", "NIK", "NIKO" does not pollute saved names.
-    function saveNameForever(name) {
+    function addNameToList(name) {
       const clean = (name || '').trim().slice(0, 16);
       if (!clean) return;
-      localStorage.setItem(NICK_STORAGE_KEY, clean);
-      if (!permanentNames.some((n) => n.toLowerCase() === clean.toLowerCase())) {
-        permanentNames.push(clean);
-        localStorage.setItem(CLAIMED_NAMES_KEY, JSON.stringify(permanentNames));
+      if (!savedNames.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        savedNames.push(clean);
       }
       renderSavedNamesDropdown();
     }
@@ -1306,36 +1289,98 @@
       devices: [{ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() }]
     };
 
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (saved) appData = { ...appData, ...saved };
-    } catch (e) {}
-
-    const initialSavedNick = localStorage.getItem(NICK_STORAGE_KEY) || permanentNames[permanentNames.length - 1] || '';
-    if (initialSavedNick) {
-      nickInputEl.value = initialSavedNick;
-      saveNameForever(initialSavedNick);
-    } else {
-      renderSavedNamesDropdown();
+    function applyServerProfile(profile) {
+      if (!profile) return;
+      if (profile.profileId) {
+        serverProfileId = profile.profileId;
+        localStorage.setItem(SERVER_PROFILE_ID_KEY, serverProfileId);
+        serverProfileIdBadgeEl.textContent = serverProfileId;
+      }
+      if (profile.nickname && document.activeElement !== nickInputEl) {
+        nickInputEl.value = profile.nickname;
+        addNameToList(profile.nickname);
+      }
+      if (profile.skinEffect) {
+        activeSkin.effect = profile.skinEffect;
+        effectSelect.value = profile.skinEffect;
+        document.getElementById('skinEffectTag').textContent = `EFFECT: ${activeSkin.effect.toUpperCase()}`;
+      }
+      appData.bestScore = Math.max(appData.bestScore || 0, Number(profile.bestScore) || 0);
+      appData.totalKills = Math.max(appData.totalKills || 0, Number(profile.totalKills) || 0);
+      appData.foodCollected = Math.max(appData.foodCollected || 0, Number(profile.foodCollected) || 0);
+      appData.roundWins = Math.max(appData.roundWins || 0, Number(profile.roundWins) || 0);
+      if (Array.isArray(profile.friends)) {
+        appData.friends = profile.friends;
+      }
+      if (profile.mainDeviceId !== undefined) {
+        appData.mainDeviceId = profile.mainDeviceId;
+      }
+      if (Array.isArray(profile.devices) && profile.devices.length) {
+        appData.devices = profile.devices;
+      }
+      updateStatsAndListsUI();
     }
 
-    if (!Array.isArray(appData.devices) || appData.devices.length === 0) {
-      appData.devices = [{ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() }];
-    } else {
-      const mine = appData.devices.find((d) => d.id === thisDeviceId);
-      if (!mine) {
-        appData.devices.unshift({ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() });
-      } else {
-        mine.name = thisDeviceLabel;
-        mine.lastActive = Date.now();
+    function updateStatsAndListsUI() {
+      document.getElementById('statBestScore').textContent = appData.bestScore;
+      document.getElementById('statTotalKills').textContent = appData.totalKills;
+      document.getElementById('statFoodCollected').textContent = appData.foodCollected;
+      document.getElementById('statRoundWins').textContent = appData.roundWins;
+      syncNikoyBanVisibility();
+      renderFriendsList();
+      renderDevicesList();
+    }
+
+    function persistAndSync() {
+      updateStatsAndListsUI();
+      if (socket.connected) {
+        socket.emit('sync_profile', {
+          profileId: serverProfileId || undefined,
+          nickname: nickInputEl.value.trim(),
+          skinEffect: activeSkin.effect,
+          stats: {
+            bestScore: appData.bestScore,
+            totalKills: appData.totalKills,
+            foodCollected: appData.foodCollected,
+            roundWins: appData.roundWins
+          },
+          friends: appData.friends,
+          mainDeviceId: appData.mainDeviceId,
+          devices: appData.devices
+        });
       }
     }
+
+    function initServerProfileConnection() {
+      socket.emit('init_server_profile', {
+        profileId: serverProfileId,
+        deviceLabel: getFriendlyDeviceName()
+      });
+    }
+
+    socket.on('connect', initServerProfileConnection);
+    if (socket.connected) initServerProfileConnection();
+
+    socket.on('server_profile_loaded', (profile) => {
+      applyServerProfile(profile);
+    });
+
+    socket.on('server_profile_id_rotated', (profile) => {
+      applyServerProfile(profile);
+      showToast(`New Server ID: ${profile.profileId} (Account & name lock preserved)`);
+    });
+
+    serverProfileIdBadgeEl.addEventListener('click', () => {
+      if (!serverProfileId) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(serverProfileId).catch(() => {});
+      showToast(`Copied ${serverProfileId}`);
+    });
+
+    document.getElementById('rotateProfileIdBtn').addEventListener('click', () => {
+      socket.emit('rotate_server_profile_id');
+    });
 
     nickInputEl.addEventListener('input', () => {
-      const val = nickInputEl.value;
-      if (val.trim()) {
-        localStorage.setItem(NICK_STORAGE_KEY, val.trim().slice(0, 16));
-      }
       syncNikoyBanVisibility();
       persistAndSync();
     });
@@ -1344,9 +1389,9 @@
       if (e.key === 'Enter') {
         const clean = nickInputEl.value.trim();
         if (clean) {
-          saveNameForever(clean);
+          addNameToList(clean);
           persistAndSync();
-          showToast(`Saved "${clean}" forever!`);
+          showToast(`Locked "${clean}" to ${serverProfileId || 'your account'}!`);
         }
       }
     });
@@ -1354,7 +1399,7 @@
     savedNamesSelectEl.addEventListener('change', (e) => {
       if (!e.target.value) return;
       nickInputEl.value = e.target.value;
-      saveNameForever(e.target.value);
+      addNameToList(e.target.value);
       syncNikoyBanVisibility();
       persistAndSync();
     });
@@ -1362,36 +1407,14 @@
     document.getElementById('saveNameBtn').addEventListener('click', () => {
       const clean = nickInputEl.value.trim();
       if (!clean) {
-        showToast('Type a name first to save it forever.');
+        showToast('Type a name first to lock it.');
         return;
       }
-      saveNameForever(clean);
+      addNameToList(clean);
       syncNikoyBanVisibility();
       persistAndSync();
-      showToast(`Saved "${clean}" forever in localStorage!`);
+      showToast(`Locked "${clean}" to ${serverProfileId || 'your account'}!`);
     });
-
-    function persistAndSync() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
-      document.getElementById('statBestScore').textContent = appData.bestScore;
-      document.getElementById('statTotalKills').textContent = appData.totalKills;
-      document.getElementById('statFoodCollected').textContent = appData.foodCollected;
-      document.getElementById('statRoundWins').textContent = appData.roundWins;
-      syncNikoyBanVisibility();
-      renderFriendsList();
-      renderDevicesList();
-
-      if (appData.synced) {
-        socket.emit('sync_profile', {
-          nickname: nickInputEl.value.trim(),
-          stats: {
-            totalKills: appData.totalKills,
-            foodCollected: appData.foodCollected
-          },
-          friends: appData.friends
-        });
-      }
-    }
 
     function showToast(msg) {
       const t = document.getElementById('toastMsg');
@@ -1421,86 +1444,6 @@
       if (!target) return;
       socket.emit('ip_ban_player', { targetName: target, nickname: nickInputEl.value.trim() });
       document.getElementById('homeBanTargetInput').value = '';
-    });
-
-    function generate12CharCode() {
-      const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      const salt = Math.floor(Math.random() * 512);
-      const packed =
-        BigInt(salt) * 100000000000000n +
-        BigInt(Math.min(99999, appData.bestScore)) * 1000000000n +
-        BigInt(Math.min(9999, appData.totalKills)) * 1000000n +
-        BigInt(Math.min(99999, appData.foodCollected)) * 100n +
-        BigInt(Math.min(99, appData.roundWins));
-
-      let val = packed;
-      let code = '';
-      for (let i = 0; i < 12; i++) {
-        code = charset[Number(val % 32n)] + code;
-        val = val / 32n;
-      }
-      return code;
-    }
-
-    function decode12CharCode(code) {
-      const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      const clean = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (clean.length !== 12) return null;
-      let val = 0n;
-      for (let i = 0; i < 12; i++) {
-        const idx = charset.indexOf(clean[i]);
-        if (idx === -1) return null;
-        val = val * 32n + BigInt(idx);
-      }
-      const roundWins = Number(val % 100n);
-      val /= 100n;
-      const foodCollected = Number(val % 100000n);
-      val /= 100000n;
-      const totalKills = Number(val % 10000n);
-      val /= 10000n;
-      const bestScore = Number(val % 100000n);
-      return { bestScore, totalKills, foodCollected, roundWins };
-    }
-
-    document.getElementById('revealCodeBtn').addEventListener('click', () => {
-      const code = generate12CharCode();
-      const box = document.getElementById('revealedCodeBox');
-      box.textContent = code;
-      box.style.display = 'block';
-      if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
-      showToast('Fresh 12-char code generated!');
-    });
-
-    document.getElementById('importCodeBtn').addEventListener('click', () => {
-      const raw = document.getElementById('importCodeInput').value;
-      const decoded = decode12CharCode(raw);
-      if (!decoded) {
-        showToast('Invalid 12-character code.');
-        return;
-      }
-      appData.bestScore = decoded.bestScore;
-      appData.totalKills = decoded.totalKills;
-      appData.foodCollected = decoded.foodCollected;
-      appData.roundWins = decoded.roundWins;
-      appData.synced = true;
-      if (!nickInputEl.value.trim()) {
-        const fallbackName = permanentNames[permanentNames.length - 1] || `Synced-${Math.floor(100 + Math.random() * 899)}`;
-        nickInputEl.value = fallbackName;
-        saveNameForever(fallbackName);
-      }
-      document.getElementById('importCodeInput').value = '';
-      persistAndSync();
-      showToast('12-char stats & name imported and synced!');
-    });
-
-    document.getElementById('resetStatsBtn').addEventListener('click', () => {
-      appData.bestScore = 0;
-      appData.totalKills = 0;
-      appData.foodCollected = 0;
-      appData.roundWins = 0;
-      document.getElementById('revealedCodeBox').style.display = 'none';
-      persistAndSync();
-      showToast('Stats reset (your saved names stay forever).');
     });
 
     document.getElementById('addSimulatedDeviceBtn').addEventListener('click', () => {
@@ -1586,7 +1529,7 @@
       if (!clean) return;
       if (!appData.friends.includes(clean)) {
         appData.friends.push(clean);
-        persistAndSync();
+        updateStatsAndListsUI();
       }
       socket.emit('add_friend_by_name', { targetName: clean, friends: appData.friends });
     }
@@ -1666,7 +1609,136 @@
         .join('');
     }
 
-    persistAndSync();
+    updateStatsAndListsUI();
+
+    // ==========================================
+    // VOICE PARTY (2 TO 30 PLAYERS) + WEBRTC MESH
+    // ==========================================
+    let localVoiceStream = null;
+    let activeVoicePartyId = null;
+    const voicePeerConns = new Map();
+
+    async function ensureLocalVoiceMic() {
+      if (localVoiceStream) return localVoiceStream;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Microphone API unavailable in this browser.');
+        return null;
+      }
+      localVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      return localVoiceStream;
+    }
+
+    async function createVoicePeer(peerId, initiator) {
+      const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+      const stream = await ensureLocalVoiceMic();
+      if (stream) {
+        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      }
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          socket.emit('voice_signal', { to: peerId, signal: { candidate: ev.candidate } });
+        }
+      };
+      pc.ontrack = (ev) => {
+        let audioEl = document.querySelector(`audio[data-voice-peer="${peerId}"]`);
+        if (!audioEl) {
+          audioEl = document.createElement('audio');
+          audioEl.dataset.voicePeer = peerId;
+          audioEl.autoplay = true;
+          document.body.appendChild(audioEl);
+        }
+        audioEl.srcObject = ev.streams[0];
+      };
+      voicePeerConns.set(peerId, pc);
+      if (initiator) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('voice_signal', { to: peerId, signal: { sdp: pc.localDescription } });
+      }
+      return pc;
+    }
+
+    function cleanupVoicePeers() {
+      voicePeerConns.forEach((pc) => pc.close());
+      voicePeerConns.clear();
+      document.querySelectorAll('audio[data-voice-peer]').forEach((el) => el.remove());
+      activeVoicePartyId = null;
+      document.getElementById('leaveVoicePartyBtn').style.display = 'none';
+      document.getElementById('voiceStatusText').textContent = 'Not in a voice party.';
+    }
+
+    document.getElementById('createVoicePartyBtn').addEventListener('click', async () => {
+      const cap = Math.max(2, Math.min(30, Number(document.getElementById('voicePartySizeInput').value) || 30));
+      await ensureLocalVoiceMic();
+      socket.emit('create_voice_party', { partySize: cap });
+    });
+
+    document.getElementById('leaveVoicePartyBtn').addEventListener('click', () => {
+      socket.emit('leave_voice_party');
+      cleanupVoicePeers();
+    });
+
+    socket.on('voice_parties_update', (list = []) => {
+      const box = document.getElementById('voicePartiesContainer');
+      if (!Array.isArray(list) || list.length === 0) {
+        box.innerHTML = `<div style="font-size:11.5px; color:#8ea8c3;">No active voice parties.</div>`;
+        return;
+      }
+      box.innerHTML = list
+        .map(
+          (vp) => `
+          <div class="friend-row">
+            <span>🎙️ <strong>${vp.hostName}</strong> (${vp.id}) • ${vp.count}/${vp.maxSize}</span>
+            <button class="small-btn join-vp-btn" data-vpid="${vp.id}">JOIN</button>
+          </div>`
+        )
+        .join('');
+      box.querySelectorAll('.join-vp-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await ensureLocalVoiceMic();
+          socket.emit('join_voice_party', { partyId: btn.getAttribute('data-vpid') });
+        });
+      });
+    });
+
+    socket.on('voice_party_joined', async ({ partyId, hostName, maxSize, peers }) => {
+      activeVoicePartyId = partyId;
+      document.getElementById('leaveVoicePartyBtn').style.display = 'inline-block';
+      document.getElementById('voiceStatusText').textContent = `Connected to ${partyId} (Host: ${hostName}, Max: ${maxSize})`;
+      for (const peerId of peers || []) {
+        await createVoicePeer(peerId, true);
+      }
+    });
+
+    socket.on('voice_peer_joined', async ({ peerId }) => {
+      if (!voicePeerConns.has(peerId)) {
+        await createVoicePeer(peerId, false);
+      }
+    });
+
+    socket.on('voice_signal', async ({ from, signal }) => {
+      let pc = voicePeerConns.get(from);
+      if (!pc) pc = await createVoicePeer(from, false);
+      if (signal.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+        if (signal.sdp.type === 'offer') {
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit('voice_signal', { to: from, signal: { sdp: pc.localDescription } });
+        }
+      } else if (signal.candidate) {
+        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+      }
+    });
+
+    socket.on('voice_peer_left', ({ peerId }) => {
+      const pc = voicePeerConns.get(peerId);
+      if (pc) {
+        pc.close();
+        voicePeerConns.delete(peerId);
+      }
+      document.querySelectorAll(`audio[data-voice-peer="${peerId}"]`).forEach((el) => el.remove());
+    });
 
     // ==========================================
     // RANDOM SERVER CODE GENERATOR BY REGION
@@ -1731,10 +1803,10 @@
     function getNick() {
       let v = (nickInputEl.value || '').trim();
       if (!v) {
-        v = permanentNames[permanentNames.length - 1] || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+        v = savedNames[savedNames.length - 1] || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
         nickInputEl.value = v;
       }
-      saveNameForever(v);
+      addNameToList(v);
       return v;
     }
 
@@ -1946,6 +2018,11 @@
       if (d && d.message) showToast(d.message);
     });
 
+    socket.on('player_died', (d) => {
+      const sec = d && d.respawnIn ? d.respawnIn : 5;
+      showToast(`Eliminated! Respawning in ${sec}s...`);
+    });
+
     socket.on('kicked_from_server', (d) => {
       showToast(d.message || 'Kicked from server.');
       document.getElementById('leaveMatchBtn').click();
@@ -1963,8 +2040,9 @@
       votedMapIndex = null;
       lastKnownFoodCount = 0;
 
+      if (d.profile) applyServerProfile(d.profile);
       nickInputEl.value = d.nickname;
-      saveNameForever(d.nickname);
+      addNameToList(d.nickname);
       syncNikoyBanVisibility();
       document.getElementById('homeScreen').style.display = 'none';
       document.getElementById('gameHud').style.display = 'block';
@@ -2040,6 +2118,7 @@
       document.getElementById('profileModalTitle').textContent = `👤 ${p.name}`;
       document.getElementById('profileModalBody').innerHTML = `
         <div>Status: <strong>${p.isOnline ? 'Online' : 'Offline'}</strong></div>
+        <div>Best Score: <strong>${p.bestScore || 0}</strong></div>
         <div>All-Time Kills: <strong>${p.allTimeKills}</strong></div>
         <div>All-Time Food: <strong>${p.allTimeFood}</strong></div>
       `;
@@ -2147,7 +2226,7 @@
       const box = document.getElementById('chatMessages');
       const div = document.createElement('div');
       div.style.marginBottom = '3px';
-      div.style.color = m.privateMsg ? '#ffbe0b' : '#ffffff';
+      div.style.color = m.privateMsg ? '#ffbe0b' : (m.systemLog ? '#8fe8ff' : '#ffffff');
       div.textContent = m.privateMsg
         ? `[DM ${m.from} → ${m.to}]: ${m.text}`
         : `[${m.from}]: ${m.text}`;
@@ -2173,17 +2252,25 @@
     });
 
     socket.on('kill_credit', (d) => {
-      appData.totalKills += 1;
-      if (d.score > appData.bestScore) appData.bestScore = d.score;
-      persistAndSync();
+      if (d.profile) {
+        applyServerProfile(d.profile);
+      } else {
+        appData.totalKills += 1;
+        if (d.score > appData.bestScore) appData.bestScore = d.score;
+        updateStatsAndListsUI();
+      }
       if (d.leaderboard) renderOuterLeaderboard(d.leaderboard);
       showToast(`Eliminated ${d.victim}! (+100)`);
     });
 
     socket.on('round_win', (d) => {
-      appData.roundWins += 1;
-      if (d.score > appData.bestScore) appData.bestScore = d.score;
-      persistAndSync();
+      if (d.profile) {
+        applyServerProfile(d.profile);
+      } else {
+        appData.roundWins += 1;
+        if (d.score > appData.bestScore) appData.bestScore = d.score;
+        updateStatsAndListsUI();
+      }
       if (d.leaderboard) renderOuterLeaderboard(d.leaderboard);
     });
 
@@ -2269,7 +2356,7 @@
           const diff = me.foodEaten - lastKnownFoodCount;
           lastKnownFoodCount = me.foodEaten;
           appData.foodCollected += diff;
-          persistAndSync();
+          updateStatsAndListsUI();
         } else if (me.foodEaten === 0) {
           lastKnownFoodCount = 0;
         }
@@ -2278,7 +2365,7 @@
         document.getElementById('hudFood').textContent = me.foodEaten;
         if (me.score > appData.bestScore) {
           appData.bestScore = me.score;
-          persistAndSync();
+          updateStatsAndListsUI();
         }
       }
 
