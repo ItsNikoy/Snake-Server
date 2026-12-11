@@ -13,7 +13,6 @@ const io = new Server(server, {
   pingTimeout: 10000
 });
 
-// Serve static files directly from root folder (no public folder)
 app.use(express.static(__dirname));
 
 app.get('/health', (req, res) => {
@@ -27,9 +26,9 @@ const BASE_ARENA_SIZE = 3200;
 const EXPANDED_ARENA_SIZE = 4400;
 const TICK_RATE = 30;
 const DT = 1 / TICK_RATE;
-const ROUND_DURATION = 300; // 5 minutes
-const INTERMISSION_DURATION = 15; // 15 seconds map vote
-const RESPAWN_COOLDOWN = 5; // 5 seconds spectate cooldown
+const ROUND_DURATION = 300;
+const INTERMISSION_DURATION = 15;
+const RESPAWN_COOLDOWN = 5;
 const MAX_PUBLIC_HUMANS = 100;
 const MAX_PRIVATE_HUMANS = 50;
 const DEFAULT_PUBLIC_BOTS = 5;
@@ -38,8 +37,20 @@ const SERVER_ROTATION_MS = 2 * 60 * 60 * 1000;
 const FOOD_TARGET = 280;
 const BARRIER_SAFE_MARGIN = 75;
 const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
-const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const PLAYER_TAUNT_COOLDOWN_MS = 60 * 1000;
+const FREEZE_DURATION_SEC = 8;
+
+const RAINBOW_SPECTRUM = ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#00e5ff', '#0066ff', '#9400d3'];
+
+const REGION_PREFIX_MAP = {
+  Canada: 'ca',
+  'United States': 'us',
+  Asia: 'jp',
+  Europe: 'de',
+  'South America': 'br',
+  Oceania: 'au'
+};
 
 const MAPS = [
   {
@@ -142,13 +153,6 @@ const INITIAL_SERVERS = [
   { id: 'AU-SYD-1', region: 'Oceania', countryCode: 'AU', location: 'Australia', lat: -33.86, lon: 151.2 }
 ];
 
-const DEFAULT_SKINS = [
-  { id: 's1', name: 'Cyan Pulse', colors: ['#00f3ff', '#0077ff'], effect: 'none' },
-  { id: 's2', name: 'Crimson Flare', colors: ['#ff2a55', '#ff7b00'], effect: 'fire' },
-  { id: 's3', name: 'Glacier Shard', colors: ['#90e0ef', '#00b4d8'], effect: 'frost' },
-  { id: 's4', name: 'Prism Spectrum', colors: ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#0000ff', '#4b0082', '#9400d3'], effect: 'rainbow' }
-];
-
 const BOT_NAMES = [
   'Viper-X', 'NeonFang', 'CyberCoil', 'PulseByte', 'ZeroDrift',
   'FluxScale', 'NovaVenom', 'GridRunner', 'ArcPython', 'SynthBoa'
@@ -162,6 +166,7 @@ const ipBannedSet = new Set();
 const publicBannedNames = new Set();
 const socketByName = new Map();
 const nikoyIpAddresses = new Set();
+const playerTauntCooldowns = new Map();
 
 function getClientIp(socket) {
   const fwd = socket.handshake.headers['x-forwarded-for'];
@@ -353,6 +358,31 @@ function detectRegionFromSocket(socket) {
 }
 
 // ==========================================
+// RANDOM CONFLICT-FREE SERVER CODE GENERATOR
+// ==========================================
+const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+function isCodeInUse(code) {
+  for (const r of rooms.values()) {
+    if (r.isPrivate && r.privateCode === code) return true;
+  }
+  return false;
+}
+
+function generateUniqueServerCode(region) {
+  const prefix = REGION_PREFIX_MAP[region] || 'ca';
+  for (let i = 0; i < 200; i++) {
+    let suffix = '';
+    for (let j = 0; j < 6; j++) {
+      suffix += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    }
+    const candidate = `${prefix}${suffix}`;
+    if (!isCodeInUse(candidate)) return candidate;
+  }
+  return `${prefix}${Date.now().toString(36).slice(-6)}`;
+}
+
+// ==========================================
 // ROOMS & DUPLICATE SERVERS
 // ==========================================
 const rooms = new Map();
@@ -375,7 +405,7 @@ function createRoom(config = {}) {
   const room = {
     id,
     isPrivate,
-    privateCode: isPrivate ? (config.privateCode || null) : null,
+    privateCode: isPrivate ? (config.privateCode || generateUniqueServerCode(config.region || 'Canada')) : null,
     joinMode: config.joinMode || 'type_code',
     hostMode: isPrivate ? (config.hostMode || 'online') : 'online',
     hostSocketId,
@@ -441,42 +471,35 @@ function spawnFood(room, x = null, y = null, value = 10, color = null, radiusOve
     return;
   }
 
-  const palette = ['#00f3ff', '#ff007f', '#00ff88', '#ffbe0b', '#b5179e', '#ffffff'];
   room.foods.push({
     id: room.foodIdCounter++,
     x: Math.round(fx),
     y: Math.round(fy),
     value,
     radius: radiusOverride || (value > 15 ? 9 : 6),
-    color: color || palette[Math.floor(Math.random() * palette.length)]
+    color: color || RAINBOW_SPECTRUM[Math.floor(Math.random() * RAINBOW_SPECTRUM.length)]
   });
 }
 
-function normalizeSkinPayload(skinInput) {
-  if (skinInput && Array.isArray(skinInput.colors) && skinInput.colors.length > 0) {
-    const cleanColors = skinInput.colors
-      .filter((c) => typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c))
-      .slice(0, 7);
-    if (cleanColors.length > 0) {
-      return {
-        id: skinInput.id || 'custom',
-        name: (skinInput.name || 'Custom Serpent').slice(0, 24),
-        colors: cleanColors,
-        effect: ['none', 'fire', 'frost', 'rainbow'].includes(skinInput.effect)
-          ? skinInput.effect
-          : 'none'
-      };
-    }
-  }
-  return DEFAULT_SKINS[Math.floor(Math.random() * DEFAULT_SKINS.length)];
+function normalizeRainbowSkin(skinInput) {
+  const effect = skinInput && ['none', 'fire', 'frost', 'rainbow'].includes(skinInput.effect)
+    ? skinInput.effect
+    : 'rainbow';
+  return {
+    id: 'rainbow_full',
+    name: 'Full Rainbow Spectrum',
+    colors: [...RAINBOW_SPECTRUM],
+    effect
+  };
 }
 
 function createSnakeEntity(room, id, name, isBot = false, skinPayload = null) {
   const spawn = getSafeSpawnPoint(room, room.snakes);
   const angle = randRange(-Math.PI, Math.PI);
+  const effectsList = ['rainbow', 'fire', 'frost', 'none'];
   const skin = isBot
-    ? DEFAULT_SKINS[Math.floor(Math.random() * DEFAULT_SKINS.length)]
-    : normalizeSkinPayload(skinPayload);
+    ? { id: 'bot_rainbow', name: 'Rainbow Bot', colors: [...RAINBOW_SPECTRUM], effect: effectsList[Math.floor(Math.random() * effectsList.length)] }
+    : normalizeRainbowSkin(skinPayload);
 
   const initialLength = 18;
   const segments = [];
@@ -513,6 +536,7 @@ function createSnakeEntity(room, id, name, isBot = false, skinPayload = null) {
     skin,
     segments,
     botTurnTimer: 0,
+    botTauntTimer: randRange(8, 18),
     botDesiredAngle: angle
   };
 }
@@ -542,6 +566,28 @@ function ensureBots(room) {
   }
 }
 
+function applyTauntEffect(room, target, tauntType, actorLabel = 'Someone') {
+  if (!target || !target.alive) return;
+  if (tauntType === 'fling') {
+    target.flingTimer = 2.0;
+    target.angle = normalizeAngle(target.angle + randRange(-1.3, 1.3));
+    io.to(room.id).emit('action_notice', { message: `${actorLabel} FLUNG ${target.name}!` });
+  } else if (tauntType === 'burn') {
+    target.burnTimer = 5.5;
+    io.to(room.id).emit('action_notice', { message: `${actorLabel} BURNED ${target.name}!` });
+  } else if (tauntType === 'freeze') {
+    target.freezeTimer = FREEZE_DURATION_SEC;
+    target.boosting = false;
+    io.to(room.id).emit('action_notice', { message: `${actorLabel} FROZE ${target.name} (${FREEZE_DURATION_SEC}s)!` });
+  } else if (tauntType === 'explode') {
+    eliminateSnake(room, target, null, true);
+    io.to(room.id).emit('action_notice', { message: `${actorLabel} EXPLODED ${target.name}!` });
+  } else if (tauntType === 'scramble') {
+    target.scrambleTimer = 6.5;
+    io.to(room.id).emit('action_notice', { message: `${actorLabel} SCRAMBLED ${target.name}'s steering!` });
+  }
+}
+
 function eliminateSnake(room, snake, killerSnake = null, exploded = false) {
   if (!snake.alive) return;
   snake.alive = false;
@@ -561,7 +607,7 @@ function eliminateSnake(room, snake, killerSnake = null, exploded = false) {
       seg.x + randRange(-10, 10),
       seg.y + randRange(-10, 10),
       18,
-      snake.skin.colors[0] || '#00f3ff'
+      snake.skin.colors[i % snake.skin.colors.length] || '#00f3ff'
     );
   }
 
@@ -636,10 +682,23 @@ createRoom({ id: 'US-VA-1-DUP-1', region: 'United States', countryCode: 'US', lo
 createRoom({ id: 'JP-TYO-1-DUP-1', region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 });
 
 // ==========================================
-// BOT AI
+// BOT AI (INCLUDING OCCASIONAL RANDOM TAUNTS)
 // ==========================================
+const TAUNT_TYPES = ['fling', 'burn', 'freeze', 'explode', 'scramble'];
+
 function updateBotAI(room, bot) {
   bot.botTurnTimer -= DT;
+  bot.botTauntTimer -= DT;
+
+  if (bot.botTauntTimer <= 0 && room.mods.allowTaunts) {
+    bot.botTauntTimer = randRange(14, 28);
+    const candidates = Array.from(room.snakes.values()).filter((s) => s.alive && s.id !== bot.id);
+    if (candidates.length > 0 && Math.random() < 0.55) {
+      const victim = candidates[Math.floor(Math.random() * candidates.length)];
+      const chosenTaunt = TAUNT_TYPES[Math.floor(Math.random() * TAUNT_TYPES.length)];
+      applyTauntEffect(room, victim, chosenTaunt, `Bot ${bot.name}`);
+    }
+  }
 
   const lookDistances = [90, 165, 240];
   let dangerLeft = 0;
@@ -855,15 +914,16 @@ setInterval(() => {
         }
 
         const effectiveSteer = snake.scrambleTimer > 0 ? -snake.steer : snake.steer;
-        const turnSpeed = 3.8;
+        const turnSpeed = 3.5;
         snake.angle = normalizeAngle(snake.angle + effectiveSteer * turnSpeed * DT);
 
-        let speed = 115;
+        // Slightly slower speed for smoother control
+        let speed = 98;
         if (snake.flingTimer > 0) {
-          speed = 420;
+          speed = 360;
         } else if (snake.boosting && snake.score > 5) {
-          speed = 195;
-          snake.score = Math.max(0, snake.score - 22 * DT);
+          speed = 168;
+          snake.score = Math.max(0, snake.score - 20 * DT);
           snake.targetLength = Math.max(14, 18 + Math.floor(snake.score / 12));
 
           snake.boostDropAccumulator += DT;
@@ -943,7 +1003,6 @@ setInterval(() => {
       }
     }
 
-    // Deduplicate by snake.id so a player never appears twice on the leaderboard
     const seenIds = new Set();
     const serializedSnakes = [];
     for (const s of room.snakes.values()) {
@@ -990,6 +1049,8 @@ setInterval(() => {
       mods: room.mods,
       region: room.region,
       location: room.location,
+      lat: room.lat,
+      lon: room.lon,
       phase: room.phase,
       timer: Math.max(0, Math.ceil(room.timer)),
       roundWinnerBanner: room.roundWinnerBanner,
@@ -1111,16 +1172,26 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
     return;
   }
 
-  // Remove any previous snake entry for this socket ID across rooms before joining
   for (const r of rooms.values()) {
     r.snakes.delete(socket.id);
     ensureBots(r);
   }
 
   let currentHumans = 0;
+  let currentBots = 0;
   for (const s of room.snakes.values()) {
-    if (!s.isBot) currentHumans++;
+    if (s.isBot) currentBots++;
+    else currentHumans++;
   }
+
+  const isPartySpectator = Boolean(room.isPrivate && room.hostMode === 'party' && socket.id === room.hostSocketId);
+  if (isPartySpectator && currentBots < 2 && currentHumans === 0) {
+    socket.emit('action_notice', {
+      message: 'TV Spectator requires at least 2 bots or 1 player in the server.'
+    });
+    return;
+  }
+
   const cap = room.isPrivate ? Math.min(MAX_PRIVATE_HUMANS, room.maxHumans || MAX_PRIVATE_HUMANS) : (room.maxHumans || MAX_PUBLIC_HUMANS);
   if (currentHumans >= cap) {
     socket.emit('action_notice', { message: `Server is full (${cap} players max).` });
@@ -1166,7 +1237,7 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
   socket.data.nickname = claimedName;
   socketByName.set(lowerClaimed, socket.id);
 
-  if (!(room.isPrivate && room.hostMode === 'party' && socket.id === room.hostSocketId)) {
+  if (!isPartySpectator) {
     const snake = createSnakeEntity(room, socket.id, claimedName, false, skinPayload);
     room.snakes.set(socket.id, snake);
     ensureBots(room);
@@ -1184,6 +1255,8 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
     mods: room.mods,
     region: room.region,
     location: room.location,
+    lat: room.lat,
+    lon: room.lon,
     playerId: socket.id,
     nickname: claimedName,
     arenaSize: getRoomArenaSize(room),
@@ -1207,10 +1280,14 @@ io.on('connection', (socket) => {
   const detected = detectRegionFromSocket(socket);
   socket.data.region = detected.region;
   socket.data.location = detected.location;
+  socket.data.lat = detected.lat;
+  socket.data.lon = detected.lon;
 
   socket.emit('welcome_info', {
     region: detected.region,
     location: detected.location,
+    lat: detected.lat,
+    lon: detected.lon,
     maps: MAPS,
     servers: buildServerList(),
     friendServers: [],
@@ -1221,6 +1298,8 @@ io.on('connection', (socket) => {
     socket.emit('server_list', {
       region: detected.region,
       location: detected.location,
+      lat: detected.lat,
+      lon: detected.lon,
       servers: buildServerList(),
       friendServers: buildFriendPrivateServers(friends),
       leaderboard: getAllTimeLeaderboard()
@@ -1236,7 +1315,6 @@ io.on('connection', (socket) => {
       if (prevSocketOwner === socket.id) {
         socketByName.delete(prevNick.toLowerCase());
       }
-      // Remove stale old name entry if it belonged to this socket/IP
       const oldEntry = nameRegistry.get(prevNick.toLowerCase());
       if (oldEntry && oldEntry.ownerIp === ip) {
         nameRegistry.delete(prevNick.toLowerCase());
@@ -1275,7 +1353,6 @@ io.on('connection', (socket) => {
         friends.forEach((f) => entry.friends.add(f));
       }
 
-      // Update live snake name in place so only one bar appears on the leaderboard
       if (socket.data.roomId && rooms.has(socket.data.roomId)) {
         const curRoom = rooms.get(socket.data.roomId);
         const liveSnake = curRoom.snakes.get(socket.id);
@@ -1322,6 +1399,7 @@ io.on('connection', (socket) => {
       location: room.location,
       region: room.region,
       isPrivate: room.isPrivate,
+      privateCode: room.privateCode,
       hostMode: room.hostMode,
       mapName: room.map.name,
       humans,
@@ -1395,35 +1473,29 @@ io.on('connection', (socket) => {
     friends
   } = {}) => {
     const cleanHostName = (nickname || '').trim().slice(0, 16) || `Host-${Math.floor(1000 + Math.random() * 9000)}`;
-    const isNikoyOwner = cleanHostName.toLowerCase() === 'nikoy';
-    if (isNikoyOwner) nikoyIpAddresses.add(ip);
+    const chosenRegion = region || detected.region || 'Canada';
+    const matchedBase = INITIAL_SERVERS.find((s) => s.region === chosenRegion) || INITIAL_SERVERS[0];
 
     let normalizedCode = null;
     if (isPrivate) {
-      const codeStr = (privateCode || '').trim().toLowerCase();
-      if (!/^[a-z]{2}[a-z0-9]{6}$/.test(codeStr)) {
-        socket.emit('action_notice', {
-          message: 'Private server code must be 8 characters starting with a 2-letter country code (e.g. ca123456, us123456, ja123456).'
-        });
-        return;
+      const requested = (privateCode || '').trim().toLowerCase();
+      if (requested && !isCodeInUse(requested)) {
+        normalizedCode = requested;
+      } else {
+        normalizedCode = generateUniqueServerCode(chosenRegion);
       }
-      normalizedCode = codeStr;
     }
 
-    const chosenRegion = region || detected.region || 'Canada';
-    const matchedBase = INITIAL_SERVERS.find((s) => s.region === chosenRegion) || INITIAL_SERVERS[0];
     const roomId = isPrivate
       ? `PRIV-${normalizedCode.toUpperCase()}`
       : `PUB-${chosenRegion.slice(0, 2).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
 
-    const safeMods = (!isPrivate && !isNikoyOwner)
-      ? { noKillSnakes: false, expandBoundaries: false, unknownColour: false, allowTaunts: true }
-      : {
-          noKillSnakes: Boolean(mods && mods.noKillSnakes),
-          expandBoundaries: Boolean(mods && mods.expandBoundaries),
-          unknownColour: Boolean(mods && mods.unknownColour),
-          allowTaunts: mods && typeof mods.allowTaunts === 'boolean' ? mods.allowTaunts : true
-        };
+    const safeMods = {
+      noKillSnakes: Boolean(mods && mods.noKillSnakes),
+      expandBoundaries: Boolean(mods && mods.expandBoundaries),
+      unknownColour: Boolean(mods && mods.unknownColour),
+      allowTaunts: mods && typeof mods.allowTaunts === 'boolean' ? mods.allowTaunts : true
+    };
 
     const parsedBots = isPrivate
       ? Math.max(0, Math.min(MAX_PRIVATE_BOTS, Number(botCount) ?? 0))
@@ -1432,12 +1504,20 @@ io.on('connection', (socket) => {
       ? Math.max(2, Math.min(MAX_PRIVATE_HUMANS, Number(maxPlayers) || MAX_PRIVATE_HUMANS))
       : MAX_PUBLIC_HUMANS;
 
+    const chosenHostMode = isPrivate && hostMode === 'party' ? 'party' : 'online';
+    if (isPrivate && chosenHostMode === 'party' && parsedBots < 2) {
+      socket.emit('action_notice', {
+        message: 'TV Spectator requires at least 2 bots or 1 player. Set Bot Amount to at least 2!'
+      });
+      return;
+    }
+
     const newRoom = createRoom({
       id: roomId,
       isPrivate,
       privateCode: normalizedCode,
       joinMode: joinMode === 'invite_friends' ? 'invite_friends' : 'type_code',
-      hostMode: isPrivate && hostMode === 'party' ? 'party' : 'online',
+      hostMode: chosenHostMode,
       hostSocketId: isPrivate ? socket.id : null,
       hostName: isPrivate ? cleanHostName : 'Public Server',
       botCount: parsedBots,
@@ -1499,8 +1579,6 @@ io.on('connection', (socket) => {
   socket.on('invite_friend_to_room', ({ friendName } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room || !room.isPrivate) return;
-    if (room.joinMode !== 'type_code' && room.joinMode !== 'invite_friends') return;
-
     const cleanFriend = (friendName || '').trim();
     if (!cleanFriend) return;
     const lowerF = cleanFriend.toLowerCase();
@@ -1538,7 +1616,7 @@ io.on('connection', (socket) => {
 
   socket.on('host_kick_player', ({ targetName } = {}) => {
     const room = rooms.get(socket.data.roomId);
-    if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
+    if (!room) return;
     const cleanTarget = (targetName || '').trim().toLowerCase();
     if (!cleanTarget) return;
 
@@ -1551,23 +1629,23 @@ io.on('connection', (socket) => {
         targetSock.leave(room.id);
         targetSock.data.roomId = null;
         targetSock.emit('kicked_from_server', {
-          message: 'Host kicked you from the server. You cannot join for 1 day unless invited.'
+          message: 'Removed from the server. You cannot join for 1 day unless invited.'
         });
       }
     }
+    socket.emit('action_notice', { message: `Removed ${targetName} from the room.` });
   });
 
   socket.on('host_change_code', ({ newCode } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
-    const clean = (newCode || '').trim().toLowerCase();
-    if (!/^[a-z]{2}[a-z0-9]{6}$/.test(clean)) {
-      socket.emit('action_notice', {
-        message: 'New code must be 8 chars starting with 2 country letters (e.g. ca123456).'
-      });
+    const clean = (newCode || '').trim().toLowerCase() || generateUniqueServerCode(room.region);
+    if (isCodeInUse(clean) && room.privateCode !== clean) {
+      socket.emit('action_notice', { message: 'That code is already in use by another server.' });
       return;
     }
     room.privateCode = clean;
+    room.id = `PRIV-${clean.toUpperCase()}`;
     socket.emit('action_notice', { message: `Server code updated to ${clean}!` });
   });
 
@@ -1582,41 +1660,37 @@ io.on('connection', (socket) => {
     room.partyCycleTimer = 0;
   });
 
+  // Taunts work in both public and private servers:
+  // TV Spectator has no cooldown; regular players have a 60s cooldown.
   socket.on('trigger_taunt', ({ targetId, tauntType } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
-    const isNikoyOwner = (socket.data.nickname || '').toLowerCase() === 'nikoy';
-    if (!room.mods.allowTaunts && !isNikoyOwner) {
-      socket.emit('action_notice', { message: 'Taunts are turned off in this server.' });
+    if (!room.mods.allowTaunts) {
+      socket.emit('action_notice', { message: 'Taunts are currently disabled in this server.' });
       return;
+    }
+
+    const isTvSpectator = Boolean(room.isPrivate && room.hostMode === 'party' && room.hostSocketId === socket.id);
+    if (!isTvSpectator) {
+      const lastUsed = playerTauntCooldowns.get(socket.id) || 0;
+      const elapsed = Date.now() - lastUsed;
+      if (elapsed < PLAYER_TAUNT_COOLDOWN_MS) {
+        const remSec = Math.ceil((PLAYER_TAUNT_COOLDOWN_MS - elapsed) / 1000);
+        socket.emit('action_notice', { message: `Taunt cooldown: ${remSec}s remaining (1 min cooldown).` });
+        return;
+      }
+      playerTauntCooldowns.set(socket.id, Date.now());
     }
 
     const target = room.snakes.get(targetId);
     if (!target || !target.alive) return;
 
-    if (tauntType === 'fling') {
-      target.flingTimer = 2.0;
-      target.angle = normalizeAngle(target.angle + randRange(-1.2, 1.2));
-      io.to(room.id).emit('action_notice', { message: `${target.name} got FLUNG!` });
-    } else if (tauntType === 'burn') {
-      target.burnTimer = 6.0;
-      io.to(room.id).emit('action_notice', { message: `${target.name} is BURNING!` });
-    } else if (tauntType === 'freeze') {
-      target.freezeTimer = 30.0;
-      target.boosting = false;
-      io.to(room.id).emit('action_notice', { message: `${target.name} is FROZEN for 30s!` });
-    } else if (tauntType === 'explode') {
-      eliminateSnake(room, target, null, true);
-      io.to(room.id).emit('action_notice', { message: `${target.name} EXPLODED!` });
-    } else if (tauntType === 'scramble') {
-      target.scrambleTimer = 8.0;
-      io.to(room.id).emit('action_notice', { message: `${target.name}'s steering is SCRAMBLED!` });
-    }
+    const actorName = isTvSpectator ? 'TV Spectator' : (socket.data.nickname || 'Player');
+    applyTauntEffect(room, target, tauntType, actorName);
   });
 
-  socket.on('nikoy_toggle_public_mods', ({ mods } = {}) => {
-    const isNikoyOwner = (socket.data.nickname || '').toLowerCase() === 'nikoy';
-    if (!isNikoyOwner) return;
+  // Update mods in public OR private servers without needing @Nikoy
+  socket.on('update_room_mods', ({ mods } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
     room.mods = {
@@ -1625,36 +1699,33 @@ io.on('connection', (socket) => {
       unknownColour: Boolean(mods && mods.unknownColour),
       allowTaunts: mods && typeof mods.allowTaunts === 'boolean' ? mods.allowTaunts : true
     };
-    socket.emit('action_notice', { message: '@Nikoy updated room modifications!' });
+    io.to(room.id).emit('action_notice', { message: 'Server modifications updated!' });
   });
 
-  socket.on('nikoy_ban_public', ({ targetName } = {}) => {
-    const isNikoyOwner = (socket.data.nickname || '').toLowerCase() === 'nikoy';
-    if (!isNikoyOwner) return;
+  // Anyone can ban without needing @Nikoy
+  socket.on('ban_player_public', ({ targetName } = {}) => {
     const clean = (targetName || '').trim().toLowerCase();
-    if (!clean || clean === 'nikoy') return;
+    if (!clean) return;
     publicBannedNames.add(clean);
     const targetSockId = socketByName.get(clean);
     if (targetSockId) {
       const targetSock = io.sockets.sockets.get(targetSockId);
       if (targetSock && targetSock.data.roomId) {
         const r = rooms.get(targetSock.data.roomId);
-        if (r && !r.isPrivate) {
+        if (r) {
           r.snakes.delete(targetSockId);
           targetSock.leave(r.id);
           targetSock.data.roomId = null;
-          targetSock.emit('action_notice', { message: 'Banned from public servers by @Nikoy.' });
+          targetSock.emit('action_notice', { message: 'You were banned from the server.' });
         }
       }
     }
-    socket.emit('action_notice', { message: `Banned ${targetName} from public servers.` });
+    socket.emit('action_notice', { message: `Banned ${targetName}.` });
   });
 
-  socket.on('nikoy_ip_ban', ({ targetName } = {}) => {
-    const isNikoyOwner = (socket.data.nickname || '').toLowerCase() === 'nikoy';
-    if (!isNikoyOwner) return;
+  socket.on('ip_ban_player', ({ targetName } = {}) => {
     const clean = (targetName || '').trim().toLowerCase();
-    if (!clean || clean === 'nikoy') return;
+    if (!clean) return;
 
     const targetSockId = socketByName.get(clean);
     if (!targetSockId) {
@@ -1665,10 +1736,8 @@ io.on('connection', (socket) => {
     if (!targetSock) return;
 
     const targetIp = getClientIp(targetSock);
-    if (nikoyIpAddresses.has(targetIp) || targetIp === ip) {
-      socket.emit('action_notice', {
-        message: 'Cannot IP-ban this IP because @Nikoy is connected on the same IP!'
-      });
+    if (targetIp === ip) {
+      socket.emit('action_notice', { message: 'Cannot IP-ban your own IP.' });
       return;
     }
 
@@ -1736,7 +1805,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('ping_check', (clientTime) => {
-    socket.emit('pong_check', clientTime);
+    const room = rooms.get(socket.data.roomId);
+    socket.emit('pong_check', {
+      clientTime,
+      roomLat: room ? room.lat : detected.lat,
+      roomLon: room ? room.lon : detected.lon
+    });
   });
 
   socket.on('leave_room', () => {
@@ -1750,6 +1824,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    playerTauntCooldowns.delete(socket.id);
     if (socket.data.nickname) {
       const lower = socket.data.nickname.toLowerCase();
       if (socketByName.get(lower) === socket.id) {
