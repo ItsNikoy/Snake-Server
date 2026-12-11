@@ -1,7 +1,6 @@
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
-const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
@@ -24,17 +23,22 @@ app.get('/health', (req, res) => {
 // ==========================================
 // GAME CONSTANTS & MAPS
 // ==========================================
-const ARENA_SIZE = 3200;
+const BASE_ARENA_SIZE = 3200;
+const EXPANDED_ARENA_SIZE = 4400;
 const TICK_RATE = 30;
 const DT = 1 / TICK_RATE;
 const ROUND_DURATION = 300; // 5 minutes
 const INTERMISSION_DURATION = 15; // 15 seconds map vote
 const RESPAWN_COOLDOWN = 5; // 5 seconds spectate cooldown
-const MAX_HUMANS_PER_ROOM = 30;
-const MAX_BOTS_ACTIVE = 5;
+const MAX_PUBLIC_HUMANS = 100;
+const MAX_PRIVATE_HUMANS = 50;
+const DEFAULT_PUBLIC_BOTS = 5;
+const MAX_PRIVATE_BOTS = 10;
 const SERVER_ROTATION_MS = 2 * 60 * 60 * 1000; // 2 hours
 const FOOD_TARGET = 280;
 const BARRIER_SAFE_MARGIN = 75;
+const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 const MAPS = [
   {
@@ -120,21 +124,130 @@ const MAPS = [
   }
 ];
 
-const SNAKE_SKINS = [
-  { primary: '#00f3ff', secondary: '#0077ff' },
-  { primary: '#ff007f', secondary: '#7f00ff' },
-  { primary: '#00ff88', secondary: '#009944' },
-  { primary: '#ffbe0b', secondary: '#fb5607' },
-  { primary: '#b5179e', secondary: '#480ca8' },
-  { primary: '#3a86ff', secondary: '#8338ec' },
-  { primary: '#ff5400', secondary: '#ffbd00' },
-  { primary: '#4cc9f0', secondary: '#4361ee' }
+const INITIAL_SERVERS = [
+  { id: 'PUBLIC-1', region: 'Canada', countryCode: 'CA', location: 'Toronto, Canada', lat: 43.65, lon: -79.38 },
+  { id: 'CA-TOR-2', region: 'Canada', countryCode: 'CA', location: 'Toronto, Canada', lat: 43.7, lon: -79.42 },
+  { id: 'US-VA-1', region: 'United States', countryCode: 'US', location: 'Virginia, United States', lat: 37.43, lon: -78.65 },
+  { id: 'US-VA-2', region: 'United States', countryCode: 'US', location: 'Virginia, United States', lat: 38.0, lon: -78.4 },
+  { id: 'US-TX-1', region: 'United States', countryCode: 'US', location: 'Texas, United States', lat: 31.0, lon: -99.0 },
+  { id: 'US-CA-1', region: 'United States', countryCode: 'US', location: 'California, United States', lat: 36.77, lon: -119.41 },
+  { id: 'US-NY-1', region: 'United States', countryCode: 'US', location: 'New York, United States', lat: 40.71, lon: -74.0 },
+  { id: 'US-IL-1', region: 'United States', countryCode: 'US', location: 'Illinois, United States', lat: 41.87, lon: -87.62 },
+  { id: 'US-WA-1', region: 'United States', countryCode: 'US', location: 'Washington, United States', lat: 47.6, lon: -122.33 },
+  { id: 'JP-TYO-1', region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 },
+  { id: 'JP-OSA-2', region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 34.69, lon: 135.5 },
+  { id: 'EU-DE-1', region: 'Europe', countryCode: 'DE', location: 'Germany', lat: 50.11, lon: 8.68 },
+  { id: 'BR-SAO-1', region: 'South America', countryCode: 'BR', location: 'Brazil', lat: -23.55, lon: -46.63 },
+  { id: 'AU-SYD-1', region: 'Oceania', countryCode: 'AU', location: 'Australia', lat: -33.86, lon: 151.2 }
+];
+
+const DEFAULT_SKINS = [
+  { id: 's1', name: 'Cyan Pulse', colors: ['#00f3ff', '#0077ff'], effect: 'none' },
+  { id: 's2', name: 'Crimson Flare', colors: ['#ff2a55', '#ff7b00'], effect: 'fire' },
+  { id: 's3', name: 'Glacier Shard', colors: ['#90e0ef', '#00b4d8'], effect: 'frost' },
+  { id: 's4', name: 'Prism Spectrum', colors: ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#0000ff', '#4b0082', '#9400d3'], effect: 'rainbow' }
 ];
 
 const BOT_NAMES = [
   'Viper-X', 'NeonFang', 'CyberCoil', 'PulseByte', 'ZeroDrift',
   'FluxScale', 'NovaVenom', 'GridRunner', 'ArcPython', 'SynthBoa'
 ];
+
+// ==========================================
+// NAME REGISTRY (3-MONTH EXPIRY), SOCIAL & MODERATION
+// ==========================================
+const nameRegistry = new Map(); // lowerName -> { name, lastActive, allTimeKills, allTimeFood, friends: Set }
+const ipBannedSet = new Set();
+const publicBannedNames = new Set();
+const socketByName = new Map(); // lowerName -> socket.id
+const nikoyIpAddresses = new Set();
+
+function getClientIp(socket) {
+  const fwd = socket.handshake.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.length > 0) {
+    return fwd.split(',')[0].trim();
+  }
+  return socket.handshake.address || 'unknown-ip';
+}
+
+function claimOrTouchUniqueName(rawName, stats = {}, friends = []) {
+  const now = Date.now();
+  for (const [key, entry] of nameRegistry.entries()) {
+    if (now - entry.lastActive >= THREE_MONTHS_MS) {
+      nameRegistry.delete(key);
+    }
+  }
+
+  let candidate = (rawName || '').trim().slice(0, 16);
+  if (!candidate) {
+    candidate = `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+
+  const key = candidate.toLowerCase();
+  const existing = nameRegistry.get(key);
+
+  if (!existing) {
+    nameRegistry.set(key, {
+      name: candidate,
+      lastActive: now,
+      allTimeKills: stats.totalKills || 0,
+      allTimeFood: stats.foodCollected || 0,
+      friends: new Set(Array.isArray(friends) ? friends : [])
+    });
+    return candidate;
+  }
+
+  existing.lastActive = now;
+  if (Array.isArray(friends)) {
+    friends.forEach((f) => existing.friends.add(f));
+  }
+  const disambiguated = `${candidate.slice(0, 12)}#${Math.floor(100 + Math.random() * 900)}`;
+  nameRegistry.set(disambiguated.toLowerCase(), {
+    name: disambiguated,
+    lastActive: now,
+    allTimeKills: stats.totalKills || 0,
+    allTimeFood: stats.foodCollected || 0,
+    friends: new Set(existing.friends)
+  });
+  return disambiguated;
+}
+
+function recordPlayerProgress(name, killsDelta = 0, foodDelta = 0) {
+  if (!name) return;
+  const key = name.toLowerCase();
+  let entry = nameRegistry.get(key);
+  if (!entry) {
+    entry = {
+      name,
+      lastActive: Date.now(),
+      allTimeKills: 0,
+      allTimeFood: 0,
+      friends: new Set()
+    };
+    nameRegistry.set(key, entry);
+  }
+  entry.lastActive = Date.now();
+  entry.allTimeKills += Math.max(0, killsDelta);
+  entry.allTimeFood += Math.max(0, foodDelta);
+}
+
+function getAllTimeLeaderboard() {
+  const now = Date.now();
+  const list = [];
+  for (const [key, entry] of nameRegistry.entries()) {
+    if (now - entry.lastActive >= THREE_MONTHS_MS) {
+      nameRegistry.delete(key);
+      continue;
+    }
+    list.push({
+      name: entry.name,
+      allTimeKills: entry.allTimeKills,
+      allTimeFood: entry.allTimeFood
+    });
+  }
+  list.sort((a, b) => b.allTimeKills - a.allTimeKills || b.allTimeFood - a.allTimeFood);
+  return list.slice(0, 500);
+}
 
 // ==========================================
 // UTILITY & GEOMETRY HELPERS
@@ -157,11 +270,24 @@ function circleRectCollision(cx, cy, radius, rect) {
   return (dx * dx + dy * dy) < (radius * radius);
 }
 
-function isPointSafeFromBarriers(x, y, mapObj, margin = BARRIER_SAFE_MARGIN) {
-  if (x < margin || x > ARENA_SIZE - margin || y < margin || y > ARENA_SIZE - margin) {
+function getRoomArenaSize(room) {
+  return room.mods && room.mods.expandBoundaries ? EXPANDED_ARENA_SIZE : BASE_ARENA_SIZE;
+}
+
+function getActiveBarriers(room) {
+  if (room.mods && room.mods.expandBoundaries) {
+    return [];
+  }
+  return room.map.barriers;
+}
+
+function isPointSafeFromBarriers(x, y, room, margin = BARRIER_SAFE_MARGIN) {
+  const arenaSize = getRoomArenaSize(room);
+  const barriers = getActiveBarriers(room);
+  if (x < margin || x > arenaSize - margin || y < margin || y > arenaSize - margin) {
     return false;
   }
-  for (const b of mapObj.barriers) {
+  for (const b of barriers) {
     if (
       x >= b.x - margin &&
       x <= b.x + b.w + margin &&
@@ -174,101 +300,121 @@ function isPointSafeFromBarriers(x, y, mapObj, margin = BARRIER_SAFE_MARGIN) {
   return true;
 }
 
-function getSafeSpawnPoint(mapObj, snakesMap) {
+function getSafeSpawnPoint(room, snakesMap) {
+  const arenaSize = getRoomArenaSize(room);
   for (let attempt = 0; attempt < 80; attempt++) {
-    const x = randRange(180, ARENA_SIZE - 180);
-    const y = randRange(180, ARENA_SIZE - 180);
-    if (!isPointSafeFromBarriers(x, y, mapObj, 130)) continue;
+    const x = randRange(180, arenaSize - 180);
+    const y = randRange(180, arenaSize - 180);
+    if (!isPointSafeFromBarriers(x, y, room, 130)) continue;
 
     let tooCloseToSnake = false;
     for (const s of snakesMap.values()) {
       if (!s.alive) continue;
-      const dist = Math.hypot(s.x - x, s.y - y);
-      if (dist < 260) {
+      if (Math.hypot(s.x - x, s.y - y) < 260) {
         tooCloseToSnake = true;
         break;
       }
     }
     if (!tooCloseToSnake) return { x, y };
   }
-  return { x: ARENA_SIZE / 2, y: 300 };
+  return { x: arenaSize / 2, y: 300 };
 }
 
-function detectCountryFromSocket(socket) {
+function detectRegionFromSocket(socket) {
   const headers = socket.handshake.headers || {};
-  const cfCountry = headers['cf-ipcountry'];
-  const vercelCountry = headers['x-vercel-ip-country'];
-  const renderCountry = headers['x-country'] || headers['x-geo-country'];
-  const raw = (cfCountry || vercelCountry || renderCountry || '').toUpperCase().trim();
+  const raw = (
+    headers['cf-ipcountry'] ||
+    headers['x-vercel-ip-country'] ||
+    headers['x-country'] ||
+    headers['x-geo-country'] ||
+    ''
+  ).toUpperCase().trim();
 
-  const countryNames = {
-    CA: 'Canada',
-    US: 'United States',
-    GB: 'United Kingdom',
-    UK: 'United Kingdom',
-    DE: 'Germany',
-    FR: 'France',
-    BR: 'Brazil',
-    AU: 'Australia',
-    JP: 'Japan',
-    IN: 'India',
-    MX: 'Mexico',
-    SG: 'Singapore',
-    NL: 'Netherlands',
-    SE: 'Sweden',
-    KR: 'South Korea'
-  };
-
-  if (raw && countryNames[raw]) return countryNames[raw];
-  if (raw && raw.length === 2 && raw !== 'XX') return raw;
-  return 'Canada';
+  if (raw === 'JP') return { region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 };
+  if (raw === 'US') return { region: 'United States', countryCode: 'US', location: 'Virginia, United States', lat: 37.43, lon: -78.65 };
+  if (raw === 'DE') return { region: 'Europe', countryCode: 'DE', location: 'Germany', lat: 50.11, lon: 8.68 };
+  if (raw === 'BR') return { region: 'South America', countryCode: 'BR', location: 'Brazil', lat: -23.55, lon: -46.63 };
+  if (raw === 'AU') return { region: 'Oceania', countryCode: 'AU', location: 'Australia', lat: -33.86, lon: 151.2 };
+  return { region: 'Canada', countryCode: 'CA', location: 'Toronto, Canada', lat: 43.65, lon: -79.38 };
 }
 
 // ==========================================
-// ROOM & LOBBY MANAGEMENT
+// ROOMS & DUPLICATE SERVERS
 // ==========================================
 const rooms = new Map();
-let roomCounter = 1;
+let dupCounter = 1;
 
-function createRoom(customId = null, country = 'Canada') {
-  const id = customId || `PUBLIC-${roomCounter++}`;
+function createRoom(config = {}) {
+  const id = config.id || `DUP-${dupCounter++}`;
+  const isPrivate = Boolean(config.isPrivate);
   const initialMap = MAPS[0];
+
+  // Public servers do not have a server owner
+  const hostSocketId = isPrivate ? (config.hostSocketId || null) : null;
+  const hostName = isPrivate ? (config.hostName || 'Host') : 'Public Server';
+  const maxHumans = isPrivate
+    ? Math.max(2, Math.min(MAX_PRIVATE_HUMANS, Number(config.maxPlayers) || MAX_PRIVATE_HUMANS))
+    : MAX_PUBLIC_HUMANS;
+  const botCount = isPrivate
+    ? Math.max(0, Math.min(MAX_PRIVATE_BOTS, Number(config.botCount) ?? DEFAULT_PUBLIC_BOTS))
+    : DEFAULT_PUBLIC_BOTS;
+
   const room = {
     id,
-    country,
+    isPrivate,
+    privateCode: isPrivate ? (config.privateCode || null) : null,
+    joinMode: config.joinMode || 'type_code', // 'type_code' or 'invite_friends'
+    hostMode: isPrivate ? (config.hostMode || 'online') : 'online', // 'online' or 'party'
+    hostSocketId,
+    hostName,
+    maxHumans,
+    botCount,
+    region: config.region || 'Canada',
+    countryCode: config.countryCode || 'CA',
+    location: config.location || 'Toronto, Canada',
+    lat: config.lat || 43.65,
+    lon: config.lon || -79.38,
     createdAt: Date.now(),
     mapIndex: 0,
     map: initialMap,
-    phase: 'PLAYING', // 'PLAYING' or 'VOTING'
+    phase: 'PLAYING',
     timer: ROUND_DURATION,
+    roundWinnerBanner: null,
     votes: [0, 0, 0, 0, 0],
     voterIds: new Set(),
     snakes: new Map(),
     foods: [],
     foodIdCounter: 1,
-    botVotesCast: false
+    botVotesCast: false,
+    partyCycleTimer: 0,
+    partySpectateId: null,
+    kickedUntil: new Map(), // lowerName -> timestamp
+    mods: {
+      noKillSnakes: false,
+      expandBoundaries: false,
+      unknownColour: false,
+      allowTaunts: true
+    }
   };
 
-  // Populate initial safe food
   for (let i = 0; i < FOOD_TARGET; i++) {
     spawnFood(room);
   }
 
-  // Spawn anchor bot immediately so server stays alive
   ensureBots(room);
-
   rooms.set(id, room);
   return room;
 }
 
-function spawnFood(room, x = null, y = null, value = 10, color = null) {
+function spawnFood(room, x = null, y = null, value = 10, color = null, radiusOverride = null) {
+  const arenaSize = getRoomArenaSize(room);
   let fx = x;
   let fy = y;
   if (fx === null || fy === null) {
     for (let i = 0; i < 40; i++) {
-      const tx = randRange(BARRIER_SAFE_MARGIN, ARENA_SIZE - BARRIER_SAFE_MARGIN);
-      const ty = randRange(BARRIER_SAFE_MARGIN, ARENA_SIZE - BARRIER_SAFE_MARGIN);
-      if (isPointSafeFromBarriers(tx, ty, room.map, BARRIER_SAFE_MARGIN)) {
+      const tx = randRange(BARRIER_SAFE_MARGIN, arenaSize - BARRIER_SAFE_MARGIN);
+      const ty = randRange(BARRIER_SAFE_MARGIN, arenaSize - BARRIER_SAFE_MARGIN);
+      if (isPointSafeFromBarriers(tx, ty, room, BARRIER_SAFE_MARGIN)) {
         fx = tx;
         fy = ty;
         break;
@@ -278,8 +424,8 @@ function spawnFood(room, x = null, y = null, value = 10, color = null) {
       fx = 250;
       fy = 250;
     }
-  } else {
-    if (!isPointSafeFromBarriers(fx, fy, room.map, 35)) return;
+  } else if (!isPointSafeFromBarriers(fx, fy, room, 20)) {
+    return;
   }
 
   const palette = ['#00f3ff', '#ff007f', '#00ff88', '#ffbe0b', '#b5179e', '#ffffff'];
@@ -288,15 +434,37 @@ function spawnFood(room, x = null, y = null, value = 10, color = null) {
     x: Math.round(fx),
     y: Math.round(fy),
     value,
-    radius: value > 15 ? 9 : 6,
+    radius: radiusOverride || (value > 15 ? 9 : 6),
     color: color || palette[Math.floor(Math.random() * palette.length)]
   });
 }
 
-function createSnakeEntity(room, id, name, isBot = false) {
-  const spawn = getSafeSpawnPoint(room.map, room.snakes);
+function normalizeSkinPayload(skinInput) {
+  if (skinInput && Array.isArray(skinInput.colors) && skinInput.colors.length > 0) {
+    const cleanColors = skinInput.colors
+      .filter((c) => typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c))
+      .slice(0, 7);
+    if (cleanColors.length > 0) {
+      return {
+        id: skinInput.id || 'custom',
+        name: (skinInput.name || 'Custom Serpent').slice(0, 24),
+        colors: cleanColors,
+        effect: ['none', 'fire', 'frost', 'rainbow'].includes(skinInput.effect)
+          ? skinInput.effect
+          : 'none'
+      };
+    }
+  }
+  return DEFAULT_SKINS[Math.floor(Math.random() * DEFAULT_SKINS.length)];
+}
+
+function createSnakeEntity(room, id, name, isBot = false, skinPayload = null) {
+  const spawn = getSafeSpawnPoint(room, room.snakes);
   const angle = randRange(-Math.PI, Math.PI);
-  const skin = SNAKE_SKINS[Math.floor(Math.random() * SNAKE_SKINS.length)];
+  const skin = isBot
+    ? DEFAULT_SKINS[Math.floor(Math.random() * DEFAULT_SKINS.length)]
+    : normalizeSkinPayload(skinPayload);
+
   const initialLength = 18;
   const segments = [];
   for (let i = 0; i < initialLength; i++) {
@@ -316,10 +484,18 @@ function createSnakeEntity(room, id, name, isBot = false) {
     x: spawn.x,
     y: spawn.y,
     angle,
-    steer: 0, // -1 left, 0 straight, 1 right
+    steer: 0,
     boosting: false,
+    boostDropAccumulator: 0,
+    slitherPhase: randRange(0, Math.PI * 2),
+    burnTimer: 0,
+    freezeTimer: 0,
+    flingTimer: 0,
+    scrambleTimer: 0,
+    explosionAnimTimer: 0,
     score: 0,
     kills: 0,
+    foodEaten: 0,
     targetLength: initialLength,
     radius: 13,
     skin,
@@ -337,12 +513,12 @@ function ensureBots(room) {
     else humanCount++;
   }
 
-  // 1 anchor bot when empty, 5 smart bots when humans are active
-  const desiredBots = humanCount > 0 ? MAX_BOTS_ACTIVE : 1;
+  const configuredBots = typeof room.botCount === 'number' ? room.botCount : DEFAULT_PUBLIC_BOTS;
+  const desiredBots = humanCount > 0 ? configuredBots : Math.min(1, configuredBots);
 
   if (existingBots.length < desiredBots) {
     for (let i = existingBots.length; i < desiredBots; i++) {
-      const botId = `bot_${room.id}_${i}_${Date.now()}`;
+      const botId = `bot_${room.id}_${i}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
       const botName = BOT_NAMES[i % BOT_NAMES.length];
       room.snakes.set(botId, createSnakeEntity(room, botId, botName, true));
     }
@@ -354,13 +530,18 @@ function ensureBots(room) {
   }
 }
 
-function eliminateSnake(room, snake, killerSnake = null) {
+function eliminateSnake(room, snake, killerSnake = null, exploded = false) {
   if (!snake.alive) return;
   snake.alive = false;
   snake.respawnTimer = RESPAWN_COOLDOWN;
   snake.boosting = false;
+  snake.burnTimer = 0;
+  snake.freezeTimer = 0;
+  snake.scrambleTimer = 0;
+  if (exploded) {
+    snake.explosionAnimTimer = 1.2;
+  }
 
-  // Drop glowing food orbs along body segments (strictly outside kill barriers)
   for (let i = 0; i < snake.segments.length; i += 2) {
     const seg = snake.segments[i];
     spawnFood(
@@ -368,7 +549,7 @@ function eliminateSnake(room, snake, killerSnake = null) {
       seg.x + randRange(-10, 10),
       seg.y + randRange(-10, 10),
       18,
-      snake.skin.primary
+      snake.skin.colors[0] || '#00f3ff'
     );
   }
 
@@ -377,24 +558,23 @@ function eliminateSnake(room, snake, killerSnake = null) {
     killerSnake.score += 100;
     killerSnake.targetLength += 4;
     if (!killerSnake.isBot) {
+      recordPlayerProgress(killerSnake.name, 1, 0);
       io.to(killerSnake.id).emit('kill_credit', {
         victim: snake.name,
         kills: killerSnake.kills,
-        score: killerSnake.score
+        score: killerSnake.score,
+        leaderboard: getAllTimeLeaderboard()
       });
     }
   }
 
-  // Assign random live snake to spectate
   const liveCandidates = Array.from(room.snakes.values()).filter(
     (s) => s.alive && s.id !== snake.id
   );
-  if (liveCandidates.length > 0) {
-    const chosen = liveCandidates[Math.floor(Math.random() * liveCandidates.length)];
-    snake.spectateTargetId = chosen.id;
-  } else {
-    snake.spectateTargetId = null;
-  }
+  snake.spectateTargetId =
+    liveCandidates.length > 0
+      ? liveCandidates[Math.floor(Math.random() * liveCandidates.length)].id
+      : null;
 
   if (!snake.isBot) {
     io.to(snake.id).emit('player_died', {
@@ -406,7 +586,7 @@ function eliminateSnake(room, snake, killerSnake = null) {
 }
 
 function respawnSnake(room, snake) {
-  const spawn = getSafeSpawnPoint(room.map, room.snakes);
+  const spawn = getSafeSpawnPoint(room, room.snakes);
   const angle = randRange(-Math.PI, Math.PI);
   const initialLength = 18;
   const segments = [];
@@ -424,21 +604,32 @@ function respawnSnake(room, snake) {
   snake.angle = angle;
   snake.steer = 0;
   snake.boosting = false;
+  snake.boostDropAccumulator = 0;
+  snake.burnTimer = 0;
+  snake.freezeTimer = 0;
+  snake.flingTimer = 0;
+  snake.scrambleTimer = 0;
+  snake.explosionAnimTimer = 0;
   snake.score = 0;
+  snake.foodEaten = 0;
   snake.targetLength = initialLength;
   snake.segments = segments;
 }
 
-// Create primary default Canada public room
-createRoom('PUBLIC-1', 'Canada');
+// Seed initial servers + duplicate rooms
+for (const srv of INITIAL_SERVERS) {
+  createRoom(srv);
+}
+createRoom({ id: 'PUBLIC-1-DUP-1', region: 'Canada', countryCode: 'CA', location: 'Toronto, Canada', lat: 43.65, lon: -79.38 });
+createRoom({ id: 'US-VA-1-DUP-1', region: 'United States', countryCode: 'US', location: 'Virginia, United States', lat: 37.43, lon: -78.65 });
+createRoom({ id: 'JP-TYO-1-DUP-1', region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 });
 
 // ==========================================
-// BOT AI STEERING & BARRIER AVOIDANCE
+// BOT AI
 // ==========================================
 function updateBotAI(room, bot) {
   bot.botTurnTimer -= DT;
 
-  // Look ahead whiskers to avoid walls and glowing kill barriers
   const lookDistances = [90, 165, 240];
   let dangerLeft = 0;
   let dangerRight = 0;
@@ -447,30 +638,23 @@ function updateBotAI(room, bot) {
   for (const dist of lookDistances) {
     const cx = bot.x + Math.cos(bot.angle) * dist;
     const cy = bot.y + Math.sin(bot.angle) * dist;
-    if (!isPointSafeFromBarriers(cx, cy, room.map, 65)) dangerCenter += 2;
+    if (!isPointSafeFromBarriers(cx, cy, room, 65)) dangerCenter += 2;
 
     const lx = bot.x + Math.cos(bot.angle - 0.55) * dist;
     const ly = bot.y + Math.sin(bot.angle - 0.55) * dist;
-    if (!isPointSafeFromBarriers(lx, ly, room.map, 65)) dangerLeft += 1;
+    if (!isPointSafeFromBarriers(lx, ly, room, 65)) dangerLeft += 1;
 
     const rx = bot.x + Math.cos(bot.angle + 0.55) * dist;
     const ry = bot.y + Math.sin(bot.angle + 0.55) * dist;
-    if (!isPointSafeFromBarriers(rx, ry, room.map, 65)) dangerRight += 1;
+    if (!isPointSafeFromBarriers(rx, ry, room, 65)) dangerRight += 1;
   }
 
   if (dangerCenter > 0 || dangerLeft > 0 || dangerRight > 0) {
     bot.boosting = false;
-    if (dangerLeft < dangerRight) {
-      bot.steer = -1;
-    } else if (dangerRight < dangerLeft) {
-      bot.steer = 1;
-    } else {
-      bot.steer = 1;
-    }
+    bot.steer = dangerLeft < dangerRight ? -1 : 1;
     return;
   }
 
-  // Seek nearest safe food orb
   if (bot.botTurnTimer <= 0) {
     bot.botTurnTimer = randRange(0.15, 0.35);
     let nearestFood = null;
@@ -478,7 +662,7 @@ function updateBotAI(room, bot) {
     for (let i = 0; i < room.foods.length; i += 2) {
       const f = room.foods[i];
       const d = Math.hypot(f.x - bot.x, f.y - bot.y);
-      if (d < bestDist && isPointSafeFromBarriers(f.x, f.y, room.map, 60)) {
+      if (d < bestDist && isPointSafeFromBarriers(f.x, f.y, room, 60)) {
         bestDist = d;
         nearestFood = f;
       }
@@ -500,10 +684,9 @@ function updateBotAI(room, bot) {
 }
 
 // ==========================================
-// MAIN GAME LOOP & SERVER ROTATION
+// MAIN GAME LOOP
 // ==========================================
 function startNextRound(room) {
-  // Pick highest voted map
   let winningIdx = 0;
   let maxVotes = -1;
   for (let i = 0; i < room.votes.length; i++) {
@@ -517,17 +700,16 @@ function startNextRound(room) {
   room.map = MAPS[winningIdx];
   room.phase = 'PLAYING';
   room.timer = ROUND_DURATION;
+  room.roundWinnerBanner = null;
   room.votes = [0, 0, 0, 0, 0];
   room.voterIds.clear();
   room.botVotesCast = false;
 
-  // Reset foods safely for new map
   room.foods = [];
   for (let i = 0; i < FOOD_TARGET; i++) {
     spawnFood(room);
   }
 
-  // Respawn all snakes cleanly on the new map
   for (const snake of room.snakes.values()) {
     respawnSnake(room, snake);
     snake.kills = 0;
@@ -541,16 +723,14 @@ function startNextRound(room) {
 
 setInterval(() => {
   const now = Date.now();
+  const arenaSize = (room) => getRoomArenaSize(room);
 
   for (const [roomId, room] of rooms.entries()) {
-    // 2-hour automatic room rotation/refresh to prevent memory leaks
     if (now - room.createdAt >= SERVER_ROTATION_MS) {
       room.createdAt = now;
       room.foods = [];
       for (let i = 0; i < FOOD_TARGET; i++) spawnFood(room);
-      for (const snake of room.snakes.values()) {
-        respawnSnake(room, snake);
-      }
+      for (const snake of room.snakes.values()) respawnSnake(room, snake);
       io.to(roomId).emit('server_refreshed', {
         message: 'Arena refreshed for optimal performance!'
       });
@@ -558,7 +738,18 @@ setInterval(() => {
 
     ensureBots(room);
 
-    // Handle Round Timer & Intermission Voting
+    // Party Host TV spectate auto-cycle every 10 seconds (private servers only)
+    if (room.isPrivate && room.hostMode === 'party') {
+      room.partyCycleTimer += DT;
+      if (room.partyCycleTimer >= 10 || !room.partySpectateId) {
+        room.partyCycleTimer = 0;
+        const aliveSnakes = Array.from(room.snakes.values()).filter((s) => s.alive);
+        if (aliveSnakes.length > 0) {
+          room.partySpectateId = aliveSnakes[Math.floor(Math.random() * aliveSnakes.length)].id;
+        }
+      }
+    }
+
     room.timer -= DT;
 
     if (room.phase === 'PLAYING') {
@@ -569,19 +760,24 @@ setInterval(() => {
         room.voterIds.clear();
         room.botVotesCast = false;
 
-        // Determine round winner
         let winner = null;
         for (const s of room.snakes.values()) {
           if (!winner || s.score > winner.score) {
             winner = s;
           }
         }
-        if (winner && !winner.isBot && winner.score > 0) {
-          io.to(winner.id).emit('round_win', { score: winner.score });
+        if (winner) {
+          room.roundWinnerBanner = `@${winner.name} Won!`;
+          if (!winner.isBot && winner.score > 0) {
+            io.to(winner.id).emit('round_win', {
+              score: winner.score,
+              winnerBanner: room.roundWinnerBanner,
+              leaderboard: getAllTimeLeaderboard()
+            });
+          }
         }
       }
     } else if (room.phase === 'VOTING') {
-      // Bots cast random votes during map voting
       if (!room.botVotesCast) {
         room.botVotesCast = true;
         for (const s of room.snakes.values()) {
@@ -597,14 +793,17 @@ setInterval(() => {
       }
     }
 
-    // Update Snakes ONLY while PLAYING (freeze completely during VOTING)
     if (room.phase === 'PLAYING') {
       const snakesList = Array.from(room.snakes.values());
+      const curArena = arenaSize(room);
+      const activeBarriers = getActiveBarriers(room);
 
       for (const snake of snakesList) {
         if (!snake.alive) {
+          if (snake.explosionAnimTimer > 0) {
+            snake.explosionAnimTimer = Math.max(0, snake.explosionAnimTimer - DT);
+          }
           snake.respawnTimer -= DT;
-          // Ensure spectate target is still alive
           const target = room.snakes.get(snake.spectateTargetId);
           if (!target || !target.alive) {
             const liveOthers = snakesList.filter((s) => s.alive && s.id !== snake.id);
@@ -627,88 +826,117 @@ setInterval(() => {
           updateBotAI(room, snake);
         }
 
-        // Steering & Speed
-        const turnSpeed = 3.6;
-        snake.angle = normalizeAngle(snake.angle + snake.steer * turnSpeed * DT);
-
-        let speed = 215;
-        if (snake.boosting && snake.score > 5) {
-          speed = 355;
-          snake.score = Math.max(0, snake.score - 12 * DT);
-          snake.targetLength = Math.max(14, 18 + Math.floor(snake.score / 12));
+        if (snake.burnTimer > 0) {
+          snake.burnTimer = Math.max(0, snake.burnTimer - DT);
+          snake.score = Math.max(0, snake.score - 14 * DT);
+        }
+        if (snake.freezeTimer > 0) {
+          snake.freezeTimer = Math.max(0, snake.freezeTimer - DT);
+        }
+        if (snake.flingTimer > 0) {
+          snake.flingTimer = Math.max(0, snake.flingTimer - DT);
+        }
+        if (snake.scrambleTimer > 0) {
+          snake.scrambleTimer = Math.max(0, snake.scrambleTimer - DT);
         }
 
-        snake.x += Math.cos(snake.angle) * speed * DT;
-        snake.y += Math.sin(snake.angle) * speed * DT;
+        if (snake.freezeTimer > 0) {
+          continue;
+        }
 
-        // Add new head segment & maintain spacing
+        const effectiveSteer = snake.scrambleTimer > 0 ? -snake.steer : snake.steer;
+        const turnSpeed = 3.2;
+        snake.slitherPhase += DT * 9.5;
+        const slitherOffset = Math.sin(snake.slitherPhase) * 0.14;
+        snake.angle = normalizeAngle(snake.angle + effectiveSteer * turnSpeed * DT);
+
+        let speed = 155;
+        if (snake.flingTimer > 0) {
+          speed = 540;
+        } else if (snake.boosting && snake.score > 5) {
+          speed = 250;
+          snake.score = Math.max(0, snake.score - 10 * DT);
+          snake.targetLength = Math.max(14, 18 + Math.floor(snake.score / 12));
+
+          // Boosting poops out small food orbs worth 5 points
+          snake.boostDropAccumulator += DT;
+          if (snake.boostDropAccumulator >= 0.28) {
+            snake.boostDropAccumulator = 0;
+            const tail = snake.segments[snake.segments.length - 1] || { x: snake.x, y: snake.y };
+            spawnFood(room, tail.x, tail.y, 5, '#ffbe0b', 4.2);
+          }
+        }
+
+        const moveAngle = snake.angle + slitherOffset;
+        snake.x += Math.cos(moveAngle) * speed * DT;
+        snake.y += Math.sin(moveAngle) * speed * DT;
+
         snake.segments.unshift({ x: snake.x, y: snake.y });
         while (snake.segments.length > snake.targetLength) {
           snake.segments.pop();
         }
 
-        // Arena Border Collision
         if (
           snake.x - snake.radius <= 0 ||
-          snake.x + snake.radius >= ARENA_SIZE ||
+          snake.x + snake.radius >= curArena ||
           snake.y - snake.radius <= 0 ||
-          snake.y + snake.radius >= ARENA_SIZE
+          snake.y + snake.radius >= curArena
         ) {
-          eliminateSnake(room, snake, null);
+          eliminateSnake(room, snake, null, false);
           continue;
         }
 
-        // Kill Barrier Collision
         let hitBarrier = false;
-        for (const b of room.map.barriers) {
+        for (const b of activeBarriers) {
           if (circleRectCollision(snake.x, snake.y, snake.radius - 2, b)) {
             hitBarrier = true;
             break;
           }
         }
         if (hitBarrier) {
-          eliminateSnake(room, snake, null);
+          eliminateSnake(room, snake, null, false);
           continue;
         }
 
-        // Food Pickup
         for (let i = room.foods.length - 1; i >= 0; i--) {
           const f = room.foods[i];
           const dist = Math.hypot(snake.x - f.x, snake.y - f.y);
           if (dist < snake.radius + f.radius + 8) {
             snake.score += f.value;
+            snake.foodEaten += 1;
             snake.targetLength = 18 + Math.floor(snake.score / 12);
             room.foods.splice(i, 1);
-          }
-        }
-      }
-
-      // Snake-on-Snake Body Collisions
-      for (const snake of snakesList) {
-        if (!snake.alive) continue;
-        for (const other of snakesList) {
-          if (!other.alive || other.id === snake.id) continue;
-
-          // Check head of `snake` against body segments of `other`
-          for (let i = 2; i < other.segments.length; i++) {
-            const seg = other.segments[i];
-            const dist = Math.hypot(snake.x - seg.x, snake.y - seg.y);
-            if (dist < snake.radius + other.radius - 4) {
-              eliminateSnake(room, snake, other);
-              break;
+            if (!snake.isBot) {
+              recordPlayerProgress(snake.name, 0, 1);
             }
           }
-          if (!snake.alive) break;
         }
       }
 
-      // Replenish food up to target
+      if (!room.mods.noKillSnakes) {
+        for (const snake of snakesList) {
+          if (!snake.alive) continue;
+          for (const other of snakesList) {
+            if (!other.alive || other.id === snake.id) continue;
+
+            for (let i = 2; i < other.segments.length; i++) {
+              const seg = other.segments[i];
+              const dist = Math.hypot(snake.x - seg.x, snake.y - seg.y);
+              if (dist < snake.radius + other.radius - 4) {
+                eliminateSnake(room, snake, other, false);
+                break;
+              }
+            }
+            if (!snake.alive) break;
+          }
+        }
+      }
+
       while (room.foods.length < FOOD_TARGET) {
         spawnFood(room);
       }
     }
 
-    // Broadcast compact state to room
     const serializedSnakes = [];
     for (const s of room.snakes.values()) {
       serializedSnakes.push({
@@ -722,8 +950,14 @@ setInterval(() => {
         y: Math.round(s.y),
         angle: Number(s.angle.toFixed(2)),
         boosting: s.boosting,
+        burning: s.burnTimer > 0,
+        frozen: s.freezeTimer > 0,
+        flung: s.flingTimer > 0,
+        scrambled: s.scrambleTimer > 0,
+        explosionAnimTimer: Number(s.explosionAnimTimer.toFixed(2)),
         score: Math.floor(s.score),
         kills: s.kills,
+        foodEaten: s.foodEaten,
         skin: s.skin,
         segments: s.segments.map((seg) => ({
           x: Math.round(seg.x),
@@ -734,11 +968,26 @@ setInterval(() => {
 
     io.to(roomId).emit('game_state', {
       roomId: room.id,
-      country: room.country,
+      isPrivate: room.isPrivate,
+      privateCode: room.privateCode,
+      joinMode: room.joinMode,
+      hostMode: room.hostMode,
+      hostSocketId: room.hostSocketId,
+      maxHumans: room.maxHumans,
+      botCount: room.botCount,
+      partySpectateId: room.partySpectateId,
+      arenaSize: getRoomArenaSize(room),
+      mods: room.mods,
+      region: room.region,
+      location: room.location,
       phase: room.phase,
       timer: Math.max(0, Math.ceil(room.timer)),
+      roundWinnerBanner: room.roundWinnerBanner,
       mapIndex: room.mapIndex,
-      map: room.map,
+      map: {
+        ...room.map,
+        barriers: getActiveBarriers(room)
+      },
       votes: room.votes,
       snakes: serializedSnakes,
       foods: room.foods
@@ -747,11 +996,12 @@ setInterval(() => {
 }, 1000 / TICK_RATE);
 
 // ==========================================
-// SERVER BROWSER & SOCKET HANDLERS
+// SERVER BROWSER, PROFILES, SOCIAL & SOCKET HANDLERS
 // ==========================================
 function buildServerList() {
   const list = [];
   for (const room of rooms.values()) {
+    if (room.isPrivate) continue;
     let humans = 0;
     const previewSnakes = [];
     for (const s of room.snakes.values()) {
@@ -760,31 +1010,128 @@ function buildServerList() {
         previewSnakes.push({
           x: Math.round(s.x),
           y: Math.round(s.y),
-          color: s.skin.primary
+          color: (s.skin && s.skin.colors && s.skin.colors[0]) || '#00f3ff'
         });
       }
     }
     list.push({
       id: room.id,
-      country: room.country,
+      region: room.region,
+      countryCode: room.countryCode,
+      location: room.location,
+      lat: room.lat,
+      lon: room.lon,
+      hostMode: room.hostMode,
       mapName: room.map.name,
       mapIndex: room.mapIndex,
       mapTheme: {
         bg: room.map.bg,
         border: room.map.border,
         barrierColor: room.map.barrierColor,
-        barriers: room.map.barriers
+        barriers: getActiveBarriers(room)
       },
       humans,
-      maxHumans: MAX_HUMANS_PER_ROOM,
+      maxHumans: room.maxHumans || MAX_PUBLIC_HUMANS,
+      botCount: typeof room.botCount === 'number' ? room.botCount : DEFAULT_PUBLIC_BOTS,
       previewSnakes
     });
   }
   return list;
 }
 
-function joinPlayerToRoom(socket, room, rawName) {
-  // Leave any previous room
+function buildFriendPrivateServers(friendsList = []) {
+  const friendSet = new Set(
+    (Array.isArray(friendsList) ? friendsList : [])
+      .map((f) => String(f || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  if (friendSet.size === 0) return [];
+
+  const list = [];
+  for (const room of rooms.values()) {
+    // Only visible when host has player joining active ('type_code') and host is friended
+    if (!room.isPrivate || room.joinMode !== 'type_code') continue;
+    if (!friendSet.has((room.hostName || '').toLowerCase())) continue;
+
+    let humans = 0;
+    for (const s of room.snakes.values()) {
+      if (!s.isBot) humans++;
+    }
+
+    list.push({
+      id: room.id,
+      hostName: room.hostName,
+      location: room.location,
+      region: room.region,
+      mapName: room.map.name,
+      humans,
+      maxHumans: room.maxHumans || MAX_PRIVATE_HUMANS,
+      botCount: typeof room.botCount === 'number' ? room.botCount : 0
+    });
+  }
+  return list;
+}
+
+function findClosestPublicRoom(detected) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const room of rooms.values()) {
+    if (room.isPrivate) continue;
+    let humans = 0;
+    for (const s of room.snakes.values()) {
+      if (!s.isBot) humans++;
+    }
+    if (humans >= (room.maxHumans || MAX_PUBLIC_HUMANS)) continue;
+
+    const dLat = room.lat - detected.lat;
+    const dLon = room.lon - detected.lon;
+    const regionBonus = room.region === detected.region ? -15 : 0;
+    const dist = Math.hypot(dLat, dLon) + regionBonus;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = room;
+    }
+  }
+  return best || rooms.get('PUBLIC-1') || createRoom({ id: 'PUBLIC-1' });
+}
+
+function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {}, friends = []) {
+  const ip = getClientIp(socket);
+  if (ipBannedSet.has(ip)) {
+    socket.emit('action_notice', { message: 'You are IP-banned from the server.' });
+    return;
+  }
+
+  let currentHumans = 0;
+  for (const s of room.snakes.values()) {
+    if (!s.isBot) currentHumans++;
+  }
+  const cap = room.isPrivate ? Math.min(MAX_PRIVATE_HUMANS, room.maxHumans || MAX_PRIVATE_HUMANS) : (room.maxHumans || MAX_PUBLIC_HUMANS);
+  if (currentHumans >= cap) {
+    socket.emit('action_notice', { message: `Server is full (${cap} players max).` });
+    return;
+  }
+
+  const claimedName = claimOrTouchUniqueName(rawName, stats, friends);
+  const lowerClaimed = claimedName.toLowerCase();
+
+  if (!room.isPrivate && publicBannedNames.has(lowerClaimed)) {
+    socket.emit('action_notice', { message: 'This name is banned from public servers.' });
+    return;
+  }
+
+  const kickedExpiry = room.kickedUntil.get(lowerClaimed);
+  if (kickedExpiry && Date.now() < kickedExpiry) {
+    socket.emit('action_notice', {
+      message: 'You were kicked from this private server and cannot rejoin for 24h unless invited.'
+    });
+    return;
+  }
+
+  if (lowerClaimed === 'nikoy') {
+    nikoyIpAddresses.add(ip);
+  }
+
   if (socket.data.roomId && rooms.has(socket.data.roomId)) {
     const oldRoom = rooms.get(socket.data.roomId);
     oldRoom.snakes.delete(socket.id);
@@ -792,102 +1139,529 @@ function joinPlayerToRoom(socket, room, rawName) {
     socket.leave(oldRoom.id);
   }
 
-  const cleanName =
-    (rawName || '').trim().slice(0, 16) || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
-
   socket.join(room.id);
   socket.data.roomId = room.id;
-  socket.data.nickname = cleanName;
+  socket.data.nickname = claimedName;
+  socketByName.set(lowerClaimed, socket.id);
 
-  const snake = createSnakeEntity(room, socket.id, cleanName, false);
-  room.snakes.set(socket.id, snake);
-  ensureBots(room);
+  // Only private servers support Party Host spectate-only mode
+  if (!(room.isPrivate && room.hostMode === 'party' && socket.id === room.hostSocketId)) {
+    const snake = createSnakeEntity(room, socket.id, claimedName, false, skinPayload);
+    room.snakes.set(socket.id, snake);
+    ensureBots(room);
+  }
 
   socket.emit('joined_room', {
     roomId: room.id,
-    country: room.country,
+    isPrivate: room.isPrivate,
+    privateCode: room.privateCode,
+    joinMode: room.joinMode,
+    hostMode: room.hostMode,
+    hostSocketId: room.hostSocketId,
+    maxHumans: cap,
+    botCount: room.botCount,
+    mods: room.mods,
+    region: room.region,
+    location: room.location,
     playerId: socket.id,
-    nickname: cleanName,
-    arenaSize: ARENA_SIZE,
+    nickname: claimedName,
+    arenaSize: getRoomArenaSize(room),
     maps: MAPS,
     mapIndex: room.mapIndex,
-    map: room.map
+    map: {
+      ...room.map,
+      barriers: getActiveBarriers(room)
+    }
   });
 }
 
 io.on('connection', (socket) => {
-  const detectedCountry = detectCountryFromSocket(socket);
-  socket.data.country = detectedCountry;
+  const ip = getClientIp(socket);
+  if (ipBannedSet.has(ip)) {
+    socket.emit('action_notice', { message: 'Access denied: IP banned.' });
+    socket.disconnect(true);
+    return;
+  }
+
+  const detected = detectRegionFromSocket(socket);
+  socket.data.region = detected.region;
+  socket.data.location = detected.location;
 
   socket.emit('welcome_info', {
-    country: detectedCountry,
+    region: detected.region,
+    location: detected.location,
     maps: MAPS,
-    servers: buildServerList()
+    servers: buildServerList(),
+    friendServers: [],
+    leaderboard: getAllTimeLeaderboard()
   });
 
-  socket.on('get_servers', () => {
+  socket.on('get_servers', ({ friends } = {}) => {
     socket.emit('server_list', {
-      country: detectedCountry,
-      servers: buildServerList()
+      region: detected.region,
+      location: detected.location,
+      servers: buildServerList(),
+      friendServers: buildFriendPrivateServers(friends),
+      leaderboard: getAllTimeLeaderboard()
     });
   });
 
-  socket.on('join_random', ({ nickname } = {}) => {
-    let targetRoom = null;
-    for (const room of rooms.values()) {
+  socket.on('sync_profile', ({ nickname, stats, friends } = {}) => {
+    if (nickname) {
+      const key = nickname.trim().toLowerCase();
+      if (key === 'nikoy') nikoyIpAddresses.add(ip);
+      let entry = nameRegistry.get(key);
+      if (!entry) {
+        entry = {
+          name: nickname.trim().slice(0, 16),
+          lastActive: Date.now(),
+          allTimeKills: 0,
+          allTimeFood: 0,
+          friends: new Set()
+        };
+        nameRegistry.set(key, entry);
+      }
+      entry.lastActive = Date.now();
+      if (stats) {
+        entry.allTimeKills = Math.max(entry.allTimeKills, stats.totalKills || 0);
+        entry.allTimeFood = Math.max(entry.allTimeFood, stats.foodCollected || 0);
+      }
+      if (Array.isArray(friends)) {
+        friends.forEach((f) => entry.friends.add(f));
+      }
+    }
+    socket.emit('friend_servers_update', buildFriendPrivateServers(friends));
+    socket.emit('leaderboard_update', getAllTimeLeaderboard());
+  });
+
+  socket.on('add_friend_by_name', ({ targetName, friends } = {}) => {
+    const cleanTarget = (targetName || '').trim();
+    if (!cleanTarget) return;
+    socket.emit('friend_added', { friendName: cleanTarget });
+    socket.emit('friend_servers_update', buildFriendPrivateServers(friends));
+    socket.emit('action_notice', { message: `Added ${cleanTarget} to your friends list!` });
+  });
+
+  socket.on('view_player_profile', ({ targetName } = {}) => {
+    const clean = (targetName || '').trim();
+    const entry = nameRegistry.get(clean.toLowerCase());
+    socket.emit('player_profile_data', {
+      name: entry ? entry.name : clean,
+      allTimeKills: entry ? entry.allTimeKills : 0,
+      allTimeFood: entry ? entry.allTimeFood : 0,
+      isOnline: socketByName.has(clean.toLowerCase())
+    });
+  });
+
+  socket.on('view_server_profile', ({ roomId } = {}) => {
+    const room = rooms.get(roomId);
+    if (!room) return;
+    let humans = 0;
+    let bots = 0;
+    for (const s of room.snakes.values()) {
+      if (s.isBot) bots++;
+      else humans++;
+    }
+    socket.emit('server_profile_data', {
+      id: room.id,
+      location: room.location,
+      region: room.region,
+      isPrivate: room.isPrivate,
+      hostMode: room.hostMode,
+      mapName: room.map.name,
+      humans,
+      maxHumans: room.maxHumans,
+      bots,
+      mods: room.mods
+    });
+  });
+
+  socket.on('quick_play_closest', ({ nickname, skin, stats, friends } = {}) => {
+    const closestRoom = findClosestPublicRoom(detected);
+    joinPlayerToRoom(socket, closestRoom, nickname, skin, stats, friends);
+  });
+
+  socket.on('join_random', ({ nickname, skin, stats, friends } = {}) => {
+    const publicOpen = Array.from(rooms.values()).filter((r) => {
+      if (r.isPrivate) return false;
       let humans = 0;
-      for (const s of room.snakes.values()) {
+      for (const s of r.snakes.values()) {
         if (!s.isBot) humans++;
       }
-      if (humans < MAX_HUMANS_PER_ROOM) {
-        targetRoom = room;
-        break;
-      }
-    }
-    if (!targetRoom) {
-      targetRoom = createRoom(null, detectedCountry);
-    }
-    joinPlayerToRoom(socket, targetRoom, nickname);
+      return humans < (r.maxHumans || MAX_PUBLIC_HUMANS);
+    });
+    const targetRoom =
+      publicOpen.length > 0
+        ? publicOpen[Math.floor(Math.random() * publicOpen.length)]
+        : createRoom({ region: detected.region, countryCode: detected.countryCode, location: detected.location });
+    joinPlayerToRoom(socket, targetRoom, nickname, skin, stats, friends);
   });
 
-  socket.on('join_low_ping', ({ nickname } = {}) => {
-    let targetRoom = null;
-    for (const room of rooms.values()) {
-      if (room.country.toLowerCase() === detectedCountry.toLowerCase()) {
-        let humans = 0;
-        for (const s of room.snakes.values()) {
-          if (!s.isBot) humans++;
-        }
-        if (humans < MAX_HUMANS_PER_ROOM) {
-          targetRoom = room;
-          break;
-        }
-      }
-    }
-    if (!targetRoom) {
-      targetRoom = createRoom(null, detectedCountry);
-    }
-    joinPlayerToRoom(socket, targetRoom, nickname);
+  socket.on('join_low_ping', ({ nickname, skin, stats, friends } = {}) => {
+    const closestRoom = findClosestPublicRoom(detected);
+    joinPlayerToRoom(socket, closestRoom, nickname, skin, stats, friends);
   });
 
-  socket.on('join_specific_room', ({ roomId, nickname } = {}) => {
+  socket.on('join_specific_room', ({ roomId, nickname, skin, stats, friends } = {}) => {
     let room = rooms.get(roomId);
     if (!room) {
-      room = rooms.get('PUBLIC-1') || createRoom('PUBLIC-1', 'Canada');
+      room = findClosestPublicRoom(detected);
     }
     let humans = 0;
     for (const s of room.snakes.values()) {
       if (!s.isBot) humans++;
     }
-    if (humans >= MAX_HUMANS_PER_ROOM) {
-      room = createRoom(null, detectedCountry);
+    const cap = room.isPrivate ? Math.min(MAX_PRIVATE_HUMANS, room.maxHumans || MAX_PRIVATE_HUMANS) : (room.maxHumans || MAX_PUBLIC_HUMANS);
+    if (!room.isPrivate && humans >= cap) {
+      room = createRoom({
+        id: `${room.id}-DUP-${Math.floor(10 + Math.random() * 89)}`,
+        region: room.region,
+        countryCode: room.countryCode,
+        location: room.location,
+        lat: room.lat,
+        lon: room.lon
+      });
     }
-    joinPlayerToRoom(socket, room, nickname);
+    joinPlayerToRoom(socket, room, nickname, skin, stats, friends);
+  });
+
+  // Create Public or Private Server
+  socket.on('create_server', ({
+    nickname,
+    isPrivate,
+    privateCode,
+    joinMode,
+    hostMode,
+    region,
+    botCount,
+    maxPlayers,
+    mods,
+    skin,
+    stats,
+    friends
+  } = {}) => {
+    const cleanHostName = (nickname || '').trim().slice(0, 16) || `Host-${Math.floor(1000 + Math.random() * 9000)}`;
+    const isNikoyOwner = cleanHostName.toLowerCase() === 'nikoy';
+    if (isNikoyOwner) nikoyIpAddresses.add(ip);
+
+    let normalizedCode = null;
+    if (isPrivate) {
+      const codeStr = (privateCode || '').trim().toLowerCase();
+      if (!/^[a-z]{2}[a-z0-9]{6}$/.test(codeStr)) {
+        socket.emit('action_notice', {
+          message: 'Private server code must be 8 characters starting with a 2-letter country code (e.g. ca123456, us123456, ja123456).'
+        });
+        return;
+      }
+      normalizedCode = codeStr;
+    }
+
+    const chosenRegion = region || detected.region || 'Canada';
+    const matchedBase = INITIAL_SERVERS.find((s) => s.region === chosenRegion) || INITIAL_SERVERS[0];
+    const roomId = isPrivate
+      ? `PRIV-${normalizedCode.toUpperCase()}`
+      : `PUB-${chosenRegion.slice(0, 2).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
+
+    // Public servers do not have server owner privileges or private mods (unless @Nikoy toggles in room)
+    const safeMods = (!isPrivate && !isNikoyOwner)
+      ? { noKillSnakes: false, expandBoundaries: false, unknownColour: false, allowTaunts: true }
+      : {
+          noKillSnakes: Boolean(mods && mods.noKillSnakes),
+          expandBoundaries: Boolean(mods && mods.expandBoundaries),
+          unknownColour: Boolean(mods && mods.unknownColour),
+          allowTaunts: mods && typeof mods.allowTaunts === 'boolean' ? mods.allowTaunts : true
+        };
+
+    const parsedBots = isPrivate
+      ? Math.max(0, Math.min(MAX_PRIVATE_BOTS, Number(botCount) ?? 0))
+      : DEFAULT_PUBLIC_BOTS;
+    const parsedMaxPlayers = isPrivate
+      ? Math.max(2, Math.min(MAX_PRIVATE_HUMANS, Number(maxPlayers) || MAX_PRIVATE_HUMANS))
+      : MAX_PUBLIC_HUMANS;
+
+    const newRoom = createRoom({
+      id: roomId,
+      isPrivate,
+      privateCode: normalizedCode,
+      joinMode: joinMode === 'invite_friends' ? 'invite_friends' : 'type_code',
+      hostMode: isPrivate && hostMode === 'party' ? 'party' : 'online',
+      hostSocketId: isPrivate ? socket.id : null,
+      hostName: isPrivate ? cleanHostName : 'Public Server',
+      botCount: parsedBots,
+      maxPlayers: parsedMaxPlayers,
+      region: matchedBase.region,
+      countryCode: matchedBase.countryCode,
+      location: matchedBase.location,
+      lat: matchedBase.lat,
+      lon: matchedBase.lon
+    });
+    newRoom.mods = safeMods;
+
+    joinPlayerToRoom(socket, newRoom, cleanHostName, skin, stats, friends);
+    io.emit('server_list', {
+      region: detected.region,
+      location: detected.location,
+      servers: buildServerList(),
+      leaderboard: getAllTimeLeaderboard()
+    });
+  });
+
+  socket.on('join_private_by_code', ({ code, nickname, skin, stats, friends } = {}) => {
+    const cleanCode = (code || '').trim().toLowerCase();
+    let target = null;
+    for (const room of rooms.values()) {
+      if (room.isPrivate && room.privateCode === cleanCode) {
+        target = room;
+        break;
+      }
+    }
+    if (!target) {
+      socket.emit('action_notice', { message: 'Private server code not found.' });
+      return;
+    }
+
+    const claimedName = claimOrTouchUniqueName(nickname, stats, friends);
+    const kickedExpiry = target.kickedUntil.get(claimedName.toLowerCase());
+    if (kickedExpiry && Date.now() < kickedExpiry) {
+      socket.emit('action_notice', {
+        message: 'You were kicked from this server and cannot rejoin for 1 day unless invited.'
+      });
+      return;
+    }
+
+    if (target.joinMode === 'invite_friends') {
+      const entry = nameRegistry.get(claimedName.toLowerCase());
+      const invited = entry && entry.invitedRooms && entry.invitedRooms.has(target.id);
+      if (!invited) {
+        socket.emit('action_notice', {
+          message: 'This server is set to Invite Friends only.'
+        });
+        return;
+      }
+    }
+
+    joinPlayerToRoom(socket, target, claimedName, skin, stats, friends);
+  });
+
+  socket.on('invite_friend_to_room', ({ friendName } = {}) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room || !room.isPrivate) return;
+    if (room.joinMode !== 'type_code' && room.joinMode !== 'invite_friends') return;
+
+    const cleanFriend = (friendName || '').trim();
+    if (!cleanFriend) return;
+    const lowerF = cleanFriend.toLowerCase();
+
+    room.kickedUntil.delete(lowerF);
+
+    let entry = nameRegistry.get(lowerF);
+    if (!entry) {
+      entry = {
+        name: cleanFriend,
+        lastActive: Date.now(),
+        allTimeKills: 0,
+        allTimeFood: 0,
+        friends: new Set()
+      };
+      nameRegistry.set(lowerF, entry);
+    }
+    if (!entry.invitedRooms) entry.invitedRooms = new Set();
+    entry.invitedRooms.add(room.id);
+
+    const targetSocketId = socketByName.get(lowerF);
+    if (targetSocketId) {
+      io.to(targetSocketId).emit('server_invite_notification', {
+        from: socket.data.nickname || 'Host',
+        roomId: room.id,
+        privateCode: room.privateCode,
+        location: room.location
+      });
+    }
+    socket.emit('action_notice', { message: `Invite sent to ${cleanFriend}!` });
+  });
+
+  // Host kick only applies to private servers (public servers have no owner)
+  socket.on('host_kick_player', ({ targetName } = {}) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
+    const cleanTarget = (targetName || '').trim().toLowerCase();
+    if (!cleanTarget) return;
+
+    room.kickedUntil.set(cleanTarget, Date.now() + ONE_DAY_MS);
+    const targetSocketId = socketByName.get(cleanTarget);
+    if (targetSocketId) {
+      const targetSock = io.sockets.sockets.get(targetSocketId);
+      if (targetSock && targetSock.data.roomId === room.id) {
+        room.snakes.delete(targetSocketId);
+        targetSock.leave(room.id);
+        targetSock.data.roomId = null;
+        targetSock.emit('kicked_from_server', {
+          message: 'Host kicked you from the server. You cannot join for 1 day unless invited.'
+        });
+      }
+    }
+  });
+
+  socket.on('host_change_code', ({ newCode } = {}) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
+    const clean = (newCode || '').trim().toLowerCase();
+    if (!/^[a-z]{2}[a-z0-9]{6}$/.test(clean)) {
+      socket.emit('action_notice', {
+        message: 'New code must be 8 chars starting with 2 country letters (e.g. ca123456).'
+      });
+      return;
+    }
+    room.privateCode = clean;
+    socket.emit('action_notice', { message: `Server code updated to ${clean}!` });
+  });
+
+  socket.on('party_switch_spectate', () => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room || !room.isPrivate || room.hostMode !== 'party' || room.hostSocketId !== socket.id) return;
+    const aliveList = Array.from(room.snakes.values()).filter((s) => s.alive);
+    if (aliveList.length === 0) return;
+    const idx = aliveList.findIndex((s) => s.id === room.partySpectateId);
+    const next = aliveList[(idx + 1) % aliveList.length];
+    room.partySpectateId = next.id;
+    room.partyCycleTimer = 0;
+  });
+
+  // Taunts in private servers (selected player from private server player list)
+  socket.on('trigger_taunt', ({ targetId, tauntType } = {}) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return;
+    const isNikoyOwner = (socket.data.nickname || '').toLowerCase() === 'nikoy';
+    if (!room.mods.allowTaunts && !isNikoyOwner) {
+      socket.emit('action_notice', { message: 'Taunts are turned off in this server.' });
+      return;
+    }
+
+    const target = room.snakes.get(targetId);
+    if (!target || !target.alive) return;
+
+    if (tauntType === 'fling') {
+      target.flingTimer = 2.0;
+      target.angle = normalizeAngle(target.angle + randRange(-1.2, 1.2));
+      io.to(room.id).emit('action_notice', { message: `${target.name} got FLUNG!` });
+    } else if (tauntType === 'burn') {
+      target.burnTimer = 6.0;
+      io.to(room.id).emit('action_notice', { message: `${target.name} is BURNING!` });
+    } else if (tauntType === 'freeze') {
+      target.freezeTimer = 30.0;
+      target.boosting = false;
+      io.to(room.id).emit('action_notice', { message: `${target.name} is FROZEN for 30s!` });
+    } else if (tauntType === 'explode') {
+      eliminateSnake(room, target, null, true);
+      io.to(room.id).emit('action_notice', { message: `${target.name} EXPLODED!` });
+    } else if (tauntType === 'scramble') {
+      target.scrambleTimer = 8.0;
+      io.to(room.id).emit('action_notice', { message: `${target.name}'s steering is SCRAMBLED!` });
+    }
+  });
+
+  socket.on('nikoy_toggle_public_mods', ({ mods } = {}) => {
+    const isNikoyOwner = (socket.data.nickname || '').toLowerCase() === 'nikoy';
+    if (!isNikoyOwner) return;
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return;
+    room.mods = {
+      noKillSnakes: Boolean(mods && mods.noKillSnakes),
+      expandBoundaries: Boolean(mods && mods.expandBoundaries),
+      unknownColour: Boolean(mods && mods.unknownColour),
+      allowTaunts: mods && typeof mods.allowTaunts === 'boolean' ? mods.allowTaunts : true
+    };
+    socket.emit('action_notice', { message: '@Nikoy updated room modifications!' });
+  });
+
+  socket.on('nikoy_ban_public', ({ targetName } = {}) => {
+    const isNikoyOwner = (socket.data.nickname || '').toLowerCase() === 'nikoy';
+    if (!isNikoyOwner) return;
+    const clean = (targetName || '').trim().toLowerCase();
+    if (!clean || clean === 'nikoy') return;
+    publicBannedNames.add(clean);
+    const targetSockId = socketByName.get(clean);
+    if (targetSockId) {
+      const targetSock = io.sockets.sockets.get(targetSockId);
+      if (targetSock && targetSock.data.roomId) {
+        const r = rooms.get(targetSock.data.roomId);
+        if (r && !r.isPrivate) {
+          r.snakes.delete(targetSockId);
+          targetSock.leave(r.id);
+          targetSock.data.roomId = null;
+          targetSock.emit('action_notice', { message: 'Banned from public servers by @Nikoy.' });
+        }
+      }
+    }
+    socket.emit('action_notice', { message: `Banned ${targetName} from public servers.` });
+  });
+
+  socket.on('nikoy_ip_ban', ({ targetName } = {}) => {
+    const isNikoyOwner = (socket.data.nickname || '').toLowerCase() === 'nikoy';
+    if (!isNikoyOwner) return;
+    const clean = (targetName || '').trim().toLowerCase();
+    if (!clean || clean === 'nikoy') return;
+
+    const targetSockId = socketByName.get(clean);
+    if (!targetSockId) {
+      socket.emit('action_notice', { message: 'Player not currently connected.' });
+      return;
+    }
+    const targetSock = io.sockets.sockets.get(targetSockId);
+    if (!targetSock) return;
+
+    const targetIp = getClientIp(targetSock);
+    if (nikoyIpAddresses.has(targetIp) || targetIp === ip) {
+      socket.emit('action_notice', {
+        message: 'Cannot IP-ban this IP because @Nikoy is connected on the same IP!'
+      });
+      return;
+    }
+
+    ipBannedSet.add(targetIp);
+    targetSock.emit('action_notice', { message: 'Your IP has been banned.' });
+    targetSock.disconnect(true);
+    socket.emit('action_notice', { message: `IP-banned ${targetName}.` });
+  });
+
+  socket.on('send_chat', ({ text } = {}) => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return;
+    const sender = socket.data.nickname || 'Guest';
+    const raw = (text || '').trim().slice(0, 220);
+    if (!raw) return;
+
+    const whisperMatch = raw.match(/^@(\S+)\s+([\s\S]+)$/);
+    if (whisperMatch) {
+      const targetLower = whisperMatch[1].toLowerCase();
+      const msgBody = whisperMatch[2].trim();
+      const targetSockId = socketByName.get(targetLower);
+      const payload = {
+        privateMsg: true,
+        from: sender,
+        to: whisperMatch[1],
+        text: msgBody,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      socket.emit('chat_message', payload);
+      if (targetSockId && targetSockId !== socket.id) {
+        io.to(targetSockId).emit('chat_message', payload);
+      }
+      return;
+    }
+
+    io.to(room.id).emit('chat_message', {
+      privateMsg: false,
+      from: sender,
+      text: raw,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    });
   });
 
   socket.on('player_input', ({ steer, boosting } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
+    if (room.isPrivate && room.hostMode === 'party' && room.hostSocketId === socket.id) return;
     const snake = room.snakes.get(socket.id);
     if (!snake || !snake.alive) return;
 
@@ -922,6 +1696,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    if (socket.data.nickname) {
+      socketByName.delete(socket.data.nickname.toLowerCase());
+    }
     const room = rooms.get(socket.data.roomId);
     if (room) {
       room.snakes.delete(socket.id);
@@ -932,5 +1709,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-  console.log(`Neon Serpent server running on port ${PORT}`);
+  console.log(`Snake multiplayer server running on port ${PORT}`);
 });
