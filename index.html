@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>NEON SERPENT — Multiplayer Arena</title>
+  <title>SNAKE — Multiplayer Arena</title>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <style>
     :root {
@@ -11,8 +11,8 @@
       --neon-pink: #ff007f;
       --neon-green: #00ff88;
       --neon-amber: #ffbe0b;
-      --bg-dark: #060913;
-      --panel-bg: rgba(11, 17, 34, 0.92);
+      --bg-dark: #050811;
+      --panel-bg: rgba(10, 16, 32, 0.94);
       --border-glow: rgba(0, 243, 255, 0.35);
     }
 
@@ -42,37 +42,28 @@
       z-index: 1;
     }
 
-    /* TOP RIGHT MUSIC & PING HUD */
     .top-bar-global {
       position: fixed;
-      top: 14px;
-      right: 16px;
+      top: 12px;
+      right: 14px;
       z-index: 50;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .pill-badge {
-      background: rgba(8, 14, 28, 0.88);
+      background: rgba(8, 14, 28, 0.92);
       border: 1px solid var(--border-glow);
-      padding: 8px 14px;
+      padding: 7px 12px;
       border-radius: 999px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
-      letter-spacing: 0.5px;
       color: var(--neon-cyan);
-      box-shadow: 0 0 12px rgba(0, 243, 255, 0.15);
       cursor: pointer;
-      transition: transform 0.15s, border-color 0.15s;
     }
 
-    .pill-badge:hover {
-      transform: translateY(-1px);
-      border-color: var(--neon-cyan);
-    }
-
-    /* HOME SCREEN OVERLAY */
     #homeScreen {
       position: fixed;
       inset: 0;
@@ -80,197 +71,195 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
-      background: radial-gradient(circle at center, rgba(10, 20, 45, 0.72) 0%, rgba(4, 7, 15, 0.94) 100%);
+      padding: 14px;
+      background: radial-gradient(circle at top, rgba(0, 243, 255, 0.14), rgba(4, 7, 15, 0.96) 75%);
       backdrop-filter: blur(6px);
       overflow-y: auto;
     }
 
-    .home-card {
+    .home-layout {
       width: 100%;
-      max-width: 540px;
+      max-width: 1080px;
+      display: grid;
+      grid-template-columns: 1.3fr 0.9fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .home-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .home-card, .side-card {
       background: var(--panel-bg);
       border: 1.5px solid var(--border-glow);
-      border-radius: 20px;
-      padding: 26px 24px;
-      box-shadow: 0 0 40px rgba(0, 243, 255, 0.18), inset 0 0 24px rgba(0, 243, 255, 0.06);
-      text-align: center;
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 0 32px rgba(0, 243, 255, 0.14);
     }
 
     .game-title {
-      font-size: clamp(2rem, 5vw, 2.9rem);
+      font-size: clamp(2.2rem, 5vw, 3rem);
       font-weight: 900;
-      letter-spacing: 3px;
-      background: linear-gradient(90deg, var(--neon-cyan), #ffffff, var(--neon-pink));
+      letter-spacing: 6px;
+      text-align: center;
+      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green), var(--neon-pink));
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      text-shadow: 0 0 25px rgba(0, 243, 255, 0.35);
-      margin-bottom: 4px;
     }
 
     .subtitle {
-      font-size: 13px;
-      color: #8ea8c3;
-      letter-spacing: 1.5px;
+      font-size: 11.5px;
+      color: #9bb5d1;
+      letter-spacing: 1.4px;
+      text-align: center;
       text-transform: uppercase;
-      margin-bottom: 18px;
-    }
-
-    .input-group {
       margin-bottom: 14px;
     }
 
     .nickname-input {
       width: 100%;
-      padding: 14px 16px;
+      padding: 12px 14px;
       border-radius: 12px;
-      border: 1.5px solid rgba(0, 243, 255, 0.4);
-      background: rgba(5, 10, 22, 0.9);
+      border: 1.5px solid rgba(0, 243, 255, 0.45);
+      background: rgba(5, 10, 22, 0.92);
       color: #fff;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       text-align: center;
       outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-
-    .nickname-input:focus {
-      border-color: var(--neon-cyan);
-      box-shadow: 0 0 16px rgba(0, 243, 255, 0.3);
+      margin-bottom: 10px;
     }
 
     .btn {
       width: 100%;
-      padding: 14px 18px;
-      border-radius: 12px;
+      padding: 12px 14px;
+      border-radius: 11px;
       border: none;
-      font-size: 15px;
+      font-size: 13.5px;
       font-weight: 800;
-      letter-spacing: 1px;
+      letter-spacing: 0.8px;
       cursor: pointer;
-      transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
       text-transform: uppercase;
-    }
-
-    .btn:hover {
-      transform: translateY(-2px);
-    }
-
-    .btn:active {
-      transform: translateY(0);
     }
 
     .btn-primary {
       background: linear-gradient(135deg, var(--neon-cyan), #0088ff);
       color: #030914;
-      box-shadow: 0 0 22px rgba(0, 243, 255, 0.45);
-      font-size: 17px;
-      margin-bottom: 10px;
+      font-size: 15.5px;
+      margin-bottom: 8px;
+      box-shadow: 0 0 20px rgba(0, 243, 255, 0.35);
     }
 
-    .btn-secondary-row {
+    .btn-row-3 {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 16px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
     }
 
     .btn-outline {
-      background: rgba(15, 25, 48, 0.9);
+      background: rgba(15, 25, 48, 0.92);
       color: var(--neon-cyan);
       border: 1.5px solid rgba(0, 243, 255, 0.4);
-      font-size: 12.5px;
-      padding: 11px 10px;
-    }
-
-    .btn-outline:hover {
-      border-color: var(--neon-cyan);
-      box-shadow: 0 0 14px rgba(0, 243, 255, 0.25);
-    }
-
-    .btn-pink {
-      background: linear-gradient(135deg, var(--neon-pink), #9d00ff);
-      color: #fff;
-      box-shadow: 0 0 18px rgba(255, 0, 127, 0.35);
+      font-size: 11.5px;
+      padding: 10px 8px;
     }
 
     .btn-green {
       background: linear-gradient(135deg, var(--neon-green), #00a86b);
       color: #03140c;
-      box-shadow: 0 0 18px rgba(0, 255, 136, 0.35);
     }
 
     .btn-danger {
       background: rgba(255, 45, 85, 0.16);
       border: 1px solid rgba(255, 45, 85, 0.5);
       color: #ff6b81;
-      font-size: 12px;
-      padding: 9px 12px;
+      font-size: 11px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 800;
     }
 
-    /* STATS & 12-CHAR ACCOUNT TRANSFER BOX */
-    .stats-panel {
-      background: rgba(5, 10, 22, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 14px;
-      padding: 14px;
-      text-align: left;
+    .box-section {
+      background: rgba(5, 10, 22, 0.84);
+      border: 1px solid rgba(0, 243, 255, 0.2);
+      border-radius: 12px;
+      padding: 11px;
+      margin-bottom: 10px;
+    }
+
+    .box-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--neon-cyan);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    select, input[type="text"], input[type="number"] {
+      background: rgba(10, 18, 36, 0.95);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 8px;
+      color: #fff;
+      font-size: 12px;
+      padding: 7px 9px;
+      outline: none;
+    }
+
+    .gradient-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    .color-picker-dot {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
     }
 
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
       text-align: center;
     }
 
     .stat-box {
       background: rgba(14, 24, 46, 0.85);
       border: 1px solid rgba(0, 243, 255, 0.18);
-      border-radius: 10px;
-      padding: 8px 4px;
+      border-radius: 8px;
+      padding: 6px 4px;
     }
 
     .stat-val {
-      font-size: 18px;
+      font-size: 15px;
       font-weight: 900;
       color: var(--neon-cyan);
     }
 
     .stat-lbl {
-      font-size: 10px;
+      font-size: 9.5px;
       color: #8ea8c3;
       text-transform: uppercase;
-      letter-spacing: 0.6px;
-    }
-
-    .transfer-row {
-      display: flex;
-      gap: 6px;
-      margin-top: 8px;
-    }
-
-    .code-input {
-      flex: 1;
-      background: rgba(10, 18, 36, 0.95);
-      border: 1px solid rgba(0, 243, 255, 0.3);
-      border-radius: 8px;
-      padding: 8px 10px;
-      color: var(--neon-amber);
-      font-family: monospace;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      outline: none;
     }
 
     .small-btn {
-      padding: 8px 11px;
+      padding: 7px 10px;
       border-radius: 8px;
-      border: 1px solid rgba(0, 243, 255, 0.4);
-      background: rgba(0, 243, 255, 0.14);
+      border: 1px solid rgba(0, 243, 255, 0.45);
+      background: rgba(0, 243, 255, 0.16);
       color: var(--neon-cyan);
       font-size: 11px;
       font-weight: 800;
@@ -279,31 +268,41 @@
     }
 
     .revealed-code-box {
-      margin-top: 8px;
-      padding: 8px 10px;
+      margin-top: 6px;
+      padding: 7px;
       border-radius: 8px;
-      background: rgba(255, 190, 11, 0.12);
+      background: rgba(255, 190, 11, 0.14);
       border: 1px dashed var(--neon-amber);
       color: var(--neon-amber);
       font-family: monospace;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
       text-align: center;
       letter-spacing: 2px;
       display: none;
     }
 
-    /* MODALS (QUICK PLAY / SERVER BROWSER, RULES, CONTROLS, MAP VOTE) */
+    .device-row, .friend-row, .alltime-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(10, 18, 36, 0.85);
+      margin-bottom: 5px;
+      font-size: 12px;
+    }
+
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 40;
-      background: rgba(3, 6, 14, 0.84);
+      z-index: 60;
+      background: rgba(3, 6, 14, 0.86);
       backdrop-filter: blur(6px);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 14px;
     }
 
     .modal-backdrop.active {
@@ -312,117 +311,80 @@
 
     .modal-box {
       width: 100%;
-      max-width: 620px;
+      max-width: 680px;
       max-height: 88vh;
       overflow-y: auto;
       background: var(--panel-bg);
       border: 1.5px solid var(--neon-cyan);
       border-radius: 18px;
-      padding: 22px;
-      box-shadow: 0 0 35px rgba(0, 243, 255, 0.25);
+      padding: 20px;
     }
 
     .modal-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-      padding-bottom: 10px;
+      padding-bottom: 8px;
     }
 
     .modal-title {
-      font-size: 19px;
+      font-size: 17px;
       font-weight: 900;
-      letter-spacing: 1px;
       color: var(--neon-cyan);
     }
 
     .close-btn {
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.12);
       border: none;
       color: #fff;
-      width: 32px;
-      height: 32px;
+      width: 30px;
+      height: 30px;
       border-radius: 8px;
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 900;
       cursor: pointer;
     }
 
     .rule-item {
-      background: rgba(8, 15, 32, 0.85);
+      background: rgba(8, 15, 32, 0.88);
       border-left: 3px solid var(--neon-cyan);
-      padding: 11px 14px;
+      padding: 10px 12px;
       border-radius: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     .rule-item h4 {
       color: var(--neon-cyan);
-      font-size: 14px;
-      margin-bottom: 4px;
+      font-size: 13.5px;
+      margin-bottom: 3px;
     }
 
     .rule-item p {
       color: #cbd8e8;
-      font-size: 13px;
-      line-height: 1.45;
-    }
-
-    /* SERVER BROWSER LIST */
-    .quick-actions-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-
-    .region-banner {
       font-size: 12.5px;
-      color: #9bb5d1;
-      margin-bottom: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      line-height: 1.4;
     }
 
     .server-card {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       background: rgba(8, 15, 32, 0.92);
       border: 1px solid rgba(0, 243, 255, 0.25);
-      border-radius: 12px;
-      padding: 10px 12px;
-      margin-bottom: 10px;
+      border-radius: 11px;
+      padding: 9px 11px;
+      margin-bottom: 7px;
     }
 
     .server-minimap {
-      width: 64px;
-      height: 64px;
-      border-radius: 8px;
+      width: 56px;
+      height: 56px;
+      border-radius: 7px;
       border: 1px solid rgba(255, 255, 255, 0.2);
       flex-shrink: 0;
-      background: #04070f;
-    }
-
-    .server-info {
-      flex: 1;
-      text-align: left;
-    }
-
-    .server-name {
-      font-weight: 800;
-      font-size: 14px;
-      color: #fff;
-    }
-
-    .server-meta {
-      font-size: 12px;
-      color: #8ea8c3;
-      margin-top: 3px;
     }
 
     /* IN-GAME HUD */
@@ -436,146 +398,147 @@
 
     .hud-top-left {
       position: absolute;
-      top: 14px;
-      left: 16px;
-      background: rgba(8, 14, 28, 0.82);
+      top: 12px;
+      left: 14px;
+      background: rgba(8, 14, 28, 0.86);
       border: 1px solid rgba(0, 243, 255, 0.28);
       border-radius: 12px;
-      padding: 10px 14px;
+      padding: 9px 12px;
       pointer-events: auto;
+    }
+
+    .hud-timer-center {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(8, 14, 28, 0.9);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 999px;
+      padding: 7px 18px;
+      font-weight: 900;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .winner-banner {
+      position: absolute;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, var(--neon-amber), var(--neon-pink));
+      color: #050811;
+      padding: 8px 20px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 15px;
+      display: none;
+      z-index: 30;
     }
 
     .hud-leaderboard {
       position: absolute;
-      top: 60px;
-      right: 16px;
-      width: 205px;
-      background: rgba(8, 14, 28, 0.82);
+      top: 56px;
+      right: 14px;
+      width: 235px;
+      max-height: 260px;
+      overflow-y: auto;
+      background: rgba(8, 14, 28, 0.86);
       border: 1px solid rgba(0, 243, 255, 0.25);
       border-radius: 12px;
-      padding: 10px 12px;
-      font-size: 12px;
-    }
-
-    .hud-leaderboard h4 {
-      color: var(--neon-cyan);
-      margin-bottom: 6px;
-      font-size: 12px;
-      letter-spacing: 1px;
+      padding: 9px 11px;
+      font-size: 11.5px;
+      pointer-events: auto;
     }
 
     .lb-row {
       display: flex;
       justify-content: space-between;
+      align-items: center;
       padding: 2px 0;
-      color: #dbe8f8;
+      gap: 4px;
     }
 
-    .hud-timer-center {
+    .chat-box {
       position: absolute;
-      top: 14px;
-      left: 50%;
-      transform: translateX(-50%);
+      bottom: 108px;
+      left: 14px;
+      width: 310px;
       background: rgba(8, 14, 28, 0.86);
-      border: 1px solid rgba(0, 243, 255, 0.35);
-      border-radius: 999px;
-      padding: 8px 20px;
-      font-weight: 900;
-      font-size: 15px;
-      letter-spacing: 1px;
-      color: #fff;
+      border: 1px solid rgba(0, 243, 255, 0.25);
+      border-radius: 12px;
+      padding: 8px;
+      pointer-events: auto;
     }
 
-    .spectate-banner {
-      position: absolute;
-      top: 66px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(255, 0, 127, 0.88);
-      color: #fff;
-      padding: 8px 18px;
-      border-radius: 999px;
-      font-weight: 800;
-      font-size: 13px;
-      display: none;
+    .chat-messages {
+      max-height: 92px;
+      overflow-y: auto;
+      font-size: 11.5px;
+      margin-bottom: 6px;
     }
 
-    /* ON-SCREEN TOUCH / MOUSE CONTROLS */
     .touch-controls {
       position: absolute;
-      bottom: 22px;
-      left: 22px;
-      right: 22px;
-      display: flex;
+      bottom: 18px;
+      left: 18px;
+      right: 18px;
+      display: none;
       justify-content: space-between;
       align-items: flex-end;
       pointer-events: none;
     }
 
+    .touch-controls.mobile-visible {
+      display: flex;
+    }
+
     .steer-pad {
       display: flex;
-      gap: 14px;
+      gap: 12px;
       pointer-events: auto;
     }
 
     .ctrl-btn {
-      width: 72px;
-      height: 72px;
+      width: 68px;
+      height: 68px;
       border-radius: 50%;
-      background: rgba(0, 243, 255, 0.16);
-      border: 2px solid rgba(0, 243, 255, 0.55);
+      background: rgba(0, 243, 255, 0.18);
+      border: 2px solid rgba(0, 243, 255, 0.6);
       color: #fff;
-      font-size: 24px;
+      font-size: 22px;
       font-weight: 900;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
+      pointer-events: auto;
       touch-action: none;
-      backdrop-filter: blur(4px);
-    }
-
-    .ctrl-btn:active, .ctrl-btn.pressed {
-      background: rgba(0, 243, 255, 0.45);
-      transform: scale(0.95);
     }
 
     .boost-btn {
-      width: 84px;
-      height: 84px;
+      width: 80px;
+      height: 80px;
       border-radius: 50%;
-      background: rgba(255, 0, 127, 0.22);
-      border: 2px solid rgba(255, 0, 127, 0.7);
+      background: rgba(255, 0, 127, 0.25);
+      border: 2px solid rgba(255, 0, 127, 0.75);
       color: #fff;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 900;
-      letter-spacing: 1px;
       pointer-events: auto;
-      cursor: pointer;
       touch-action: none;
     }
 
-    .boost-btn:active, .boost-btn.pressed {
-      background: rgba(255, 0, 127, 0.55);
-      transform: scale(0.95);
-    }
-
-    /* MAP VOTE OVERLAY */
     .vote-grid {
       display: grid;
       grid-template-columns: 1fr;
-      gap: 8px;
-      margin-top: 12px;
+      gap: 7px;
+      margin-top: 10px;
     }
 
     .vote-option {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      padding: 12px 14px;
+      padding: 11px 13px;
       border-radius: 10px;
-      background: rgba(10, 18, 36, 0.9);
-      border: 1.5px solid rgba(0, 243, 255, 0.3);
+      background: rgba(10, 18, 36, 0.92);
+      border: 1.5px solid rgba(0, 243, 255, 0.35);
       color: #fff;
       font-weight: 800;
       cursor: pointer;
@@ -583,21 +546,21 @@
 
     .vote-option.voted {
       border-color: var(--neon-green);
-      background: rgba(0, 255, 136, 0.16);
+      background: rgba(0, 255, 136, 0.2);
     }
 
     .toast-msg {
       position: fixed;
-      bottom: 20px;
+      bottom: 18px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(0, 243, 255, 0.95);
+      background: rgba(0, 243, 255, 0.96);
       color: #030914;
       font-weight: 800;
-      font-size: 13px;
-      padding: 10px 20px;
+      font-size: 12.5px;
+      padding: 9px 18px;
       border-radius: 999px;
-      z-index: 99;
+      z-index: 120;
       display: none;
     }
   </style>
@@ -606,95 +569,226 @@
 
   <canvas id="gameCanvas"></canvas>
 
-  <!-- GLOBAL TOP-RIGHT CONTROLS -->
   <div class="top-bar-global">
+    <div id="fpsBadge" class="pill-badge">⚡ FPS: --</div>
+    <div id="deviceBadge" class="pill-badge">💻 DEVICE: PC</div>
     <div id="pingBadge" class="pill-badge" style="display:none;">PING: -- ms</div>
     <button id="musicToggleBtn" class="pill-badge">🎵 MUSIC: ON</button>
   </div>
 
   <!-- HOME SCREEN -->
   <div id="homeScreen">
-    <div class="home-card">
-      <div class="game-title">NEON SERPENT</div>
-      <div class="subtitle">30-Player Cyber Arena • Anti-Zoom Fair Play</div>
+    <div class="home-layout">
+      <div class="home-card">
+        <div class="game-title">SNAKE</div>
+        <div class="subtitle">Global Slither Arena • Fair-View 1280×720</div>
 
-      <div class="input-group">
         <input
           type="text"
           id="nicknameInput"
           class="nickname-input"
           maxlength="16"
-          placeholder="Enter Nickname (or leave blank for Guest)"
+          placeholder="Unique Name (3-Mo Inactive Expiry)"
         />
-      </div>
 
-      <button id="quickPlayBtn" class="btn btn-primary">⚡ QUICK PLAY</button>
+        <button id="quickPlayBtn" class="btn btn-primary">⚡ QUICK PLAY (CLOSEST SERVER)</button>
 
-      <div class="btn-secondary-row">
-        <button id="openRulesBtn" class="btn btn-outline">📜 RULES</button>
-        <button id="openControlsBtn" class="btn btn-outline">🎮 HOW TO PLAY / CONTROLS</button>
-      </div>
+        <div class="btn-row-3">
+          <button id="openServersBtn" class="btn btn-outline">🌐 SERVERS</button>
+          <button id="openAddServerBtn" class="btn btn-outline">➕ ADD SERVER</button>
+          <button id="openRulesBtn" class="btn btn-outline">📜 RULES</button>
+        </div>
+        <div style="margin-bottom:10px;">
+          <button id="openControlsBtn" class="btn btn-outline">🎮 HOW TO PLAY / CONTROLS</button>
+        </div>
 
-      <!-- STATS & 12-CHARACTER ACCOUNT TRANSFER -->
-      <div class="stats-panel">
-        <div class="stats-grid">
-          <div class="stat-box">
-            <div id="statBestScore" class="stat-val">0</div>
-            <div class="stat-lbl">Best Score</div>
+        <!-- 60 SKINS + EFFECTS + UP TO 7 GRADIENT COLORS -->
+        <div class="box-section">
+          <div class="box-title">
+            <span>🎨 SNAKE SKIN & 7-COLOR GRADIENT</span>
+            <span id="skinEffectTag" style="color:#ffbe0b;">EFFECT: NONE</span>
           </div>
-          <div class="stat-box">
-            <div id="statTotalKills" class="stat-val">0</div>
-            <div class="stat-lbl">Total Kills</div>
+          <select id="skinPresetSelect" style="width:100%; margin-bottom:6px;"></select>
+          <select id="effectSelect" style="width:100%;">
+            <option value="none">Aura Effect: Standard</option>
+            <option value="fire">🔥 Flaming Skin (Fire Effect)</option>
+            <option value="frost">❄️ Cold Skin (Frost Effect)</option>
+            <option value="rainbow">🌈 Rainbow Wave Effect</option>
+          </select>
+          <div id="gradientPickers" class="gradient-row"></div>
+        </div>
+
+        <!-- STATS + 12-CHAR IMPORT/EXPORT + LIVE SYNC -->
+        <div class="box-section">
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div id="statBestScore" class="stat-val">0</div>
+              <div class="stat-lbl">Best</div>
+            </div>
+            <div class="stat-box">
+              <div id="statTotalKills" class="stat-val">0</div>
+              <div class="stat-lbl">Kills</div>
+            </div>
+            <div class="stat-box">
+              <div id="statFoodCollected" class="stat-val">0</div>
+              <div class="stat-lbl">Food</div>
+            </div>
+            <div class="stat-box">
+              <div id="statRoundWins" class="stat-val">0</div>
+              <div class="stat-lbl">Wins</div>
+            </div>
           </div>
-          <div class="stat-box">
-            <div id="statRoundWins" class="stat-val">0</div>
-            <div class="stat-lbl">Round Wins</div>
+
+          <button id="revealCodeBtn" class="small-btn" style="width:100%;">
+            🔑 REVEAL 12-CHAR CODE (STATS + FRIENDS)
+          </button>
+          <div id="revealedCodeBox" class="revealed-code-box"></div>
+
+          <div style="display:flex; gap:6px; margin-top:7px;">
+            <input type="text" id="importCodeInput" maxlength="12" placeholder="12-CHAR CODE" style="flex:1; font-family:monospace; color:#ffbe0b;" />
+            <button id="importCodeBtn" class="small-btn">IMPORT</button>
+            <button id="resetStatsBtn" class="btn-danger">RESET</button>
           </div>
         </div>
 
-        <button id="revealCodeBtn" class="small-btn" style="width:100%; padding:9px;">
-          🔑 REVEAL CHARACTER CODE
-        </button>
-        <div id="revealedCodeBox" class="revealed-code-box"></div>
+        <!-- DEVICE LIST (MAIN DEVICE CANNOT UNSYNC SELF; CAN UNSYNC UNKNOWN DEVICES) -->
+        <div class="box-section" style="margin-bottom:0;">
+          <div class="box-title">
+            <span>📱 DEVICES & SYNC</span>
+            <button id="setMainDeviceBtn" class="small-btn">MAKE THIS MAIN</button>
+          </div>
+          <div id="deviceListContainer"></div>
+        </div>
+      </div>
 
-        <div class="transfer-row">
-          <input
-            type="text"
-            id="importCodeInput"
-            class="code-input"
-            maxlength="12"
-            placeholder="ENTER 12-CHAR CODE"
-          />
-          <button id="importCodeBtn" class="small-btn">IMPORT</button>
-          <button id="resetStatsBtn" class="btn-danger">RESET STATS</button>
+      <!-- RIGHT COLUMN: FRIENDS, FRIEND PRIVATE SERVERS & TOP 500 ALL-TIME LEADERBOARD -->
+      <div>
+        <div class="side-card" style="margin-bottom:14px;">
+          <div class="box-title"><span>👥 FRIENDS (BY UNIQUE NAME)</span></div>
+          <div style="display:flex; gap:6px; margin-bottom:8px;">
+            <input type="text" id="friendNameInput" placeholder="Unique name..." style="flex:1;" />
+            <button id="addFriendBtn" class="small-btn">+ ADD</button>
+          </div>
+          <div id="friendsListContainer"></div>
+
+          <div class="box-title" style="margin-top:10px; color:#00ff88;">
+            <span>🔒 FRIEND PRIVATE SERVERS (JOIN OPEN)</span>
+          </div>
+          <div id="friendPrivateServersList">
+            <div style="font-size:11.5px; color:#8ea8c3;">No friend private servers with player joining open.</div>
+          </div>
+        </div>
+
+        <div class="side-card">
+          <div class="box-title" style="color:#ffbe0b;"><span>🏆 TOP 500 ALL-TIME LEADERBOARD</span></div>
+          <div style="font-size:11px; color:#8ea8c3; margin-bottom:8px;">All-Time Kills & Food Collected</div>
+          <div id="outerLeaderboardList" style="max-height:300px; overflow-y:auto;"></div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- QUICK PLAY / SERVER BROWSER MODAL -->
+  <!-- SERVERS MODAL -->
   <div id="serverModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-header">
-        <div class="modal-title">🌐 LIVE ARENA SERVERS</div>
+        <div class="modal-title">🌐 WORLDWIDE & DUPLICATE SERVERS</div>
         <button class="close-btn" data-close="serverModal">✕</button>
       </div>
 
-      <div class="quick-actions-grid">
-        <button id="joinRandomBtn" class="btn btn-primary" style="margin:0; font-size:13px;">
-          🎲 JOIN RANDOM LOBBY
-        </button>
-        <button id="autoLowPingBtn" class="btn btn-green" style="font-size:13px;">
-          🚀 AUTO LOW-PING SERVER
-        </button>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <button id="joinRandomBtn" class="btn btn-primary" style="margin:0; font-size:12px;">🎲 RANDOM SERVER</button>
+        <button id="autoLowPingBtn" class="btn btn-green" style="font-size:12px;">🚀 CLOSEST IP SERVER</button>
       </div>
 
-      <div class="region-banner">
-        <span>Your Region: <strong id="detectedRegionLabel" style="color:#00f3ff;">Canada</strong></span>
-        <button id="refreshServersBtn" class="small-btn">↻ REFRESH</button>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+        <button class="small-btn reg-btn" data-reg="ALL">ALL</button>
+        <button class="small-btn reg-btn" data-reg="Canada">CANADA (TORONTO)</button>
+        <button class="small-btn reg-btn" data-reg="United States">US (VIRGINIA, TX, CA...)</button>
+        <button class="small-btn reg-btn" data-reg="Asia">ASIA (JAPAN)</button>
+        <button class="small-btn reg-btn" data-reg="Europe">EUROPE</button>
+        <button class="small-btn reg-btn" data-reg="South America">SOUTH AMERICA</button>
+        <button class="small-btn reg-btn" data-reg="Oceania">OCEANIA</button>
+      </div>
+
+      <div style="display:flex; gap:6px; margin-bottom:10px;">
+        <input type="text" id="privateCodeJoinInput" maxlength="8" placeholder="8-char private code (e.g. ca123456)" style="flex:1;" />
+        <button id="joinPrivateCodeBtn" class="small-btn">JOIN PRIVATE</button>
       </div>
 
       <div id="serverListContainer"></div>
+    </div>
+  </div>
+
+  <!-- ADD SERVER MODAL -->
+  <div id="addServerModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title">➕ CREATE SERVER</div>
+        <button class="close-btn" data-close="addServerModal">✕</button>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <div>
+          <label style="font-size:11px; color:#9bb5d1;">Visibility</label>
+          <select id="newSrvVisibility" style="width:100%;">
+            <option value="public">Public Server (Shows on List, Up to 100 Players)</option>
+            <option value="private">Private Server (8-Char Code, Up to 50 Players)</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px; color:#9bb5d1;">Region</label>
+          <select id="newSrvRegion" style="width:100%;">
+            <option value="Canada">Canada (Toronto)</option>
+            <option value="United States">United States (Virginia)</option>
+            <option value="Asia">Asia (Japan)</option>
+            <option value="Europe">Europe</option>
+            <option value="South America">South America</option>
+            <option value="Oceania">Oceania</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="privateServerOptions" style="display:none; margin-bottom:10px;" class="box-section">
+        <label style="font-size:11px; color:#ffbe0b;">8-Char Code (Start with country ID e.g. ca123456, us123456, ja123456)</label>
+        <input type="text" id="newSrvCode" maxlength="8" placeholder="ca123456" style="width:100%; margin:5px 0 8px;" />
+        <label style="font-size:11px; color:#9bb5d1;">Private Join Mode</label>
+        <select id="newSrvJoinMode" style="width:100%; margin-top:4px; margin-bottom:8px;">
+          <option value="type_code">Type Code (Player joining active; visible to friended players)</option>
+          <option value="invite_friends">Invite Friends Only (Player joining off)</option>
+        </select>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div>
+            <label style="font-size:11px; color:#9bb5d1;">Bot Amount (0 to 10)</label>
+            <input type="number" id="newSrvBots" min="0" max="10" value="5" style="width:100%; margin-top:4px;" />
+          </div>
+          <div>
+            <label style="font-size:11px; color:#9bb5d1;">Max Players (2 to 50)</label>
+            <input type="number" id="newSrvMaxPlayers" min="2" max="50" value="50" style="width:100%; margin-top:4px;" />
+          </div>
+        </div>
+      </div>
+
+      <div id="hostModeBox" style="display:none; margin-bottom:10px;">
+        <label style="font-size:11px; color:#9bb5d1;">Private Host Mode</label>
+        <select id="newSrvHostMode" style="width:100%;">
+          <option value="online">Online Host (Everyone plays on their device)</option>
+          <option value="party">Party Host (TV Spectate every 10s, Host doesn't play)</option>
+        </select>
+      </div>
+
+      <div class="box-section">
+        <div class="box-title"><span>⚙️ SERVER MODIFICATIONS (PRIVATE SERVERS OR @NIKOY IN PUBLIC)</span></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px;">
+          <label><input type="checkbox" id="modNoKill" /> Cannot Kill Other Snakes</label>
+          <label><input type="checkbox" id="modExpand" /> Expand Boundaries (No Inner Barriers)</label>
+          <label><input type="checkbox" id="modUnknownColor" /> Unknown Colour (Own Colors Only)</label>
+          <label><input type="checkbox" id="modAllowTaunts" checked /> Allow Taunts</label>
+        </div>
+      </div>
+
+      <button id="createServerSubmitBtn" class="btn btn-green">🚀 LAUNCH SERVER</button>
     </div>
   </div>
 
@@ -702,64 +796,42 @@
   <div id="rulesModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-header">
-        <div class="modal-title">📜 ARENA RULES & FAIR PLAY</div>
+        <div class="modal-title">📜 SNAKE RULES BOOK</div>
         <button class="close-btn" data-close="rulesModal">✕</button>
       </div>
-
-      <div class="rule-item">
-        <h4>1. Glowing Kill Barriers & Arena Borders</h4>
-        <p>Every map features glowing laser/plasma kill barriers and a 3200×3200 outer perimeter wall. Touching any barrier or outer boundary eliminates your snake immediately. Food orbs never spawn inside or near barriers.</p>
-      </div>
-
-      <div class="rule-item">
-        <h4>2. Snake-on-Snake Body Collisions</h4>
-        <p>If your snake's head collides with another player's or bot's body segments, you are eliminated and drop glowing high-value energy orbs. You can safely cross over your own body.</p>
-      </div>
-
-      <div class="rule-item">
-        <h4>3. 5-Minute Rounds & End-of-Round Freeze</h4>
-        <p>Each competitive round runs for exactly 5 minutes. When the timer reaches 0:00, all snakes and bots freeze in place so no late eliminations occur while round results are tallied.</p>
-      </div>
-
-      <div class="rule-item">
-        <h4>4. 15-Second Live Map Voting</h4>
-        <p>During the 15-second intermission freeze, all players and bots vote on the next arena from 5 distinct maps (Cyber Laser Core, Plasma Reactor, Emerald Temple, Nebula Void, Solar Foundry).</p>
-      </div>
-
-      <div class="rule-item">
-        <h4>5. Anti-Zoom Fair-View Camera</h4>
-        <p>The arena renders through a locked 1280×720 virtual viewport scale. Zooming out your browser window only scales the HUD—every player on PC, mobile, or tablet sees the exact same field of view.</p>
-      </div>
+      <div class="rule-item"><h4>Boost Food, Plain Heads & Movement</h4><p>Boosting drops small 5-point food orbs. Snakes have plain heads with no eyes or face details and slither smoothly with WASD/Arrows.</p></div>
+      <div class="rule-item"><h4>Public & Private Servers</h4><p>Public servers have no single owner, support up to 100 players, and show bot counts (default 5). Private servers cap players at 50, allow up to 10 bots, and appear to friends when Type Code joining is active.</p></div>
+      <div class="rule-item"><h4>Rounds, Bells & @[Username] Won!</h4><p>Rounds last 5 minutes with custom start/end bells, a 15-second freeze + map vote, and @[Username] Won! for #1 at timer end.</p></div>
+      <div class="rule-item"><h4>Private Server Taunts & Host Controls</h4><p>In private servers, select a target from the private server player list and use Fling, Burn, Freeze (30s), Explode, or Scramble. Hosts can kick (1-day lock unless invited), change codes, and use Online or Party TV host mode (10s cycle).</p></div>
+      <div class="rule-item"><h4>Names, Sync & @Nikoy Powers</h4><p>Unique names expire after 3 months of inactivity. 12-char codes import stats & friends with live sync until Unsync (main device cannot unsync itself). @Nikoy can ban from public servers, toggle private mods in public rooms, and IP-ban (except if sharing @Nikoy's IP).</p></div>
     </div>
   </div>
 
-  <!-- HOW TO PLAY / CONTROLS MODAL -->
+  <!-- CONTROLS MODAL -->
   <div id="controlsModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-header">
-        <div class="modal-title">🎮 HOW TO PLAY & CONTROLS</div>
+        <div class="modal-title">🎮 CONTROLS & CHAT</div>
         <button class="close-btn" data-close="controlsModal">✕</button>
       </div>
+      <div class="rule-item"><h4>Keyboard & Mobile</h4><p>WASD or Arrow Keys to steer/slither, Space/Shift to boost. Mobile controls appear on touch and hide automatically on keypress.</p></div>
+      <div class="rule-item"><h4>Chat & Private Whisper</h4><p>Type in the arena chat box for room chat, or type <code>@Nikoy [message]</code> to send a private message.</p></div>
+    </div>
+  </div>
 
-      <div class="rule-item">
-        <h4>Objective & Boosting</h4>
-        <p>Collect glowing energy orbs to grow longer and climb the leaderboard. Boosting increases speed dramatically but consumes score over time—use it to cut off rivals!</p>
+  <!-- PROFILE MODAL -->
+  <div id="profileModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-header">
+        <div id="profileModalTitle" class="modal-title">👤 PROFILE</div>
+        <button class="close-btn" data-close="profileModal">✕</button>
       </div>
-
-      <div class="rule-item">
-        <h4>💻 PC / Keyboard Controls</h4>
-        <p><strong>Steer Left / Right:</strong> A / D or Left / Right Arrow Keys<br/>
-           <strong>Boost:</strong> Spacebar, Shift, W, or Up Arrow</p>
-      </div>
-
-      <div class="rule-item">
-        <h4>📱 Touch / On-Screen Controls</h4>
-        <p>Use the bottom-left <strong>◀ / ▶</strong> buttons to steer and the bottom-right <strong>BOOST</strong> button (works with both touchscreens and mouse clicks).</p>
-      </div>
-
-      <div class="rule-item">
-        <h4>🕹️ Gamepad / Controller Support</h4>
-        <p>Plug in any Xbox, PlayStation, or USB/Bluetooth controller: use <strong>Left Stick</strong> or <strong>D-Pad</strong> to steer, and <strong>A / Cross, RT, or RB</strong> to boost.</p>
+      <div id="profileModalBody" style="font-size:13px; margin-bottom:12px;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="profileAddFriendBtn" class="small-btn">➕ ADD FRIEND</button>
+        <button id="profileKickBtn" class="btn-danger">KICK (PRIV HOST)</button>
+        <button id="profilePubBanBtn" class="btn-danger">@NIKOY PUB BAN</button>
+        <button id="profileIpBanBtn" class="btn-danger">@NIKOY IP BAN</button>
       </div>
     </div>
   </div>
@@ -767,28 +839,55 @@
   <!-- IN-GAME HUD -->
   <div id="gameHud">
     <div class="hud-top-left">
-      <div style="font-size:12px; color:#8ea8c3;">
+      <div style="font-size:11.5px; color:#8ea8c3;">
         <span id="hudRoomLabel">PUBLIC-1</span> • <span id="hudMapLabel">Cyber Laser Core</span>
       </div>
-      <div style="font-size:16px; font-weight:900; color:#00f3ff; margin-top:2px;">
-        SCORE: <span id="hudScore">0</span> | KILLS: <span id="hudKills">0</span>
+      <div style="font-size:14px; font-weight:900; color:#00f3ff; margin-top:2px;">
+        SCORE: <span id="hudScore">0</span> | KILLS: <span id="hudKills">0</span> | FOOD: <span id="hudFood">0</span>
       </div>
-      <button id="leaveMatchBtn" class="small-btn" style="margin-top:6px; background:rgba(255,0,127,0.2); border-color:#ff007f; color:#ff85b3;">
-        ← LEAVE ARENA
-      </button>
+      <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+        <button id="leaveMatchBtn" class="small-btn">← LEAVE</button>
+        <button id="viewSrvProfileBtn" class="small-btn">🖥️ SERVER PROFILE</button>
+        <button id="switchSpecBtn" class="small-btn" style="display:none;">🎥 SWITCH SPECTATE</button>
+        <button id="changePrivCodeBtn" class="small-btn" style="display:none;">🔑 CHANGE CODE</button>
+      </div>
     </div>
 
-    <div id="hudTimer" class="hud-timer-center">05:00</div>
-    <div id="spectateBanner" class="spectate-banner">
-      SPECTATING • RESPAWNING IN <span id="respawnCountdown">5</span>s
+    <div id="hudTimer" class="hud-timer-center">
+      <div id="hudRoundClock">05:00</div>
+      <div id="hudRealTimeClock" style="font-size:10.5px; color:#9bb5d1;">--:--:--</div>
     </div>
+
+    <div id="winnerBanner" class="winner-banner"></div>
 
     <div class="hud-leaderboard">
-      <h4>TOP SERPENTS</h4>
+      <h4>TOP 500 SNAKES (CLICK FOR PROFILE)</h4>
       <div id="leaderboardList"></div>
+
+      <div id="tauntBar" style="margin-top:8px; border-top:1px solid rgba(255,255,255,0.12); padding-top:6px;">
+        <div style="font-size:10.5px; color:#ffbe0b; margin-bottom:4px;">PRIVATE SERVER TAUNT TARGET:</div>
+        <select id="tauntPlayerSelect" style="width:100%; margin-bottom:6px; font-size:11px;">
+          <option value="">Select player in private server...</option>
+        </select>
+        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+          <button class="small-btn taunt-btn" data-taunt="fling">Fling</button>
+          <button class="small-btn taunt-btn" data-taunt="burn">Burn</button>
+          <button class="small-btn taunt-btn" data-taunt="freeze">Freeze</button>
+          <button class="small-btn taunt-btn" data-taunt="explode">Explode</button>
+          <button class="small-btn taunt-btn" data-taunt="scramble">Scramble</button>
+        </div>
+      </div>
     </div>
 
-    <div class="touch-controls">
+    <div class="chat-box">
+      <div id="chatMessages" class="chat-messages"></div>
+      <div style="display:flex; gap:5px;">
+        <input type="text" id="chatInput" placeholder="Chat or @Nikoy [msg]..." style="flex:1; font-size:11.5px; padding:6px 8px;" />
+        <button id="chatSendBtn" class="small-btn">SEND</button>
+      </div>
+    </div>
+
+    <div id="touchControls" class="touch-controls">
       <div class="steer-pad">
         <button id="btnLeft" class="ctrl-btn">◀</button>
         <button id="btnRight" class="ctrl-btn">▶</button>
@@ -797,14 +896,14 @@
     </div>
   </div>
 
-  <!-- INTERMISSION MAP VOTING MODAL -->
+  <!-- MAP VOTE MODAL -->
   <div id="voteModal" class="modal-backdrop">
     <div class="modal-box" style="max-width:460px;">
       <div class="modal-header">
-        <div class="modal-title">🗳️ VOTE NEXT ARENA</div>
+        <div class="modal-title">🗳️ VOTE NEXT MAP</div>
         <div id="voteTimerBadge" style="color:#ffbe0b; font-weight:900;">15s</div>
       </div>
-      <p style="font-size:13px; color:#9bb5d1;">Round complete! All snakes are frozen. Pick the next map:</p>
+      <div id="voteWinnerNote" style="font-size:13px; color:#ffbe0b; font-weight:800; margin-bottom:6px;"></div>
       <div id="voteOptionsContainer" class="vote-grid"></div>
     </div>
   </div>
@@ -812,9 +911,6 @@
   <div id="toastMsg" class="toast-msg"></div>
 
   <script>
-    // ==========================================
-    // RENDER SERVER CONNECTION
-    // ==========================================
     const RENDER_SERVER_URL = 'https://snake-server-wf2i.onrender.com';
     const socket = io(RENDER_SERVER_URL, {
       transports: ['websocket', 'polling'],
@@ -824,15 +920,33 @@
     });
 
     // ==========================================
-    // PROCEDURAL WEB AUDIO SYNTH MUSIC
+    // EXTENDED ~50s MUSIC LOOP + CUSTOM BELL
     // ==========================================
-    class NeonSynthAudio {
+    class NeonAudioEngine {
       constructor() {
         this.ctx = null;
         this.enabled = true;
-        this.mode = 'HOME'; // 'HOME' or 'ARENA'
+        this.mode = 'HOME';
         this.step = 0;
         this.intervalId = null;
+
+        // 240 steps at 210ms per step ≈ 50.4 seconds
+        this.homeBass = [];
+        this.homeLead = [];
+        this.arenaBass = [];
+        this.arenaLead = [];
+
+        const hB = [130.81, 164.81, 196.0, 246.94, 146.83, 174.61, 220.0, 261.63];
+        const hL = [523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99, 987.77, 880.0];
+        const aB = [110.0, 130.81, 146.83, 164.81, 196.0, 164.81, 146.83, 130.81];
+        const aL = [440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 659.25, 783.99];
+
+        for (let i = 0; i < 240; i++) {
+          this.homeBass.push(hB[i % hB.length]);
+          this.homeLead.push(hL[(i + Math.floor(i / 24)) % hL.length]);
+          this.arenaBass.push(aB[i % aB.length]);
+          this.arenaLead.push(aL[(i + Math.floor(i / 20)) % aL.length]);
+        }
       }
 
       init() {
@@ -840,16 +954,14 @@
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           this.ctx = new AudioCtx();
         }
-        if (this.ctx.state === 'suspended') {
-          this.ctx.resume();
-        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
         if (!this.intervalId) {
-          this.intervalId = setInterval(() => this.tick(), 230);
+          this.intervalId = setInterval(() => this.tick(), 210);
         }
       }
 
-      setMode(newMode) {
-        this.mode = newMode;
+      setMode(m) {
+        this.mode = m;
         this.step = 0;
       }
 
@@ -859,333 +971,672 @@
         return this.enabled;
       }
 
-      tick() {
+      playTone(freq, type, dur, vol) {
         if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
         const now = this.ctx.currentTime;
-
-        const homeNotes = [130.81, 164.81, 196.0, 246.94, 196.0, 164.81, 146.83, 196.0];
-        const arenaNotes = [110.0, 110.0, 146.83, 164.81, 130.81, 130.81, 196.0, 164.81];
-        const scale = this.mode === 'ARENA' ? arenaNotes : homeNotes;
-        const freq = scale[this.step % scale.length];
-
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = this.mode === 'ARENA' ? 'sawtooth' : 'triangle';
+        osc.type = type;
         osc.frequency.setValueAtTime(freq, now);
-
-        gain.gain.setValueAtTime(0.035, now);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.2);
-
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.21);
+        osc.stop(now + dur + 0.01);
+      }
 
+      playCustomBell(isStart = true) {
+        this.init();
+        const freqs = isStart ? [587.33, 880.0, 1174.66] : [880.0, 659.25, 440.0];
+        freqs.forEach((f, i) => {
+          setTimeout(() => {
+            this.playTone(f, 'sine', 0.55, 0.16);
+            this.playTone(f * 2, 'triangle', 0.25, 0.06);
+          }, i * 110);
+        });
+      }
+
+      tick() {
+        if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+        const bArr = this.mode === 'ARENA' ? this.arenaBass : this.homeBass;
+        const lArr = this.mode === 'ARENA' ? this.arenaLead : this.homeLead;
+        const idx = this.step % 240;
+        this.playTone(bArr[idx], 'sawtooth', 0.19, 0.11);
+        this.playTone(lArr[idx], this.mode === 'ARENA' ? 'square' : 'triangle', 0.16, 0.075);
         this.step++;
       }
     }
 
-    const synth = new NeonSynthAudio();
-    document.addEventListener('pointerdown', () => synth.init(), { once: true });
-
-    const musicToggleBtn = document.getElementById('musicToggleBtn');
-    musicToggleBtn.addEventListener('click', () => {
-      const on = synth.toggle();
-      musicToggleBtn.textContent = on ? '🎵 MUSIC: ON' : '🔇 MUSIC: OFF';
+    const audio = new NeonAudioEngine();
+    document.addEventListener('pointerdown', () => audio.init(), { once: true });
+    document.getElementById('musicToggleBtn').addEventListener('click', () => {
+      const on = audio.toggle();
+      document.getElementById('musicToggleBtn').textContent = on ? '🎵 MUSIC: ON' : '🔇 MUSIC: OFF';
     });
 
     // ==========================================
-    // STATS & 12-CHARACTER ACCOUNT TRANSFER
+    // DEVICE DETECTION + KEYPRESS / TOUCH UI ADAPTATION
     // ==========================================
-    const STORAGE_KEY = 'neon_serpent_stats_v1';
-    let playerStats = {
+    let detectedDevice = 'PC';
+    function setMobileControlsVisible(show) {
+      const el = document.getElementById('touchControls');
+      if (!el) return;
+      el.classList.toggle('mobile-visible', Boolean(show));
+    }
+
+    function updateDeviceBadge() {
+      const hasGp = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).some(Boolean);
+      const isTouch = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      if (hasGp) detectedDevice = 'CONTROLLER';
+      else if (isTouch) detectedDevice = 'MOBILE';
+      else detectedDevice = 'PC';
+
+      const icon = detectedDevice === 'CONTROLLER' ? '🕹️' : detectedDevice === 'MOBILE' ? '📱' : '💻';
+      document.getElementById('deviceBadge').textContent = `${icon} DEVICE: ${detectedDevice}`;
+    }
+    updateDeviceBadge();
+
+    // ==========================================
+    // 60 SKINS + RAINBOW + FIRE + FROST + 7-COLOR GRADIENT
+    // ==========================================
+    const RAINBOW_7 = ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#0088ff', '#4b0082', '#9400d3'];
+    const SIXTY_SKINS = [];
+    for (let i = 0; i < 14; i++) {
+      SIXTY_SKINS.push({
+        id: `sk_${i + 1}`,
+        name: `${i < 7 ? 'Rainbow Split' : 'Neon Shade'} #${i + 1}`,
+        colors: [RAINBOW_7[i % 7]],
+        effect: i % 7 === 0 ? 'rainbow' : 'none'
+      });
+    }
+    for (let i = 14; i < 28; i++) {
+      SIXTY_SKINS.push({
+        id: `sk_${i + 1}`,
+        name: `Flame Serpent #${i - 13}`,
+        colors: ['#ff2a00', '#ff6a00', '#ffbe0b'],
+        effect: 'fire'
+      });
+    }
+    for (let i = 28; i < 42; i++) {
+      SIXTY_SKINS.push({
+        id: `sk_${i + 1}`,
+        name: `Frost Viper #${i - 27}`,
+        colors: ['#caf0f8', '#48cae4', '#0077b6'],
+        effect: 'frost'
+      });
+    }
+    for (let i = 42; i < 60; i++) {
+      SIXTY_SKINS.push({
+        id: `sk_${i + 1}`,
+        name: `Spectrum Coil #${i - 41}`,
+        colors: RAINBOW_7.map((_, idx) => RAINBOW_7[(idx + i) % 7]),
+        effect: i % 2 === 0 ? 'rainbow' : 'none'
+      });
+    }
+
+    let activeSkin = {
+      id: SIXTY_SKINS[0].id,
+      name: SIXTY_SKINS[0].name,
+      colors: [...SIXTY_SKINS[0].colors],
+      effect: SIXTY_SKINS[0].effect
+    };
+
+    const skinSelect = document.getElementById('skinPresetSelect');
+    SIXTY_SKINS.forEach((sk, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = `${idx + 1}. ${sk.name} (${sk.effect.toUpperCase()})`;
+      skinSelect.appendChild(opt);
+    });
+
+    const effectSelect = document.getElementById('effectSelect');
+    const gradPickersDiv = document.getElementById('gradientPickers');
+
+    function renderGradPickers() {
+      gradPickersDiv.innerHTML = '';
+      for (let i = 0; i < 7; i++) {
+        const dot = document.createElement('input');
+        dot.type = 'color';
+        dot.className = 'color-picker-dot';
+        dot.value = activeSkin.colors[i] || RAINBOW_7[i];
+        dot.addEventListener('input', () => {
+          const all = Array.from(gradPickersDiv.querySelectorAll('input[type="color"]'));
+          activeSkin.colors = all.map((p) => p.value);
+          activeSkin.id = 'custom_7';
+          activeSkin.name = 'Custom 7-Color Gradient';
+        });
+        gradPickersDiv.appendChild(dot);
+      }
+      document.getElementById('skinEffectTag').textContent = `EFFECT: ${activeSkin.effect.toUpperCase()}`;
+    }
+
+    skinSelect.addEventListener('change', (e) => {
+      const sk = SIXTY_SKINS[Number(e.target.value)] || SIXTY_SKINS[0];
+      activeSkin = { id: sk.id, name: sk.name, colors: [...sk.colors], effect: sk.effect };
+      effectSelect.value = activeSkin.effect;
+      renderGradPickers();
+    });
+
+    effectSelect.addEventListener('change', (e) => {
+      activeSkin.effect = e.target.value;
+      document.getElementById('skinEffectTag').textContent = `EFFECT: ${activeSkin.effect.toUpperCase()}`;
+    });
+    renderGradPickers();
+
+    // ==========================================
+    // STATS, 12-CHAR IMPORT/EXPORT, SYNC & FRIENDS
+    // ==========================================
+    const STORAGE_KEY = 'snake_state_v3';
+    const DEVICE_ID_KEY = 'snake_device_id_v1';
+    let thisDeviceId = localStorage.getItem(DEVICE_ID_KEY);
+    if (!thisDeviceId) {
+      thisDeviceId = `DEV-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+      localStorage.setItem(DEVICE_ID_KEY, thisDeviceId);
+    }
+
+    let appData = {
       bestScore: 0,
       totalKills: 0,
-      roundWins: 0
+      foodCollected: 0,
+      roundWins: 0,
+      friends: [],
+      synced: true,
+      mainDeviceId: thisDeviceId,
+      devices: [{ id: thisDeviceId, label: 'This Device' }]
     };
 
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (saved) playerStats = { ...playerStats, ...saved };
+      if (saved) appData = { ...appData, ...saved };
     } catch (e) {}
 
-    function saveStats() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(playerStats));
-      document.getElementById('statBestScore').textContent = playerStats.bestScore;
-      document.getElementById('statTotalKills').textContent = playerStats.totalKills;
-      document.getElementById('statRoundWins').textContent = playerStats.roundWins;
+    if (!appData.devices.some((d) => d.id === thisDeviceId)) {
+      appData.devices.push({ id: thisDeviceId, label: 'This Device' });
     }
-    saveStats();
+    if (!appData.mainDeviceId) appData.mainDeviceId = thisDeviceId;
+
+    function persistAndSync() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      document.getElementById('statBestScore').textContent = appData.bestScore;
+      document.getElementById('statTotalKills').textContent = appData.totalKills;
+      document.getElementById('statFoodCollected').textContent = appData.foodCollected;
+      document.getElementById('statRoundWins').textContent = appData.roundWins;
+      renderFriendsList();
+      renderDevicesList();
+
+      if (appData.synced) {
+        socket.emit('sync_profile', {
+          nickname: document.getElementById('nicknameInput').value.trim(),
+          stats: {
+            totalKills: appData.totalKills,
+            foodCollected: appData.foodCollected
+          },
+          friends: appData.friends
+        });
+      }
+    }
 
     function showToast(msg) {
       const t = document.getElementById('toastMsg');
       t.textContent = msg;
       t.style.display = 'block';
       clearTimeout(t._timer);
-      t._timer = setTimeout(() => {
-        t.style.display = 'none';
-      }, 2800);
+      t._timer = setTimeout(() => { t.style.display = 'none'; }, 3000);
     }
 
-    // Generate a fresh random 12-character transfer code encoding current stats every time
-    function generateTransferCode(stats) {
+    function generate12CharCode() {
       const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      const salt = Math.floor(Math.random() * 1024);
-      const payload = [
-        Math.min(99999, stats.bestScore),
-        Math.min(9999, stats.totalKills),
-        Math.min(999, stats.roundWins),
-        salt
-      ];
-      // Pack into 12-char base-32 string with random salt so each click produces a fresh 12-char code
-      let num =
-        BigInt(payload[3]) * 1000000000000n +
-        BigInt(payload[0]) * 10000000n +
-        BigInt(payload[1]) * 1000n +
-        BigInt(payload[2]);
+      const salt = Math.floor(Math.random() * 512);
+      const packed =
+        BigInt(salt) * 100000000000000n +
+        BigInt(Math.min(99999, appData.bestScore)) * 1000000000n +
+        BigInt(Math.min(9999, appData.totalKills)) * 1000000n +
+        BigInt(Math.min(99999, appData.foodCollected)) * 100n +
+        BigInt(Math.min(99, appData.roundWins));
 
+      let val = packed;
       let code = '';
       for (let i = 0; i < 12; i++) {
-        const rem = Number(num % 32n);
-        code = charset[rem] + code;
-        num = num / 32n;
+        code = charset[Number(val % 32n)] + code;
+        val = val / 32n;
       }
       return code;
     }
 
-    function decodeTransferCode(code) {
+    function decode12CharCode(code) {
       const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       const clean = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (clean.length !== 12) return null;
-      let num = 0n;
+      let val = 0n;
       for (let i = 0; i < 12; i++) {
         const idx = charset.indexOf(clean[i]);
         if (idx === -1) return null;
-        num = num * 32n + BigInt(idx);
+        val = val * 32n + BigInt(idx);
       }
-      const roundWins = Number(num % 1000n);
-      num /= 1000n;
-      const totalKills = Number(num % 10000n);
-      num /= 10000n;
-      const bestScore = Number(num % 100000n);
-      return { bestScore, totalKills, roundWins };
+      const roundWins = Number(val % 100n);
+      val /= 100n;
+      const foodCollected = Number(val % 100000n);
+      val /= 100000n;
+      const totalKills = Number(val % 10000n);
+      val /= 10000n;
+      const bestScore = Number(val % 100000n);
+      return { bestScore, totalKills, foodCollected, roundWins };
     }
 
     document.getElementById('revealCodeBtn').addEventListener('click', () => {
-      const freshCode = generateTransferCode(playerStats);
+      const code = generate12CharCode();
       const box = document.getElementById('revealedCodeBox');
-      box.textContent = freshCode;
+      box.textContent = code;
       box.style.display = 'block';
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(freshCode).catch(() => {});
-      }
-      showToast('Fresh 12-char transfer code generated & copied!');
+      if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
+      showToast('Fresh 12-char code generated!');
     });
 
     document.getElementById('importCodeBtn').addEventListener('click', () => {
       const raw = document.getElementById('importCodeInput').value;
-      const decoded = decodeTransferCode(raw);
+      const decoded = decode12CharCode(raw);
       if (!decoded) {
         showToast('Invalid 12-character code.');
         return;
       }
-      playerStats = decoded;
-      saveStats();
+      appData.bestScore = decoded.bestScore;
+      appData.totalKills = decoded.totalKills;
+      appData.foodCollected = decoded.foodCollected;
+      appData.roundWins = decoded.roundWins;
+      appData.synced = true;
+      const nickEl = document.getElementById('nicknameInput');
+      if (!nickEl.value.trim()) {
+        nickEl.value = `Synced-${Math.floor(100 + Math.random() * 899)}`;
+      }
       document.getElementById('importCodeInput').value = '';
-      showToast('Account stats restored!');
+      persistAndSync();
+      showToast('12-char stats & name imported and synced to main!');
     });
 
     document.getElementById('resetStatsBtn').addEventListener('click', () => {
-      playerStats = { bestScore: 0, totalKills: 0, roundWins: 0 };
-      saveStats();
+      appData.bestScore = 0;
+      appData.totalKills = 0;
+      appData.foodCollected = 0;
+      appData.roundWins = 0;
       document.getElementById('revealedCodeBox').style.display = 'none';
-      showToast('All stats reset to 0.');
+      persistAndSync();
+      showToast('Stats reset.');
     });
 
-    // ==========================================
-    // MODALS & NAVIGATION
-    // ==========================================
-    function openModal(id) {
-      document.getElementById(id).classList.add('active');
+    document.getElementById('setMainDeviceBtn').addEventListener('click', () => {
+      appData.mainDeviceId = thisDeviceId;
+      persistAndSync();
+      showToast('This device is now set as Main Device.');
+    });
+
+    function renderDevicesList() {
+      const el = document.getElementById('deviceListContainer');
+      el.innerHTML = appData.devices
+        .map((d) => {
+          const isMain = d.id === appData.mainDeviceId;
+          const isSelf = d.id === thisDeviceId;
+          const canUnsync = !(isMain && isSelf);
+          return `
+            <div class="device-row">
+              <span><strong>${d.id}</strong> ${isMain ? '(MAIN)' : ''} ${isSelf ? '[You]' : ''}</span>
+              ${
+                canUnsync
+                  ? `<button class="small-btn unsync-dev-btn" data-did="${d.id}">UNSYNC</button>`
+                  : `<span style="font-size:10.5px; color:#8ea8c3;">Main Locked</span>`
+              }
+            </div>`;
+        })
+        .join('');
+
+      el.querySelectorAll('.unsync-dev-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const did = btn.getAttribute('data-did');
+          if (did === appData.mainDeviceId && did === thisDeviceId) {
+            showToast('Main device cannot unsync itself.');
+            return;
+          }
+          appData.devices = appData.devices.filter((x) => x.id !== did);
+          if (did === thisDeviceId) appData.synced = false;
+          persistAndSync();
+          showToast('Unsynced device.');
+        });
+      });
     }
-    function closeModal(id) {
-      document.getElementById(id).classList.remove('active');
+
+    function addFriendByName(name) {
+      const clean = (name || '').trim().slice(0, 16);
+      if (!clean) return;
+      if (!appData.friends.includes(clean)) {
+        appData.friends.push(clean);
+        persistAndSync();
+      }
+      socket.emit('add_friend_by_name', { targetName: clean, friends: appData.friends });
     }
+
+    document.getElementById('addFriendBtn').addEventListener('click', () => {
+      const inp = document.getElementById('friendNameInput');
+      addFriendByName(inp.value);
+      inp.value = '';
+    });
+
+    function renderFriendsList() {
+      const el = document.getElementById('friendsListContainer');
+      if (!appData.friends.length) {
+        el.innerHTML = `<div style="font-size:11.5px; color:#8ea8c3;">No friends added yet.</div>`;
+        return;
+      }
+      el.innerHTML = appData.friends
+        .map(
+          (f) => `
+          <div class="friend-row">
+            <span>👤 ${f}</span>
+            <button class="small-btn inv-friend-btn" data-fname="${f}">INVITE</button>
+          </div>`
+        )
+        .join('');
+
+      el.querySelectorAll('.inv-friend-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          socket.emit('invite_friend_to_room', { friendName: btn.getAttribute('data-fname') });
+        });
+      });
+    }
+
+    function renderFriendPrivateServers(list = []) {
+      const el = document.getElementById('friendPrivateServersList');
+      if (!Array.isArray(list) || list.length === 0) {
+        el.innerHTML = `<div style="font-size:11.5px; color:#8ea8c3;">No friend private servers with player joining open.</div>`;
+        return;
+      }
+      el.innerHTML = list
+        .map(
+          (fs) => `
+          <div class="friend-row">
+            <span>🔒 <strong>${fs.id}</strong> (Host: ${fs.hostName}) • ${fs.humans}/${fs.maxHumans} • 🤖 ${fs.botCount}</span>
+            <button class="small-btn join-friend-srv-btn" data-sid="${fs.id}">JOIN</button>
+          </div>`
+        )
+        .join('');
+
+      el.querySelectorAll('.join-friend-srv-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          socket.emit('join_specific_room', {
+            roomId: btn.getAttribute('data-sid'),
+            nickname: getNick(),
+            skin: activeSkin,
+            stats: appData,
+            friends: appData.friends
+          });
+        });
+      });
+    }
+
+    function renderOuterLeaderboard(rows = []) {
+      const el = document.getElementById('outerLeaderboardList');
+      if (!rows || rows.length === 0) {
+        el.innerHTML = `<div style="font-size:11.5px; color:#8ea8c3;">No all-time records yet.</div>`;
+        return;
+      }
+      el.innerHTML = rows
+        .map(
+          (r, i) => `
+          <div class="alltime-row">
+            <span><strong>#${i + 1}</strong> ${r.name}</span>
+            <span style="color:#00f3ff; font-weight:800;">⚔️ ${r.allTimeKills} • 🍎 ${r.allTimeFood}</span>
+          </div>`
+        )
+        .join('');
+    }
+
+    persistAndSync();
+
+    // ==========================================
+    // MODALS, SERVERS & ADD SERVER
+    // ==========================================
+    function openModal(id) { document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 
     document.querySelectorAll('[data-close]').forEach((btn) => {
       btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
     });
 
+    document.getElementById('openServersBtn').addEventListener('click', () => {
+      openModal('serverModal');
+      renderServerList();
+      if (socket.connected) socket.emit('get_servers', { friends: appData.friends });
+    });
+
+    document.getElementById('openAddServerBtn').addEventListener('click', () => openModal('addServerModal'));
     document.getElementById('openRulesBtn').addEventListener('click', () => openModal('rulesModal'));
     document.getElementById('openControlsBtn').addEventListener('click', () => openModal('controlsModal'));
 
-    function getNicknameOrGuest() {
-      const input = document.getElementById('nicknameInput');
-      let val = (input.value || '').trim();
-      if (!val) {
-        val = `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
-        input.value = val;
+    document.getElementById('newSrvVisibility').addEventListener('change', (e) => {
+      const isPriv = e.target.value === 'private';
+      document.getElementById('privateServerOptions').style.display = isPriv ? 'block' : 'none';
+      document.getElementById('hostModeBox').style.display = isPriv ? 'block' : 'none';
+    });
+
+    function getNick() {
+      const el = document.getElementById('nicknameInput');
+      let v = (el.value || '').trim();
+      if (!v) {
+        v = `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+        el.value = v;
       }
-      return val;
+      return v;
     }
 
-    // ==========================================
-    // SERVER BROWSER & INSTANT QUICK PLAY
-    // ==========================================
-    let detectedCountry = 'Canada';
+    let selectedRegion = 'ALL';
     let cachedServers = [
-      {
-        id: 'PUBLIC-1',
-        country: 'Canada',
-        mapName: 'Cyber Laser Core',
-        mapIndex: 0,
-        mapTheme: {
-          bg: '#070b14',
-          border: '#00f3ff',
-          barrierColor: '#ff0055',
-          barriers: [
-            { x: 850, y: 700, w: 420, h: 36 },
-            { x: 1930, y: 700, w: 420, h: 36 },
-            { x: 1582, y: 1150, w: 36, h: 900 }
-          ]
-        },
-        humans: 0,
-        maxHumans: 30,
-        previewSnakes: []
-      }
+      { id: 'PUBLIC-1', region: 'Canada', location: 'Toronto, Canada', mapName: 'Cyber Laser Core', humans: 0, maxHumans: 100, botCount: 5, previewSnakes: [] },
+      { id: 'US-VA-1', region: 'United States', location: 'Virginia, United States', mapName: 'Cyber Laser Core', humans: 0, maxHumans: 100, botCount: 5, previewSnakes: [] },
+      { id: 'JP-TYO-1', region: 'Asia', location: 'Japan', mapName: 'Cyber Laser Core', humans: 0, maxHumans: 100, botCount: 5, previewSnakes: [] }
     ];
 
-    function renderServerList() {
-      document.getElementById('detectedRegionLabel').textContent = detectedCountry;
-      const container = document.getElementById('serverListContainer');
-      container.innerHTML = '';
+    document.querySelectorAll('.reg-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        selectedRegion = b.getAttribute('data-reg');
+        renderServerList();
+      });
+    });
 
-      cachedServers.forEach((srv) => {
+    function drawMiniMap(canvas, srv) {
+      const mctx = canvas.getContext('2d');
+      const th = srv.mapTheme || { bg: '#070b14', border: '#00f3ff', barrierColor: '#ff0055', barriers: [] };
+      const sc = 56 / 3200;
+      mctx.fillStyle = th.bg;
+      mctx.fillRect(0, 0, 56, 56);
+      mctx.strokeStyle = th.border;
+      mctx.lineWidth = 2;
+      mctx.strokeRect(1, 1, 54, 54);
+      mctx.fillStyle = th.barrierColor;
+      (th.barriers || []).forEach((b) => {
+        mctx.fillRect(b.x * sc, b.y * sc, Math.max(2, b.w * sc), Math.max(2, b.h * sc));
+      });
+      (srv.previewSnakes || []).forEach((s) => {
+        mctx.fillStyle = s.color || '#00f3ff';
+        mctx.beginPath();
+        mctx.arc(s.x * sc, s.y * sc, 2, 0, Math.PI * 2);
+        mctx.fill();
+      });
+    }
+
+    function renderServerList() {
+      const wrap = document.getElementById('serverListContainer');
+      wrap.innerHTML = '';
+      const list = cachedServers.filter((s) => selectedRegion === 'ALL' ? true : s.region === selectedRegion);
+      list.forEach((srv) => {
         const card = document.createElement('div');
         card.className = 'server-card';
 
-        const miniCanvas = document.createElement('canvas');
-        miniCanvas.width = 64;
-        miniCanvas.height = 64;
-        miniCanvas.className = 'server-minimap';
-        drawMiniMapPreview(miniCanvas, srv);
+        const mini = document.createElement('canvas');
+        mini.width = 56;
+        mini.height = 56;
+        mini.className = 'server-minimap';
+        drawMiniMap(mini, srv);
 
+        const botsVal = typeof srv.botCount === 'number' ? srv.botCount : 5;
         const info = document.createElement('div');
-        info.className = 'server-info';
+        info.style.flex = '1';
         info.innerHTML = `
-          <div class="server-name">${srv.id} • ${srv.country}</div>
-          <div class="server-meta">Map: ${srv.mapName} | Players: ${srv.humans}/${srv.maxHumans}</div>
+          <div style="font-weight:800; font-size:13px;">${srv.id} • ${srv.location}</div>
+          <div style="font-size:11.5px; color:#8ea8c3;">${srv.region} | ${srv.mapName} | 👥 ${srv.humans}/${srv.maxHumans} | 🤖 Bots: ${botsVal}</div>
         `;
 
         const joinBtn = document.createElement('button');
         joinBtn.className = 'small-btn';
         joinBtn.textContent = 'JOIN';
-        joinBtn.onclick = () => {
-          const nickname = getNicknameOrGuest();
+        joinBtn.addEventListener('click', () => {
           closeModal('serverModal');
-          socket.emit('join_specific_room', { roomId: srv.id, nickname });
-        };
+          socket.emit('join_specific_room', {
+            roomId: srv.id,
+            nickname: getNick(),
+            skin: activeSkin,
+            stats: appData,
+            friends: appData.friends
+          });
+        });
 
-        card.appendChild(miniCanvas);
+        card.appendChild(mini);
         card.appendChild(info);
         card.appendChild(joinBtn);
-        container.appendChild(card);
+        wrap.appendChild(card);
       });
     }
 
-    function drawMiniMapPreview(canvas, srv) {
-      const ctx = canvas.getContext('2d');
-      const theme = srv.mapTheme || { bg: '#070b14', border: '#00f3ff', barrierColor: '#ff0055', barriers: [] };
-      const scale = 64 / 3200;
-
-      ctx.fillStyle = theme.bg;
-      ctx.fillRect(0, 0, 64, 64);
-
-      ctx.strokeStyle = theme.border;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(1, 1, 62, 62);
-
-      ctx.fillStyle = theme.barrierColor;
-      (theme.barriers || []).forEach((b) => {
-        ctx.fillRect(b.x * scale, b.y * scale, Math.max(2, b.w * scale), Math.max(2, b.h * scale));
-      });
-
-      (srv.previewSnakes || []).forEach((s) => {
-        ctx.fillStyle = s.color || '#00f3ff';
-        ctx.beginPath();
-        ctx.arc(s.x * scale, s.y * scale, 2, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    }
-
-    // Clicking QUICK PLAY opens server picker popup immediately with pre-populated servers
     document.getElementById('quickPlayBtn').addEventListener('click', () => {
-      getNicknameOrGuest();
-      renderServerList();
-      openModal('serverModal');
-      if (socket.connected) {
-        socket.emit('get_servers');
-      }
-    });
-
-    document.getElementById('refreshServersBtn').addEventListener('click', () => {
-      socket.emit('get_servers');
-      showToast('Refreshing live servers...');
+      socket.emit('quick_play_closest', {
+        nickname: getNick(),
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      });
     });
 
     document.getElementById('joinRandomBtn').addEventListener('click', () => {
-      const nickname = getNicknameOrGuest();
       closeModal('serverModal');
-      socket.emit('join_random', { nickname });
+      socket.emit('join_random', {
+        nickname: getNick(),
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      });
     });
 
     document.getElementById('autoLowPingBtn').addEventListener('click', () => {
-      const nickname = getNicknameOrGuest();
       closeModal('serverModal');
-      socket.emit('join_low_ping', { nickname });
+      socket.emit('join_low_ping', {
+        nickname: getNick(),
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      });
     });
 
-    socket.on('welcome_info', (data) => {
-      if (data.country) detectedCountry = data.country;
-      if (Array.isArray(data.servers) && data.servers.length > 0) {
-        cachedServers = data.servers;
-      }
-      renderServerList();
+    document.getElementById('joinPrivateCodeBtn').addEventListener('click', () => {
+      const code = document.getElementById('privateCodeJoinInput').value.trim();
+      closeModal('serverModal');
+      socket.emit('join_private_by_code', {
+        code,
+        nickname: getNick(),
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      });
     });
 
-    socket.on('server_list', (data) => {
-      if (data.country) detectedCountry = data.country;
-      if (Array.isArray(data.servers) && data.servers.length > 0) {
-        cachedServers = data.servers;
-      }
-      renderServerList();
+    document.getElementById('createServerSubmitBtn').addEventListener('click', () => {
+      const isPrivate = document.getElementById('newSrvVisibility').value === 'private';
+      const payload = {
+        nickname: getNick(),
+        isPrivate,
+        privateCode: document.getElementById('newSrvCode').value.trim(),
+        joinMode: document.getElementById('newSrvJoinMode').value,
+        hostMode: document.getElementById('newSrvHostMode').value,
+        region: document.getElementById('newSrvRegion').value,
+        botCount: isPrivate ? Math.max(0, Math.min(10, Number(document.getElementById('newSrvBots').value) || 0)) : 5,
+        maxPlayers: isPrivate ? Math.max(2, Math.min(50, Number(document.getElementById('newSrvMaxPlayers').value) || 50)) : 100,
+        mods: {
+          noKillSnakes: document.getElementById('modNoKill').checked,
+          expandBoundaries: document.getElementById('modExpand').checked,
+          unknownColour: document.getElementById('modUnknownColor').checked,
+          allowTaunts: document.getElementById('modAllowTaunts').checked
+        },
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      };
+      closeModal('addServerModal');
+      socket.emit('create_server', payload);
     });
 
     // ==========================================
-    // GAME STATE, PING AUTO-SCALING & CONTROLS
+    // GAMEPLAY, PROFILES, CHAT, TAUNTS & MAP VOTE
     // ==========================================
     let inGame = false;
     let myPlayerId = null;
     let arenaSize = 3200;
     let allMaps = [];
     let currentGameState = null;
-    let highPingStrikes = 0;
-    let hasVotedThisRound = false;
+    let votedMapIndex = null;
+    let inspectedPlayerName = null;
+    let lastKnownFoodCount = 0;
 
-    socket.on('joined_room', (data) => {
+    socket.on('welcome_info', (d) => {
+      if (Array.isArray(d.servers) && d.servers.length) cachedServers = d.servers;
+      if (Array.isArray(d.friendServers)) renderFriendPrivateServers(d.friendServers);
+      if (Array.isArray(d.leaderboard)) renderOuterLeaderboard(d.leaderboard);
+      renderServerList();
+    });
+
+    socket.on('server_list', (d) => {
+      if (Array.isArray(d.servers) && d.servers.length) cachedServers = d.servers;
+      if (Array.isArray(d.friendServers)) renderFriendPrivateServers(d.friendServers);
+      if (Array.isArray(d.leaderboard)) renderOuterLeaderboard(d.leaderboard);
+      renderServerList();
+    });
+
+    socket.on('friend_servers_update', (list) => renderFriendPrivateServers(list));
+    socket.on('leaderboard_update', (rows) => renderOuterLeaderboard(rows));
+
+    socket.on('action_notice', (d) => {
+      if (d && d.message) showToast(d.message);
+    });
+
+    socket.on('kicked_from_server', (d) => {
+      showToast(d.message || 'Kicked from server.');
+      document.getElementById('leaveMatchBtn').click();
+    });
+
+    socket.on('server_invite_notification', (inv) => {
+      showToast(`Invited by ${inv.from} to ${inv.roomId} (Code: ${inv.privateCode || 'N/A'})`);
+    });
+
+    socket.on('joined_room', (d) => {
       inGame = true;
-      myPlayerId = data.playerId;
-      arenaSize = data.arenaSize || 3200;
-      allMaps = data.maps || [];
-      highPingStrikes = 0;
-      hasVotedThisRound = false;
+      myPlayerId = d.playerId;
+      arenaSize = d.arenaSize || 3200;
+      allMaps = d.maps || [];
+      votedMapIndex = null;
+      lastKnownFoodCount = 0;
 
+      document.getElementById('nicknameInput').value = d.nickname;
       document.getElementById('homeScreen').style.display = 'none';
       document.getElementById('gameHud').style.display = 'block';
       document.getElementById('pingBadge').style.display = 'block';
-      document.getElementById('hudRoomLabel').textContent = `${data.roomId} (${data.country})`;
-      document.getElementById('hudMapLabel').textContent = data.map.name;
-      synth.setMode('ARENA');
+      document.getElementById('hudRoomLabel').textContent = `${d.roomId} (${d.location})`;
+      document.getElementById('hudMapLabel').textContent = d.map.name;
+
+      // Public servers have no owner
+      const isPrivateHost = Boolean(d.isPrivate && d.hostSocketId === socket.id);
+      document.getElementById('switchSpecBtn').style.display = (isPrivateHost && d.hostMode === 'party') ? 'inline-block' : 'none';
+      document.getElementById('changePrivCodeBtn').style.display = isPrivateHost ? 'inline-block' : 'none';
+      document.getElementById('profileKickBtn').style.display = isPrivateHost ? 'inline-block' : 'none';
+      document.getElementById('tauntBar').style.display = d.isPrivate ? 'block' : 'none';
+
+      audio.setMode('ARENA');
+      audio.playCustomBell(true);
     });
 
     document.getElementById('leaveMatchBtn').addEventListener('click', () => {
@@ -1194,142 +1645,301 @@
       currentGameState = null;
       document.getElementById('gameHud').style.display = 'none';
       document.getElementById('pingBadge').style.display = 'none';
+      document.getElementById('winnerBanner').style.display = 'none';
       closeModal('voteModal');
       document.getElementById('homeScreen').style.display = 'flex';
-      synth.setMode('HOME');
-      socket.emit('get_servers');
+      audio.setMode('HOME');
+      socket.emit('get_servers', { friends: appData.friends });
     });
 
-    // Ping monitor & >230ms automatic regional scaling
+    document.getElementById('switchSpecBtn').addEventListener('click', () => {
+      socket.emit('party_switch_spectate');
+    });
+
+    document.getElementById('changePrivCodeBtn').addEventListener('click', () => {
+      const nextCode = prompt('Enter new 8-char code (e.g. ca123456, us123456, ja123456):');
+      if (nextCode) socket.emit('host_change_code', { newCode });
+    });
+
+    document.getElementById('viewSrvProfileBtn').addEventListener('click', () => {
+      if (!currentGameState) return;
+      socket.emit('view_server_profile', { roomId: currentGameState.roomId });
+    });
+
+    socket.on('server_profile_data', (sp) => {
+      const ownerLine = sp.isPrivate ? `Mode: ${sp.hostMode}\n` : 'Owner: None (Public Server)\n';
+      alert(
+        `Server: ${sp.id}\nLocation: ${sp.location} (${sp.region})\n${ownerLine}Map: ${sp.mapName}\nHumans: ${sp.humans}/${sp.maxHumans} | Bots: ${sp.bots}\nMods: NoKill=${sp.mods.noKillSnakes}, Expand=${sp.mods.expandBoundaries}, UnknownColor=${sp.mods.unknownColour}, Taunts=${sp.mods.allowTaunts}`
+      );
+    });
+
+    function openPlayerProfile(playerName) {
+      inspectedPlayerName = playerName;
+      socket.emit('view_player_profile', { targetName: playerName });
+    }
+
+    socket.on('player_profile_data', (p) => {
+      document.getElementById('profileModalTitle').textContent = `👤 ${p.name}`;
+      document.getElementById('profileModalBody').innerHTML = `
+        <div>Status: <strong>${p.isOnline ? 'Online' : 'Offline'}</strong></div>
+        <div>All-Time Kills: <strong>${p.allTimeKills}</strong></div>
+        <div>All-Time Food: <strong>${p.allTimeFood}</strong></div>
+      `;
+      openModal('profileModal');
+    });
+
+    document.getElementById('profileAddFriendBtn').addEventListener('click', () => {
+      if (inspectedPlayerName) addFriendByName(inspectedPlayerName);
+    });
+
+    document.getElementById('profileKickBtn').addEventListener('click', () => {
+      if (inspectedPlayerName) socket.emit('host_kick_player', { targetName: inspectedPlayerName });
+    });
+
+    document.getElementById('profilePubBanBtn').addEventListener('click', () => {
+      if (inspectedPlayerName) socket.emit('nikoy_ban_public', { targetName: inspectedPlayerName });
+    });
+
+    document.getElementById('profileIpBanBtn').addEventListener('click', () => {
+      if (inspectedPlayerName) socket.emit('nikoy_ip_ban', { targetName: inspectedPlayerName });
+    });
+
+    // Taunt selected player from private server player list
+    document.querySelectorAll('.taunt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!currentGameState || !currentGameState.isPrivate) {
+          showToast('Taunts are selected from the private server player list.');
+          return;
+        }
+        const targetId = document.getElementById('tauntPlayerSelect').value;
+        if (!targetId) {
+          showToast('Select a player from the private server list first.');
+          return;
+        }
+        socket.emit('trigger_taunt', {
+          targetId,
+          tauntType: btn.getAttribute('data-taunt')
+        });
+      });
+    });
+
+    function sendChatMessage() {
+      const inp = document.getElementById('chatInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      socket.emit('send_chat', { text: txt });
+      inp.value = '';
+    }
+    document.getElementById('chatSendBtn').addEventListener('click', sendChatMessage);
+    document.getElementById('chatInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendChatMessage();
+    });
+
+    socket.on('chat_message', (m) => {
+      const box = document.getElementById('chatMessages');
+      const div = document.createElement('div');
+      div.style.marginBottom = '3px';
+      div.style.color = m.privateMsg ? '#ffbe0b' : '#dbe8f8';
+      div.textContent = m.privateMsg
+        ? `[DM ${m.from} → ${m.to}]: ${m.text}`
+        : `[${m.from}]: ${m.text}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    });
+
     setInterval(() => {
-      if (!socket.connected) return;
-      socket.emit('ping_check', Date.now());
+      if (socket.connected) socket.emit('ping_check', Date.now());
     }, 3000);
 
-    socket.on('pong_check', (sentTime) => {
-      const ping = Date.now() - sentTime;
-      const badge = document.getElementById('pingBadge');
-      badge.textContent = `PING: ${ping} ms`;
-      badge.style.color = ping > 230 ? '#ff007f' : '#00f3ff';
-
-      if (inGame && ping > 230) {
-        highPingStrikes++;
-        if (highPingStrikes >= 3) {
-          highPingStrikes = 0;
-          showToast(`High ping (${ping}ms) detected — switching to regional low-ping server...`);
-          socket.emit('join_low_ping', { nickname: getNicknameOrGuest() });
-        }
-      } else {
-        highPingStrikes = 0;
-      }
+    socket.on('pong_check', (t) => {
+      const ping = Date.now() - t;
+      const b = document.getElementById('pingBadge');
+      b.textContent = `PING: ${ping} ms`;
+      b.style.color = ping > 230 ? '#ff007f' : '#00f3ff';
     });
 
-    socket.on('kill_credit', (data) => {
-      playerStats.totalKills += 1;
-      if (data.score > playerStats.bestScore) playerStats.bestScore = data.score;
-      saveStats();
-      showToast(`Eliminated ${data.victim}! (+100)`);
+    socket.on('kill_credit', (d) => {
+      appData.totalKills += 1;
+      if (d.score > appData.bestScore) appData.bestScore = d.score;
+      persistAndSync();
+      if (d.leaderboard) renderOuterLeaderboard(d.leaderboard);
+      showToast(`Eliminated ${d.victim}! (+100)`);
     });
 
-    socket.on('round_win', (data) => {
-      playerStats.roundWins += 1;
-      if (data.score > playerStats.bestScore) playerStats.bestScore = data.score;
-      saveStats();
-      showToast('🏆 ROUND VICTORY! +1 Round Win');
+    socket.on('round_win', (d) => {
+      appData.roundWins += 1;
+      if (d.score > appData.bestScore) appData.bestScore = d.score;
+      persistAndSync();
+      if (d.leaderboard) renderOuterLeaderboard(d.leaderboard);
     });
 
-    socket.on('round_started', (data) => {
-      hasVotedThisRound = false;
+    socket.on('round_started', (d) => {
+      votedMapIndex = null;
+      document.getElementById('winnerBanner').style.display = 'none';
       closeModal('voteModal');
-      document.getElementById('hudMapLabel').textContent = data.map.name;
-      showToast(`New Round: ${data.map.name}`);
+      document.getElementById('hudMapLabel').textContent = d.map.name;
+      audio.playCustomBell(true);
+      showToast(`Round Started: ${d.map.name}`);
     });
+
+    function syncVoteModal(state) {
+      const container = document.getElementById('voteOptionsContainer');
+      const mapsToShow = allMaps.length > 0 ? allMaps : MAPS_FALLBACK;
+      if (container.children.length !== mapsToShow.length) {
+        container.innerHTML = '';
+        mapsToShow.forEach((m, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'vote-option';
+          btn.innerHTML = `<span class="v-name">${m.name}</span><span class="v-count">0 VOTES</span>`;
+          btn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (votedMapIndex !== null) return;
+            votedMapIndex = idx;
+            socket.emit('cast_vote', { mapIndex: idx });
+            showToast(`Voted for ${m.name}!`);
+          });
+          container.appendChild(btn);
+        });
+      }
+      Array.from(container.children).forEach((btn, idx) => {
+        const cEl = btn.querySelector('.v-count');
+        if (cEl) cEl.textContent = `${state.votes[idx] || 0} VOTES`;
+        btn.classList.toggle('voted', votedMapIndex === idx);
+      });
+    }
+
+    const MAPS_FALLBACK = [
+      { name: 'Cyber Laser Core' },
+      { name: 'Plasma Reactor' },
+      { name: 'Emerald Temple' },
+      { name: 'Nebula Void' },
+      { name: 'Solar Foundry' }
+    ];
+
+    let lastPhase = 'PLAYING';
 
     socket.on('game_state', (state) => {
       currentGameState = state;
+      arenaSize = state.arenaSize || 3200;
       if (!inGame) return;
+
+      if (lastPhase === 'PLAYING' && state.phase === 'VOTING') {
+        audio.playCustomBell(false);
+      }
+      lastPhase = state.phase;
 
       const mins = String(Math.floor(state.timer / 60)).padStart(2, '0');
       const secs = String(state.timer % 60).padStart(2, '0');
-      document.getElementById('hudTimer').textContent = `${mins}:${secs}`;
+      document.getElementById('hudRoundClock').textContent = `${mins}:${secs}`;
+      const nowObj = new Date();
+      document.getElementById('hudRealTimeClock').textContent =
+        `${nowObj.toLocaleDateString()} • ${nowObj.toLocaleTimeString()}`;
       document.getElementById('hudMapLabel').textContent = state.map.name;
 
       const me = state.snakes.find((s) => s.id === myPlayerId);
       if (me) {
+        if (me.foodEaten > lastKnownFoodCount) {
+          const diff = me.foodEaten - lastKnownFoodCount;
+          lastKnownFoodCount = me.foodEaten;
+          appData.foodCollected += diff;
+          persistAndSync();
+        } else if (me.foodEaten === 0) {
+          lastKnownFoodCount = 0;
+        }
         document.getElementById('hudScore').textContent = me.score;
         document.getElementById('hudKills').textContent = me.kills;
-        if (me.score > playerStats.bestScore) {
-          playerStats.bestScore = me.score;
-          saveStats();
-        }
-
-        const specBanner = document.getElementById('spectateBanner');
-        if (!me.alive) {
-          specBanner.style.display = 'block';
-          document.getElementById('respawnCountdown').textContent = me.respawnTimer;
-        } else {
-          specBanner.style.display = 'none';
+        document.getElementById('hudFood').textContent = me.foodEaten;
+        if (me.score > appData.bestScore) {
+          appData.bestScore = me.score;
+          persistAndSync();
         }
       }
 
-      // Leaderboard
-      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 6);
+      // Update private server player selector for taunts
+      const tauntSel = document.getElementById('tauntPlayerSelect');
+      if (state.isPrivate) {
+        const prevVal = tauntSel.value;
+        const privPlayers = state.snakes.filter((s) => s.alive && s.id !== myPlayerId);
+        tauntSel.innerHTML =
+          `<option value="">Select player in private server...</option>` +
+          privPlayers.map((p) => `<option value="${p.id}">${p.name}${p.isBot ? ' (Bot)' : ''}</option>`).join('');
+        if (prevVal && privPlayers.some((p) => p.id === prevVal)) {
+          tauntSel.value = prevVal;
+        }
+      }
+
+      // Top 500 Snakes Leaderboard
+      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 500);
       const lbEl = document.getElementById('leaderboardList');
       lbEl.innerHTML = sorted
         .map(
-          (s, idx) =>
-            `<div class="lb-row" style="${s.id === myPlayerId ? 'color:#00f3ff;font-weight:800;' : ''}">
-              <span>${idx + 1}. ${s.name}</span>
-              <span>${s.score}</span>
-            </div>`
+          (s, idx) => `
+          <div class="lb-row" style="${s.id === myPlayerId ? 'color:#00f3ff;font-weight:800;' : ''}">
+            <span class="lb-name-click" data-pid="${s.id}" data-pname="${s.name}" style="cursor:pointer; text-decoration:underline;">
+              ${idx + 1}. ${s.name}
+            </span>
+            <span>${s.score}</span>
+          </div>`
         )
         .join('');
 
-      // Intermission Voting Modal
+      lbEl.querySelectorAll('.lb-name-click').forEach((el) => {
+        el.addEventListener('click', () => {
+          openPlayerProfile(el.getAttribute('data-pname'));
+        });
+      });
+
       if (state.phase === 'VOTING') {
+        const winBanner = document.getElementById('winnerBanner');
+        if (state.roundWinnerBanner) {
+          winBanner.textContent = state.roundWinnerBanner;
+          winBanner.style.display = 'block';
+          document.getElementById('voteWinnerNote').textContent = state.roundWinnerBanner;
+        }
         openModal('voteModal');
         document.getElementById('voteTimerBadge').textContent = `${state.timer}s`;
-        renderVoteOptions(state);
+        syncVoteModal(state);
       } else {
+        document.getElementById('winnerBanner').style.display = 'none';
         closeModal('voteModal');
       }
     });
 
-    function renderVoteOptions(state) {
-      const container = document.getElementById('voteOptionsContainer');
-      const mapsToShow = allMaps.length > 0 ? allMaps : [
-        { name: 'Cyber Laser Core' },
-        { name: 'Plasma Reactor' },
-        { name: 'Emerald Temple' },
-        { name: 'Nebula Void' },
-        { name: 'Solar Foundry' }
-      ];
-
-      container.innerHTML = '';
-      mapsToShow.forEach((m, idx) => {
-        const btn = document.createElement('button');
-        btn.className = 'vote-option';
-        btn.innerHTML = `<span>${m.name}</span><span>${state.votes[idx] || 0} VOTES</span>`;
-        btn.onclick = () => {
-          if (!hasVotedThisRound) {
-            hasVotedThisRound = true;
-            socket.emit('cast_vote', { mapIndex: idx });
-            showToast(`Voted for ${m.name}!`);
-          }
-        };
-        container.appendChild(btn);
-      });
-    }
-
     // ==========================================
-    // INPUT HANDLING (KEYBOARD, TOUCH/MOUSE, GAMEPAD)
+    // KEYBOARD + MOBILE TOUCH INPUTS
     // ==========================================
     const inputState = { left: false, right: false, boost: false };
+    let desiredHeading = null;
+
+    function normAngle(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
 
     window.addEventListener('keydown', (e) => {
-      if (['ArrowLeft', 'KeyA'].includes(e.code)) inputState.left = true;
-      if (['ArrowRight', 'KeyD'].includes(e.code)) inputState.right = true;
-      if (['Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'KeyW'].includes(e.code)) {
+      if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+      setMobileControlsVisible(false);
+      detectedDevice = 'PC';
+      updateDeviceBadge();
+
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        inputState.left = true;
+        desiredHeading = Math.PI;
+      }
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        inputState.right = true;
+        desiredHeading = 0;
+      }
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        desiredHeading = -Math.PI / 2;
+      }
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        desiredHeading = Math.PI / 2;
+      }
+      if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
         inputState.boost = true;
       }
     });
@@ -1337,68 +1947,53 @@
     window.addEventListener('keyup', (e) => {
       if (['ArrowLeft', 'KeyA'].includes(e.code)) inputState.left = false;
       if (['ArrowRight', 'KeyD'].includes(e.code)) inputState.right = false;
-      if (['Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'KeyW'].includes(e.code)) {
-        inputState.boost = false;
-      }
+      if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) inputState.boost = false;
     });
 
-    function bindHoldButton(el, key) {
-      const press = (e) => {
-        e.preventDefault();
+    window.addEventListener('touchstart', () => {
+      setMobileControlsVisible(true);
+      detectedDevice = 'MOBILE';
+      updateDeviceBadge();
+    }, { passive: true });
+
+    function bindHold(id, key) {
+      const el = document.getElementById(id);
+      const down = (ev) => {
+        ev.preventDefault();
+        desiredHeading = null;
         inputState[key] = true;
-        el.classList.add('pressed');
       };
-      const release = (e) => {
-        e.preventDefault();
+      const up = (ev) => {
+        ev.preventDefault();
         inputState[key] = false;
-        el.classList.remove('pressed');
       };
-      el.addEventListener('pointerdown', press);
-      el.addEventListener('pointerup', release);
-      el.addEventListener('pointerleave', release);
-      el.addEventListener('pointercancel', release);
+      el.addEventListener('pointerdown', down);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointerleave', up);
+      el.addEventListener('pointercancel', up);
     }
+    bindHold('btnLeft', 'left');
+    bindHold('btnRight', 'right');
+    bindHold('btnBoost', 'boost');
 
-    bindHoldButton(document.getElementById('btnLeft'), 'left');
-    bindHoldButton(document.getElementById('btnRight'), 'right');
-    bindHoldButton(document.getElementById('btnBoost'), 'boost');
-
-    function pollGamepadAndSendInput() {
-      if (!inGame) return;
-
-      let gpSteer = 0;
-      let gpBoost = false;
-
-      const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
-      for (const gp of gamepads) {
-        if (!gp) continue;
-        const axisX = gp.axes[0] || 0;
-        if (axisX < -0.25 || (gp.buttons[14] && gp.buttons[14].pressed)) gpSteer = -1;
-        else if (axisX > 0.25 || (gp.buttons[15] && gp.buttons[15].pressed)) gpSteer = 1;
-
-        if (
-          (gp.buttons[0] && gp.buttons[0].pressed) ||
-          (gp.buttons[5] && gp.buttons[5].pressed) ||
-          (gp.buttons[7] && gp.buttons[7].pressed)
-        ) {
-          gpBoost = true;
+    setInterval(() => {
+      if (!inGame || !currentGameState) return;
+      let steer = 0;
+      if (inputState.left && !inputState.right) steer = -1;
+      else if (inputState.right && !inputState.left) steer = 1;
+      else if (desiredHeading !== null) {
+        const me = currentGameState.snakes.find((s) => s.id === myPlayerId);
+        if (me && me.alive) {
+          const diff = normAngle(desiredHeading - me.angle);
+          if (Math.abs(diff) > 0.08) steer = diff > 0 ? 1 : -1;
+          else desiredHeading = null;
         }
       }
-
-      let steer = gpSteer;
-      if (steer === 0) {
-        if (inputState.left && !inputState.right) steer = -1;
-        else if (inputState.right && !inputState.left) steer = 1;
-      }
-
-      const boosting = inputState.boost || gpBoost;
-      socket.emit('player_input', { steer, boosting });
-    }
-
-    setInterval(pollGamepadAndSendInput, 33);
+      socket.emit('player_input', { steer, boosting: inputState.boost });
+    }, 33);
 
     // ==========================================
-    // ANTI-ZOOM FAIR-VIEW CAMERA RENDERER (LOCKED 1280x720 VIRTUAL VIEWPORT)
+    // FAIR-VIEW 1280x720 RENDERER + FPS + PLAIN SNAKE HEADS
     // ==========================================
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
@@ -1414,108 +2009,79 @@
 
     let camX = 1600;
     let camY = 1600;
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
 
     function renderLoop(timestamp) {
+      fpsFrames++;
+      if (timestamp - fpsLastSample >= 500) {
+        const fpsVal = Math.round((fpsFrames * 1000) / (timestamp - fpsLastSample));
+        document.getElementById('fpsBadge').textContent = `⚡ FPS: ${fpsVal}`;
+        fpsFrames = 0;
+        fpsLastSample = timestamp;
+      }
+
       ctx.save();
-
-      // Calculate fair-view scale so zooming browser out NEVER reveals extra map area
-      const scaleX = canvas.width / VIRTUAL_W;
-      const scaleY = canvas.height / VIRTUAL_H;
-      const fairScale = Math.max(scaleX, scaleY);
-
+      const fairScale = Math.max(canvas.width / VIRTUAL_W, canvas.height / VIRTUAL_H);
       ctx.scale(fairScale, fairScale);
       const viewW = canvas.width / fairScale;
       const viewH = canvas.height / fairScale;
 
       if (!inGame || !currentGameState) {
-        // Animated Neon Home Background
-        ctx.fillStyle = '#060913';
+        ctx.fillStyle = '#050811';
         ctx.fillRect(0, 0, viewW, viewH);
-
-        ctx.strokeStyle = 'rgba(0, 243, 255, 0.08)';
-        ctx.lineWidth = 1;
-        const offset = (timestamp * 0.03) % 60;
-        for (let x = -60 + offset; x < viewW; x += 60) {
-          ctx.beginPath();
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, viewH);
-          ctx.stroke();
-        }
-        for (let y = -60 + offset; y < viewH; y += 60) {
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(viewW, y);
-          ctx.stroke();
-        }
         ctx.restore();
         requestAnimationFrame(renderLoop);
         return;
       }
 
-      const state = currentGameState;
-      const map = state.map;
+      const st = currentGameState;
+      const map = st.map;
+      const me = st.snakes.find((s) => s.id === myPlayerId);
 
-      // Determine camera focus (self if alive, or spectate target)
-      const me = state.snakes.find((s) => s.id === myPlayerId);
-      let focusSnake = me && me.alive ? me : null;
-      if (!focusSnake && me && me.spectateTargetId) {
-        focusSnake = state.snakes.find((s) => s.id === me.spectateTargetId && s.alive);
+      let focus = null;
+      if (st.isPrivate && st.hostMode === 'party' && st.hostSocketId === socket.id) {
+        focus = st.snakes.find((s) => s.id === st.partySpectateId && s.alive) || st.snakes.find((s) => s.alive);
+      } else if (me && me.alive) {
+        focus = me;
+      } else if (me && me.spectateTargetId) {
+        focus = st.snakes.find((s) => s.id === me.spectateTargetId && s.alive);
       }
-      if (!focusSnake) {
-        focusSnake = state.snakes.find((s) => s.alive);
-      }
+      if (!focus) focus = st.snakes.find((s) => s.alive);
 
-      if (focusSnake) {
-        camX += (focusSnake.x - camX) * 0.18;
-        camY += (focusSnake.y - camY) * 0.18;
+      if (focus) {
+        camX += (focus.x - camX) * 0.18;
+        camY += (focus.y - camY) * 0.18;
       }
 
       ctx.fillStyle = map.bg;
       ctx.fillRect(0, 0, viewW, viewH);
-
       ctx.translate(viewW / 2 - camX, viewH / 2 - camY);
 
-      // Arena Grid
       ctx.strokeStyle = map.grid;
       ctx.lineWidth = 1.5;
       const gridStep = 100;
-      const startX = Math.max(0, Math.floor((camX - viewW / 2) / gridStep) * gridStep);
-      const endX = Math.min(arenaSize, camX + viewW / 2 + gridStep);
-      const startY = Math.max(0, Math.floor((camY - viewH / 2) / gridStep) * gridStep);
-      const endY = Math.min(arenaSize, camY + viewH / 2 + gridStep);
-
-      for (let x = startX; x <= endX; x += gridStep) {
-        ctx.beginPath();
-        ctx.moveTo(x, startY);
-        ctx.lineTo(x, endY);
-        ctx.stroke();
+      const sx = Math.max(0, Math.floor((camX - viewW / 2) / gridStep) * gridStep);
+      const ex = Math.min(arenaSize, camX + viewW / 2 + gridStep);
+      const sy = Math.max(0, Math.floor((camY - viewH / 2) / gridStep) * gridStep);
+      const ey = Math.min(arenaSize, camY + viewH / 2 + gridStep);
+      for (let x = sx; x <= ex; x += gridStep) {
+        ctx.beginPath(); ctx.moveTo(x, sy); ctx.lineTo(x, ey); ctx.stroke();
       }
-      for (let y = startY; y <= endY; y += gridStep) {
-        ctx.beginPath();
-        ctx.moveTo(startX, y);
-        ctx.lineTo(endX, y);
-        ctx.stroke();
+      for (let y = sy; y <= ey; y += gridStep) {
+        ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(ex, y); ctx.stroke();
       }
 
-      // Arena Outer Border
       ctx.strokeStyle = map.border;
       ctx.lineWidth = 10;
-      ctx.shadowColor = map.border;
-      ctx.shadowBlur = 18;
       ctx.strokeRect(0, 0, arenaSize, arenaSize);
-      ctx.shadowBlur = 0;
 
-      // Glowing Kill Barriers
-      for (const b of map.barriers) {
+      for (const b of map.barriers || []) {
         ctx.fillStyle = map.barrierColor;
-        ctx.shadowColor = map.barrierGlow;
-        ctx.shadowBlur = 20;
         ctx.fillRect(b.x, b.y, b.w, b.h);
       }
-      ctx.shadowBlur = 0;
 
-      // Food Orbs
-      for (const f of state.foods) {
+      for (const f of st.foods) {
         if (Math.abs(f.x - camX) > viewW * 0.65 || Math.abs(f.y - camY) > viewH * 0.65) continue;
         ctx.fillStyle = f.color;
         ctx.beginPath();
@@ -1523,38 +2089,55 @@
         ctx.fill();
       }
 
-      // Snakes
-      for (const s of state.snakes) {
-        if (!s.alive || !s.segments || s.segments.length === 0) continue;
+      for (const s of st.snakes) {
+        if (!s.alive && s.explosionAnimTimer > 0 && s.segments && s.segments[0]) {
+          const head = s.segments[0];
+          ctx.fillStyle = 'rgba(255, 110, 0, 0.75)';
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, (1.3 - s.explosionAnimTimer) * 70, 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
+        if (!s.alive || !s.segments || !s.segments.length) continue;
+
+        const hideOtherColors = Boolean(st.mods && st.mods.unknownColour && s.id !== myPlayerId);
+        const colors = hideOtherColors
+          ? ['#334155', '#1e293b']
+          : (s.skin && s.skin.colors && s.skin.colors.length ? s.skin.colors : ['#00f3ff', '#0077ff']);
+        const effect = hideOtherColors ? 'none' : ((s.skin && s.skin.effect) || 'none');
 
         for (let i = s.segments.length - 1; i >= 0; i--) {
           const seg = s.segments[i];
-          ctx.fillStyle = i % 2 === 0 ? s.skin.primary : s.skin.secondary;
-          if (s.boosting && i === 0) {
-            ctx.shadowColor = '#ffffff';
-            ctx.shadowBlur = 16;
+          let c = colors[i % colors.length];
+          if (effect === 'rainbow') {
+            c = RAINBOW_7[(i + Math.floor(timestamp / 90)) % RAINBOW_7.length];
           }
+          ctx.fillStyle = c;
           ctx.beginPath();
           ctx.arc(seg.x, seg.y, i === 0 ? 14 : 11, 0, Math.PI * 2);
           ctx.fill();
-          ctx.shadowBlur = 0;
+
+          if ((effect === 'fire' || s.burning) && i % 3 === 0) {
+            ctx.fillStyle = '#ff5500';
+            ctx.beginPath();
+            ctx.arc(seg.x, seg.y - 7, 3.3, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (effect === 'frost' && i % 3 === 0) {
+            ctx.fillStyle = '#e0fbfc';
+            ctx.beginPath();
+            ctx.arc(seg.x, seg.y + 7, 3.0, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
 
-        // Eyes on head
+        // Plain head with no eyes or facial features
         const head = s.segments[0];
-        const eyeOffset = 5;
-        const ex1 = head.x + Math.cos(s.angle - 0.6) * eyeOffset;
-        const ey1 = head.y + Math.sin(s.angle - 0.6) * eyeOffset;
-        const ex2 = head.x + Math.cos(s.angle + 0.6) * eyeOffset;
-        const ey2 = head.y + Math.sin(s.angle + 0.6) * eyeOffset;
+        if (s.frozen) {
+          ctx.strokeStyle = '#66f0ff';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(head.x - 16, head.y - 16, 32, 32);
+        }
 
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(ex1, ey1, 3.2, 0, Math.PI * 2);
-        ctx.arc(ex2, ey2, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Nickname Tag
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 13px Segoe UI, sans-serif';
         ctx.textAlign = 'center';
