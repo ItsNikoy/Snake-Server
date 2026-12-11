@@ -1,2039 +1,2016 @@
-const express = require('express');
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const { Server } = require('socket.io');
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SNAKE</title>
+  <script src="https://snake-server-wf2i.onrender.com/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --neon-cyan: #00f3ff;
+      --neon-pink: #ff007f;
+      --neon-green: #00ff88;
+      --neon-amber: #ffbe0b;
+      --bg-dark: #050811;
+      --panel-bg: rgba(10, 16, 32, 0.95);
+      --border-glow: rgba(0, 243, 255, 0.35);
+    }
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
-  },
-  pingInterval: 5000,
-  pingTimeout: 10000
-});
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
 
-app.use(express.static(__dirname));
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: #ffffff;
+    }
 
-app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', uptime: process.uptime() });
-});
+    canvas#gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
 
-const PORT = process.env.PORT || 3000;
-const DATA_FILE = path.join(__dirname, 'snake_accounts.json');
+    .top-bar-global {
+      position: fixed;
+      top: 12px;
+      right: 14px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
 
-const BASE_ARENA_SIZE = 3200;
-const EXPANDED_ARENA_SIZE = 4400;
-const TICK_RATE = 30;
-const DT = 1 / TICK_RATE;
-const ROUND_DURATION = 300;
-const INTERMISSION_DURATION = 15;
-const RESPAWN_COOLDOWN = 5;
-const MAX_PUBLIC_HUMANS = 50;
-const MAX_PRIVATE_HUMANS = 50;
-const PUBLIC_VISIBLE_BOTS = 5;
-const MAX_PRIVATE_BOTS = 10;
-const FOOD_TARGET = 280;
-const BARRIER_SAFE_MARGIN = 95;
-const SPAWN_BARRIER_CLEARANCE = 230;
-const PLAYER_TAUNT_COOLDOWN_MS = 60 * 1000;
-const FREEZE_DURATION_SEC = 8;
-const MAX_VOICE_PARTY_SIZE = 30;
-const MIN_VOICE_PARTY_SIZE = 2;
-const RAINBOW_SPECTRUM = ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#00e5ff', '#0066ff', '#9400d3'];
+    .pill-badge {
+      background: rgba(8, 14, 28, 0.92);
+      border: 1px solid var(--border-glow);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--neon-cyan);
+      cursor: pointer;
+    }
 
-const REGION_PREFIX_MAP = {
-  Canada: 'ca',
-  'United States': 'us',
-  Asia: 'jp',
-  Europe: 'de',
-  'South America': 'br',
-  Oceania: 'au'
-};
+    #homeScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      background: radial-gradient(circle at top, rgba(0, 243, 255, 0.14), rgba(4, 7, 15, 0.96) 75%);
+      backdrop-filter: blur(6px);
+      overflow-y: auto;
+    }
 
-const MAPS = [
-  {
-    id: 'cyber_laser',
-    name: 'Cyber Laser Core',
-    bg: '#070b14',
-    grid: '#10203a',
-    border: '#00f3ff',
-    barrierColor: '#ff0055',
-    barriers: [
-      { x: 850, y: 700, w: 420, h: 36 },
-      { x: 1930, y: 700, w: 420, h: 36 },
-      { x: 850, y: 2464, w: 420, h: 36 },
-      { x: 1930, y: 2464, w: 420, h: 36 },
-      { x: 1582, y: 1150, w: 36, h: 900 }
-    ]
-  },
-  {
-    id: 'plasma_reactor',
-    name: 'Plasma Reactor',
-    bg: '#0d0618',
-    grid: '#23113d',
-    border: '#b829ff',
-    barrierColor: '#ff9900',
-    barriers: [
-      { x: 1100, y: 1100, w: 320, h: 36 },
-      { x: 1780, y: 1100, w: 320, h: 36 },
-      { x: 1100, y: 2064, w: 320, h: 36 },
-      { x: 1780, y: 2064, w: 320, h: 36 },
-      { x: 750, y: 1400, w: 36, h: 400 },
-      { x: 2414, y: 1400, w: 36, h: 400 }
-    ]
-  },
-  {
-    id: 'emerald_temple',
-    name: 'Emerald Temple',
-    bg: '#04120c',
-    grid: '#0c2b1e',
-    border: '#00ff88',
-    barrierColor: '#ff3b30',
-    barriers: [
-      { x: 900, y: 900, w: 36, h: 550 },
-      { x: 2264, y: 900, w: 36, h: 550 },
-      { x: 900, y: 1750, w: 36, h: 550 },
-      { x: 2264, y: 1750, w: 36, h: 550 },
-      { x: 1350, y: 1582, w: 500, h: 36 }
-    ]
-  },
-  {
-    id: 'nebula_void',
-    name: 'Nebula Void',
-    bg: '#090919',
-    grid: '#181838',
-    border: '#5e72eb',
-    barrierColor: '#ff1e8a',
-    barriers: [
-      { x: 1200, y: 800, w: 800, h: 36 },
-      { x: 1200, y: 2364, w: 800, h: 36 },
-      { x: 800, y: 1200, w: 36, h: 800 },
-      { x: 2364, y: 1200, w: 36, h: 800 }
-    ]
-  },
-  {
-    id: 'solar_foundry',
-    name: 'Solar Foundry',
-    bg: '#140904',
-    grid: '#2e160a',
-    border: '#ff7b00',
-    barrierColor: '#00e5ff',
-    barriers: [
-      { x: 700, y: 1050, w: 550, h: 36 },
-      { x: 1950, y: 1050, w: 550, h: 36 },
-      { x: 700, y: 2114, w: 550, h: 36 },
-      { x: 1950, y: 2114, w: 550, h: 36 },
-      { x: 1450, y: 1450, w: 300, h: 36 },
-      { x: 1450, y: 1714, w: 300, h: 36 }
-    ]
-  }
-];
+    #homeScreen.hidden {
+      display: none;
+    }
 
-const INITIAL_SERVERS = [
-  { id: 'PUBLIC-1', region: 'Canada', countryCode: 'CA', location: 'Toronto, Canada', lat: 43.65, lon: -79.38 },
-  { id: 'US-VA-1', region: 'United States', countryCode: 'US', location: 'Virginia, United States', lat: 37.43, lon: -78.65 },
-  { id: 'US-TX-1', region: 'United States', countryCode: 'US', location: 'Texas, United States', lat: 31.0, lon: -99.0 },
-  { id: 'US-CA-1', region: 'United States', countryCode: 'US', location: 'California, United States', lat: 36.77, lon: -119.41 },
-  { id: 'JP-TYO-1', region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 },
-  { id: 'EU-DE-1', region: 'Europe', countryCode: 'DE', location: 'Germany', lat: 50.11, lon: 8.68 },
-  { id: 'BR-SAO-1', region: 'South America', countryCode: 'BR', location: 'Brazil', lat: -23.55, lon: -46.63 },
-  { id: 'AU-SYD-1', region: 'Oceania', countryCode: 'AU', location: 'Australia', lat: -33.86, lon: 151.2 }
-];
+    .home-layout {
+      width: 100%;
+      max-width: 1120px;
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
 
-const BOT_NAMES = ['Viper-X', 'NeonFang', 'CyberCoil', 'PulseByte', 'ZeroDrift', 'FluxScale', 'NovaVenom'];
+    @media (max-width: 880px) {
+      .home-layout {
+        grid-template-columns: 1fr;
+      }
+    }
 
-const accountProfiles = new Map(); // profileId -> account
-const nameRegistry = new Map();    // lowerUniqueName -> record
-const ipBannedSet = new Set();
-const publicBannedNames = new Set();
-const socketByName = new Map();    // lowerUniqueName -> socketId
-const nikoyIpAddresses = new Set();
-const playerTauntCooldowns = new Map();
-const voiceParties = new Map();
-const rooms = new Map();
+    .home-card, .side-card {
+      background: var(--panel-bg);
+      border: 1.5px solid var(--border-glow);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 0 32px rgba(0, 243, 255, 0.14);
+    }
 
-let saveQueued = false;
-function scheduleSaveData() {
-  if (saveQueued) return;
-  saveQueued = true;
-  setTimeout(() => {
-    saveQueued = false;
+    .game-title {
+      font-size: clamp(2.2rem, 5vw, 3rem);
+      font-weight: 900;
+      letter-spacing: 6px;
+      text-align: center;
+      margin-bottom: 12px;
+      background: linear-gradient(90deg, #ff0000, #ff7f00, #ffff00, #00ff00, #00e5ff, #0066ff, #9400d3);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .nick-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .nickname-input {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(0, 243, 255, 0.45);
+      background: rgba(5, 10, 22, 0.92);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 11px;
+      border: none;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--neon-cyan), #0088ff);
+      color: #030914;
+      font-size: 15px;
+      margin-bottom: 8px;
+      box-shadow: 0 0 20px rgba(0, 243, 255, 0.35);
+    }
+
+    .btn-row-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .btn-outline {
+      background: rgba(15, 25, 48, 0.92);
+      color: var(--neon-cyan);
+      border: 1.5px solid rgba(0, 243, 255, 0.4);
+      font-size: 12px;
+      padding: 10px 8px;
+    }
+
+    .box-section {
+      background: rgba(5, 10, 22, 0.86);
+      border: 1px solid rgba(0, 243, 255, 0.2);
+      border-radius: 12px;
+      padding: 11px;
+      margin-bottom: 10px;
+    }
+
+    .box-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--neon-cyan);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    select, input[type="text"] {
+      background: rgba(10, 18, 36, 0.95);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 8px;
+      color: #fff;
+      font-size: 12px;
+      padding: 7px 9px;
+      outline: none;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    .color-swatch {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .color-swatch.selected {
+      border-color: #ffffff;
+      box-shadow: 0 0 10px #ffffff;
+      transform: scale(1.1);
+    }
+
+    .rainbow-swatch {
+      background: linear-gradient(135deg, #ff0000, #ff7f00, #ffff00, #00ff00, #00e5ff, #0066ff, #9400d3);
+    }
+
+    .small-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 243, 255, 0.45);
+      background: rgba(0, 243, 255, 0.16);
+      color: var(--neon-cyan);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .small-btn.active {
+      background: rgba(0, 255, 136, 0.24);
+      border-color: var(--neon-green);
+      color: var(--neon-green);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      text-align: center;
+    }
+
+    .stat-box {
+      background: rgba(14, 24, 46, 0.85);
+      border: 1px solid rgba(0, 243, 255, 0.18);
+      border-radius: 8px;
+      padding: 8px 6px;
+    }
+
+    .stat-val {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--neon-cyan);
+    }
+
+    .stat-lbl {
+      font-size: 9.5px;
+      color: #8ea8c3;
+      text-transform: uppercase;
+    }
+
+    .list-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(10, 18, 36, 0.85);
+      margin-bottom: 5px;
+      font-size: 11.5px;
+    }
+
+    .clickable-name {
+      cursor: pointer;
+      text-decoration: underline;
+      text-decoration-color: rgba(0, 243, 255, 0.45);
+    }
+
+    .social-chat-log {
+      height: 110px;
+      overflow-y: auto;
+      background: rgba(6, 11, 24, 0.9);
+      border: 1px solid rgba(0, 243, 255, 0.15);
+      border-radius: 8px;
+      padding: 7px;
+      font-size: 11.5px;
+      margin-top: 6px;
+      margin-bottom: 6px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(3, 6, 14, 0.86);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .modal-backdrop.active {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 640px;
+      max-height: 80vh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--neon-cyan);
+      border-radius: 18px;
+      padding: 18px;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 8px;
+    }
+
+    .close-btn {
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #fff;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .server-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: rgba(8, 15, 32, 0.92);
+      border: 1px solid rgba(0, 243, 255, 0.25);
+      border-radius: 11px;
+      padding: 9px 12px;
+      margin-bottom: 7px;
+      font-size: 12px;
+    }
+
+    #gameHud {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      display: none;
+    }
+
+    #gameHud.active {
+      display: block;
+    }
+
+    .hud-top-left {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      background: rgba(8, 14, 28, 0.88);
+      border: 1px solid rgba(0, 243, 255, 0.28);
+      border-radius: 12px;
+      padding: 9px 12px;
+      pointer-events: auto;
+      font-size: 12px;
+      max-width: 310px;
+    }
+
+    .hud-timer-center {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(8, 14, 28, 0.9);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 999px;
+      padding: 7px 18px;
+      font-weight: 900;
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .hud-right-column {
+      position: absolute;
+      top: 56px;
+      right: 14px;
+      width: 265px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .hud-private-join {
+      background: rgba(8, 14, 28, 0.92);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 12px;
+      padding: 9px 11px;
+      font-size: 11.5px;
+    }
+
+    .hud-leaderboard {
+      max-height: 300px;
+      overflow-y: auto;
+      background: rgba(8, 14, 28, 0.88);
+      border: 1px solid rgba(0, 243, 255, 0.25);
+      border-radius: 12px;
+      padding: 9px 11px;
+      font-size: 11.5px;
+    }
+
+    .hud-social-dock {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      width: 320px;
+      max-width: calc(100vw - 28px);
+      background: rgba(8, 14, 28, 0.92);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      border-radius: 12px;
+      padding: 10px;
+      pointer-events: auto;
+      font-size: 11.5px;
+    }
+
+    .mic-riser-widget {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(10, 20, 42, 0.95);
+      border: 1px solid rgba(0, 255, 136, 0.45);
+      border-radius: 8px;
+      padding: 3px 7px;
+    }
+
+    .mic-riser-track {
+      position: relative;
+      width: 8px;
+      height: 22px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .mic-riser-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 15%;
+      background: linear-gradient(180deg, #00f3ff, #00ff88);
+      transition: height 60ms linear;
+    }
+
+    .chat-box {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      width: 380px;
+      max-width: calc(100vw - 28px);
+      background: rgba(8, 14, 28, 0.88);
+      border: 1px solid rgba(0, 243, 255, 0.28);
+      border-radius: 12px;
+      padding: 10px;
+      pointer-events: auto;
+    }
+
+    .chat-messages {
+      height: 125px;
+      overflow-y: auto;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+
+    .vote-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 360px;
+      max-width: calc(100vw - 28px);
+      background: var(--panel-bg);
+      border: 1.5px solid var(--neon-cyan);
+      border-radius: 16px;
+      padding: 16px;
+      z-index: 40;
+      display: none;
+      pointer-events: auto;
+    }
+
+    .vote-panel.active {
+      display: block;
+    }
+
+    .vote-option {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 12px;
+      margin-top: 7px;
+      border-radius: 10px;
+      background: rgba(10, 18, 36, 0.92);
+      border: 1.5px solid rgba(0, 243, 255, 0.35);
+      color: #fff;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .toast-msg {
+      position: fixed;
+      top: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 243, 255, 0.96);
+      color: #030914;
+      font-weight: 800;
+      font-size: 12.5px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      z-index: 120;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="top-bar-global">
+    <div class="pill-badge" id="pingBadge">Ping: -- ms</div>
+    <div class="pill-badge" id="distanceBadge">Distance: --</div>
+    <div class="pill-badge" id="regionBadge">Region: --</div>
+    <button class="pill-badge" type="button" id="musicBtn">Music: On</button>
+  </div>
+
+  <div id="homeScreen">
+    <div class="home-layout">
+      <div class="home-card">
+        <div class="game-title">SNAKE</div>
+
+        <div class="nick-row">
+          <input id="nickInput" class="nickname-input" type="text" maxlength="16" placeholder="Enter your nickname..." />
+          <button class="small-btn" type="button" id="saveNickBtn">Save</button>
+        </div>
+
+        <div class="btn-row-2">
+          <button class="btn btn-primary" id="quickPlayBtn" style="margin-bottom:0;">&#9889; Quick Play</button>
+          <button class="btn btn-outline" id="openServersBtn">Servers</button>
+        </div>
+
+        <div class="box-section">
+          <div class="box-title">
+            <span>Snake Colour</span>
+            <select id="effectSelect">
+              <option value="rainbow">Rainbow Effect</option>
+              <option value="fire">Fire Effect</option>
+              <option value="frost">Frost Effect</option>
+              <option value="none">No Effect</option>
+            </select>
+          </div>
+          <div class="color-row" id="colorSwatches">
+            <button type="button" class="color-swatch rainbow-swatch selected" data-color="rainbow" title="Rainbow"></button>
+            <button type="button" class="color-swatch" data-color="#ff2a55" style="background:#ff2a55;" title="Red"></button>
+            <button type="button" class="color-swatch" data-color="#ff7b00" style="background:#ff7b00;" title="Orange"></button>
+            <button type="button" class="color-swatch" data-color="#ffbe0b" style="background:#ffbe0b;" title="Yellow"></button>
+            <button type="button" class="color-swatch" data-color="#00ff88" style="background:#00ff88;" title="Green"></button>
+            <button type="button" class="color-swatch" data-color="#00e5ff" style="background:#00e5ff;" title="Cyan"></button>
+            <button type="button" class="color-swatch" data-color="#4d79ff" style="background:#4d79ff;" title="Blue"></button>
+            <button type="button" class="color-swatch" data-color="#b829ff" style="background:#b829ff;" title="Purple"></button>
+            <button type="button" class="color-swatch" data-color="#ff4dd2" style="background:#ff4dd2;" title="Pink"></button>
+          </div>
+        </div>
+
+        <div class="box-section">
+          <div class="box-title">
+            <span>Song</span>
+            <span id="nowPlayingLabel" style="color:#9bb5d1;">./music/song1.mp3</span>
+          </div>
+        </div>
+
+        <div class="box-section" style="margin-bottom:0;">
+          <div class="box-title"><span>Your Stats</span><span id="profileIdLabel">ACC-...</span></div>
+          <div class="stats-grid">
+            <div class="stat-box"><div class="stat-val" id="statBest">0</div><div class="stat-lbl">Points</div></div>
+            <div class="stat-box"><div class="stat-val" id="statKills">0</div><div class="stat-lbl">Kills</div></div>
+            <div class="stat-box"><div class="stat-val" id="statFood">0</div><div class="stat-lbl">Food</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-card">
+        <div class="box-section">
+          <div class="box-title">
+            <span>Friends</span>
+            <span style="display:flex;gap:4px;">
+              <input id="friendAddInput" type="text" maxlength="16" placeholder="Friend name..." style="width:110px;" />
+              <button class="small-btn" id="addFriendBtn">Add</button>
+            </span>
+          </div>
+          <div id="friendsListHome" style="max-height:110px;overflow-y:auto;"></div>
+        </div>
+
+        <div class="box-section">
+          <div class="box-title">
+            <span>Party (Friends Chat & VC)</span>
+            <span style="display:flex;gap:4px;">
+              <button class="small-btn" id="createPartyBtn">Start Party</button>
+              <button class="small-btn" id="vcToggleBtn">VC</button>
+            </span>
+          </div>
+          <div id="partyStatusHome" style="font-size:11.5px;color:#9bb5d1;">Not in a party</div>
+          <div class="social-chat-log" id="socialChatHome"></div>
+          <form id="socialChatFormHome" style="display:flex;gap:5px;">
+            <input id="socialChatInputHome" type="text" maxlength="220" placeholder="Chat with friends or party..." style="flex:1;" />
+            <button class="small-btn" type="submit">Send</button>
+          </form>
+        </div>
+
+        <div class="box-section" style="margin-bottom:0;">
+          <div class="box-title"><span>All-Time Leaderboard</span><span>Kills • Points • Food</span></div>
+          <div id="allTimeBoard" style="max-height:165px;overflow-y:auto;margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameHud">
+    <div class="hud-top-left">
+      <div id="hudRoomInfo">Room: --</div>
+      <div id="hudPlayerStats" style="margin-top:4px;color:#00f3ff;font-weight:800;">Points: 0 | Kills: 0</div>
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
+        <button class="small-btn" type="button" id="serverInfoBtn">Server Info</button>
+        <button class="small-btn" type="button" id="leaveRoomBtn">Leave</button>
+        <div class="mic-riser-widget" title="In-Game Voice Riser">
+          <button class="small-btn" type="button" id="hudMicBtn" style="padding:3px 7px;">&#127908; VC</button>
+          <div class="mic-riser-track">
+            <div class="mic-riser-fill" id="hudMicRiserFill"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-timer-center" id="hudTimer">PLAYING • 5:00</div>
+
+    <div class="hud-right-column">
+      <div class="hud-private-join">
+        <div style="font-weight:800;color:#00f3ff;margin-bottom:5px;">Join Private Server Code</div>
+        <div style="display:flex;gap:5px;">
+          <input id="hudPrivateCodeInput" type="text" maxlength="12" placeholder="Room code..." style="flex:1;min-width:0;" />
+          <button class="small-btn" type="button" id="hudJoinCodeBtn">Join</button>
+        </div>
+      </div>
+
+      <div class="hud-leaderboard">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:6px;">
+          <span style="font-weight:800;color:#00f3ff;">Leaderboard • Points</span>
+        </div>
+        <div id="liveLeaderboard"></div>
+      </div>
+    </div>
+
+    <div class="chat-box">
+      <div style="font-size:11px;font-weight:800;color:#00f3ff;margin-bottom:4px;">Room Chat</div>
+      <div class="chat-messages" id="chatMessages"></div>
+      <form id="chatForm" style="display:flex;gap:6px;">
+        <input id="chatInput" type="text" maxlength="220" placeholder="Room chat or @name msg..." style="flex:1;" />
+        <button class="small-btn" type="submit">Send</button>
+      </form>
+    </div>
+
+    <div class="hud-social-dock">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+        <b style="color:#00ff88;">Friends & Party</b>
+        <span style="display:flex;gap:4px;">
+          <button class="small-btn" id="inGamePartyBtn">Start Party</button>
+          <button class="small-btn" id="inGameVcBtn">VC</button>
+        </span>
+      </div>
+      <div id="partyStatusGame" style="color:#9bb5d1;margin-bottom:4px;">Not in a party</div>
+      <div class="social-chat-log" id="socialChatGame" style="height:82px;margin-top:0;"></div>
+      <form id="socialChatFormGame" style="display:flex;gap:5px;">
+        <input id="socialChatInputGame" type="text" maxlength="220" placeholder="Message friends/party..." style="flex:1;" />
+        <button class="small-btn" type="submit">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- In-Game Server Info Modal -->
+  <div class="modal-backdrop" id="serverInfoModal">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-header">
+        <div style="font-weight:900;color:#00f3ff;font-size:16px;">Server Info</div>
+        <button class="close-btn" id="closeServerInfoBtn">&times;</button>
+      </div>
+      <div id="serverInfoBody" style="font-size:12.5px;line-height:1.6;"></div>
+    </div>
+  </div>
+
+  <!-- Player Profile Modal -->
+  <div class="modal-backdrop" id="playerProfileModal">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-header">
+        <div style="font-weight:900;color:#00f3ff;font-size:16px;" id="profileModalTitle">Profile</div>
+        <button class="close-btn" id="closePlayerProfileBtn">&times;</button>
+      </div>
+      <div id="profileModalBody" style="font-size:12.5px;line-height:1.6;"></div>
+      <div id="profileModalActions" style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;"></div>
+    </div>
+  </div>
+
+  <!-- Servers List Modal -->
+  <div class="modal-backdrop" id="serversModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div style="font-weight:900;color:#00f3ff;font-size:16px;">Servers</div>
+        <button class="close-btn" id="closeServersBtn">&times;</button>
+      </div>
+      <div id="serversModalList"></div>
+    </div>
+  </div>
+
+  <!-- 13+ VC Confirmation Modal (shown only on the 1st of the month) -->
+  <div class="modal-backdrop" id="ageGateModal">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="modal-header">
+        <div style="font-weight:900;color:#00ff88;font-size:16px;">Voice Chat</div>
+        <button class="close-btn" id="closeAgeGateBtn">&times;</button>
+      </div>
+      <p style="font-size:13.5px;margin-bottom:14px;line-height:1.45;">Are you 13+?</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="small-btn" id="declineAgeBtn">No</button>
+        <button class="small-btn active" id="confirmAgeBtn">Yes, I am 13+</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Map Voting Panel -->
+  <div class="vote-panel" id="votePanel">
+    <div style="font-weight:900;color:#00f3ff;font-size:15px;">Vote Next Map</div>
+    <div id="voteOptions"></div>
+  </div>
+
+  <div class="toast-msg" id="toastMsg"></div>
+
+  <script>
+    const SERVER_URL = 'https://snake-server-wf2i.onrender.com';
+    const socket = io(SERVER_URL, {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000
+    });
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const RAINBOW = ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#00e5ff', '#0066ff', '#9400d3'];
+
+    const homeScreen = document.getElementById('homeScreen');
+    const gameHud = document.getElementById('gameHud');
+    const nickInput = document.getElementById('nickInput');
+    const effectSelect = document.getElementById('effectSelect');
+    const hudPrivateCodeInput = document.getElementById('hudPrivateCodeInput');
+    const pingBadge = document.getElementById('pingBadge');
+    const distanceBadge = document.getElementById('distanceBadge');
+    const regionBadge = document.getElementById('regionBadge');
+    const toastMsg = document.getElementById('toastMsg');
+    const votePanel = document.getElementById('votePanel');
+    const voteOptions = document.getElementById('voteOptions');
+    const chatMessages = document.getElementById('chatMessages');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+    const serversModal = document.getElementById('serversModal');
+    const serversModalList = document.getElementById('serversModalList');
+    const serverInfoModal = document.getElementById('serverInfoModal');
+    const playerProfileModal = document.getElementById('playerProfileModal');
+    const ageGateModal = document.getElementById('ageGateModal');
+
+    const STORAGE_KEYS = {
+      profileId: 'snake_profile_id_v1',
+      nick: 'snake_nick_v1',
+      savedNames: 'snake_saved_names_v1',
+      color: 'snake_color_v1',
+      effect: 'snake_effect_v1',
+      friends: 'snake_friends_v1',
+      vcConfirmedMonth: 'snake_vc_13plus_month_v1'
+    };
+
+    const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    const clientDeviceType = isMobileDevice ? 'Mobile' : 'Desktop';
+
+    let state = {
+      inGame: false,
+      playerId: null,
+      roomId: null,
+      arenaSize: 3200,
+      phase: 'PLAYING',
+      timer: 300,
+      map: { bg: '#070b14', grid: '#10203a', border: '#00f3ff', barrierColor: '#ff0055', barriers: [] },
+      maps: [],
+      votes: [0, 0, 0, 0, 0],
+      snakes: [],
+      foods: [],
+      servers: [],
+      allTimeLeaderboard: [],
+      friends: [],
+      partyId: null,
+      vcActive: false,
+      localStream: null,
+      audioCtx: null,
+      analyser: null,
+      peers: new Map(),
+      steer: 0,
+      boosting: false,
+      userCoords: null,
+      roomCoords: null,
+      pendingJoin: null,
+      mobileTouchTimer: 0
+    };
+
+    function showToast(text) {
+      toastMsg.textContent = text;
+      toastMsg.style.display = 'block';
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        toastMsg.style.display = 'none';
+      }, 3000);
+    }
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // ==========================================
+    // SINGLE ORIGINAL SONG ONLY (NO CYCLING)
+    // ==========================================
+    const ORIGINAL_SONG_SRC = './music/song1.mp3';
+    let musicEnabled = true;
+    const bgAudio = new Audio(ORIGINAL_SONG_SRC);
+    bgAudio.volume = 0.45;
+    bgAudio.loop = true;
+
+    function startOriginalSong() {
+      bgAudio.src = ORIGINAL_SONG_SRC;
+      document.getElementById('nowPlayingLabel').textContent = ORIGINAL_SONG_SRC;
+      if (musicEnabled) {
+        bgAudio.play().catch(() => {});
+      }
+    }
+
+    document.getElementById('musicBtn').addEventListener('click', () => {
+      musicEnabled = !musicEnabled;
+      document.getElementById('musicBtn').textContent = musicEnabled ? 'Music: On' : 'Music: Off';
+      if (musicEnabled) {
+        startOriginalSong();
+      } else {
+        bgAudio.pause();
+      }
+    });
+
+    document.addEventListener('pointerdown', () => {
+      if (musicEnabled && bgAudio.paused) {
+        startOriginalSong();
+      }
+    }, { once: true });
+
+    // ==========================================
+    // SAVE BUTTON APPENDS #1234 WHEN ALREADY SAVED
+    // ==========================================
+    let savedNamesSet = new Set();
     try {
-      const profilesObj = {};
-      for (const [pid, acc] of accountProfiles.entries()) {
-        profilesObj[pid] = acc;
+      const arr = JSON.parse(localStorage.getItem(STORAGE_KEYS.savedNames) || '[]');
+      if (Array.isArray(arr)) arr.forEach((n) => savedNamesSet.add(String(n).toLowerCase()));
+    } catch (_) {
+      savedNamesSet = new Set();
+    }
+
+    function saveNicknameWithRule() {
+      let val = (nickInput.value || '').trim();
+      if (!val) return;
+      const lower = val.toLowerCase();
+      if (savedNamesSet.has(lower)) {
+        const base = val.replace(/#\d+$/, '').slice(0, 11);
+        val = `${base}#1234`;
       }
-      const namesObj = {};
-      for (const [key, entry] of nameRegistry.entries()) {
-        namesObj[key] = {
-          ...entry,
-          friends: Array.from(entry.friends || []),
-          invitedRooms: Array.from(entry.invitedRooms || [])
-        };
+      nickInput.value = val;
+      savedNamesSet.add(val.toLowerCase());
+      localStorage.setItem(STORAGE_KEYS.savedNames, JSON.stringify(Array.from(savedNamesSet)));
+      localStorage.setItem(STORAGE_KEYS.nick, val);
+      syncProfileToServer();
+      showToast(`Saved name: ${val}`);
+    }
+
+    document.getElementById('saveNickBtn').addEventListener('click', saveNicknameWithRule);
+
+    // ==========================================
+    // SERVER DISTANCE CALCULATION
+    // ==========================================
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const toRad = (v) => (v * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function getDistanceToServerKm(srv) {
+      if (!state.userCoords || typeof srv.lat !== 'number' || typeof srv.lon !== 'number') return null;
+      return haversineKm(state.userCoords.lat, state.userCoords.lon, srv.lat, srv.lon);
+    }
+
+    function updateDistanceDisplay() {
+      const target = state.roomCoords || (state.servers && state.servers[0]);
+      if (!state.userCoords || !target || typeof target.lat !== 'number' || typeof target.lon !== 'number') {
+        distanceBadge.textContent = 'Distance: --';
+        return;
       }
-      fs.writeFileSync(
-        DATA_FILE,
-        JSON.stringify(
-          {
-            profiles: profilesObj,
-            names: namesObj,
-            publicBannedNames: Array.from(publicBannedNames),
-            ipBannedSet: Array.from(ipBannedSet)
-          },
-          null,
-          2
-        ),
-        'utf8'
+      const km = haversineKm(state.userCoords.lat, state.userCoords.lon, target.lat, target.lon);
+      distanceBadge.textContent = `Distance: ${Math.round(km).toLocaleString()} km`;
+    }
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.userCoords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+          updateDistanceDisplay();
+          renderServersModal();
+        },
+        () => {}
       );
-    } catch (err) {
-      console.error('Failed saving account data:', err.message);
     }
-  }, 400);
-}
 
-function loadPersistedData() {
-  try {
-    if (!fs.existsSync(DATA_FILE)) return;
-    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    if (raw.profiles) {
-      for (const [pid, acc] of Object.entries(raw.profiles)) {
-        accountProfiles.set(pid, acc);
+    // ==========================================
+    // PLAYER PROFILE MODAL (DEVICE TYPE, BOT RULE, ACCEPT/REMOVE FRIEND, INVITE PARTY)
+    // ==========================================
+    function isBotEntity(name, explicitIsBot) {
+      if (explicitIsBot === true || String(name || '').trim().toLowerCase() === 'bot') return true;
+      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
+      return Boolean(liveSnake && liveSnake.isBot);
+    }
+
+    function resolveDeviceLabelForPlayer(name, explicitDevice, explicitIsBot) {
+      if (isBotEntity(name, explicitIsBot)) return 'Bot';
+      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
+      if (explicitDevice) return explicitDevice;
+      if (liveSnake && liveSnake.deviceType) return liveSnake.deviceType;
+      return clientDeviceType;
+    }
+
+    function isAlreadyFriend(name) {
+      const clean = String(name || '').trim().toLowerCase();
+      return state.friends.some((f) => String(f).toLowerCase() === clean);
+    }
+
+    function addFriendLocalAndServer(name) {
+      const clean = (name || '').trim();
+      if (!clean || isBotEntity(clean)) {
+        showToast('Bots cannot be added as friends');
+        return;
+      }
+      if (!isAlreadyFriend(clean)) {
+        state.friends.push(clean);
+        localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
+      }
+      socket.emit('add_friend_by_name', { targetName: clean });
+      syncProfileToServer();
+      renderFriends();
+    }
+
+    function removeFriendLocalAndServer(name) {
+      const clean = (name || '').trim().toLowerCase();
+      state.friends = state.friends.filter((f) => String(f).toLowerCase() !== clean);
+      localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
+      socket.emit('remove_friend_by_name', { targetName: name });
+      syncProfileToServer();
+      renderFriends();
+    }
+
+    function renderProfileModalActions(playerName, isBotPlayer) {
+      const actionsEl = document.getElementById('profileModalActions');
+      actionsEl.innerHTML = '';
+      const myName = (nickInput.value || '').trim().toLowerCase();
+      if (!playerName || playerName.toLowerCase() === myName) return;
+
+      if (isBotPlayer) {
+        const note = document.createElement('span');
+        note.style.color = '#9bb5d1';
+        note.style.fontSize = '11.5px';
+        note.textContent = 'Bots cannot be added as friends.';
+        actionsEl.appendChild(note);
+        return;
+      }
+
+      const friendBtn = document.createElement('button');
+      friendBtn.className = 'small-btn';
+      const already = isAlreadyFriend(playerName);
+      friendBtn.textContent = already ? 'Remove Friend' : 'Accept Friend';
+      friendBtn.onclick = () => {
+        if (isAlreadyFriend(playerName)) {
+          removeFriendLocalAndServer(playerName);
+          showToast(`Removed ${playerName}`);
+        } else {
+          addFriendLocalAndServer(playerName);
+          showToast(`Friends with ${playerName}`);
+        }
+        renderProfileModalActions(playerName, false);
+      };
+      actionsEl.appendChild(friendBtn);
+
+      if (isAlreadyFriend(playerName)) {
+        const inviteBtn = document.createElement('button');
+        inviteBtn.className = 'small-btn active';
+        inviteBtn.textContent = 'Invite to Party';
+        inviteBtn.onclick = () => {
+          if (!state.partyId) {
+            socket.emit('create_voice_party', { partySize: 30 });
+          }
+          socket.emit('invite_friend_to_party', { targetName: playerName, partyId: state.partyId });
+          showToast(`Invited ${playerName} to party`);
+        };
+        actionsEl.appendChild(inviteBtn);
       }
     }
-    if (raw.names) {
-      for (const [key, entry] of Object.entries(raw.names)) {
-        nameRegistry.set(key, {
-          ...entry,
-          friends: new Set(entry.friends || []),
-          invitedRooms: new Set(entry.invitedRooms || [])
-        });
+
+    function openPlayerProfileModal(name, statsObj) {
+      const clean = (name || '').trim();
+      if (!clean) return;
+      const found =
+        statsObj ||
+        state.allTimeLeaderboard.find((r) => r.name.toLowerCase() === clean.toLowerCase()) ||
+        state.snakes.find((s) => s.name.toLowerCase() === clean.toLowerCase()) || {
+          name: clean,
+          bestScore: 0,
+          allTimeKills: 0,
+          allTimeFood: 0
+        };
+
+      const botFlag = isBotEntity(found.name || clean, found.isBot);
+      const displayName = botFlag ? 'Bot' : (found.name || clean);
+      const deviceLabel = resolveDeviceLabelForPlayer(displayName, found.deviceType, botFlag);
+
+      document.getElementById('profileModalTitle').textContent = `${displayName} (${deviceLabel})`;
+      document.getElementById('profileModalBody').innerHTML = `
+        <div><b>Name:</b> ${displayName}</div>
+        <div><b>Device Type:</b> ${deviceLabel}</div>
+        <div><b>Points:</b> ${found.bestScore ?? found.score ?? 0}</div>
+        <div><b>Kills:</b> ${found.allTimeKills ?? found.kills ?? 0}</div>
+        <div><b>Food:</b> ${found.allTimeFood ?? found.foodEaten ?? 0}</div>
+      `;
+      renderProfileModalActions(displayName, botFlag);
+      playerProfileModal.classList.add('active');
+      if (!botFlag) {
+        socket.emit('view_player_profile', { targetName: displayName });
       }
     }
-    if (Array.isArray(raw.publicBannedNames)) {
-      raw.publicBannedNames.forEach((n) => publicBannedNames.add(String(n).toLowerCase()));
-    }
-    if (Array.isArray(raw.ipBannedSet)) {
-      raw.ipBannedSet.forEach((ip) => ipBannedSet.add(ip));
-    }
-  } catch (err) {
-    console.error('Failed loading account data:', err.message);
-  }
-}
 
-loadPersistedData();
-
-function sanitizeName(raw) {
-  return String(raw || '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .slice(0, 16)
-    .trim();
-}
-
-function sanitizeEffect(eff) {
-  return ['none', 'fire', 'frost', 'rainbow'].includes(eff) ? eff : 'rainbow';
-}
-
-function sanitizeColors(colors) {
-  if (!Array.isArray(colors)) return [...RAINBOW_SPECTRUM];
-  const cleaned = colors.filter((c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c)).slice(0, 7);
-  return cleaned.length ? cleaned : [...RAINBOW_SPECTRUM];
-}
-
-function generateServerProfileId() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  for (let i = 0; i < 100; i++) {
-    let id = 'ACC-';
-    for (let j = 0; j < 8; j++) id += chars[Math.floor(Math.random() * chars.length)];
-    if (!accountProfiles.has(id)) return id;
-  }
-  return `ACC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-}
-
-function serializeAccountProfile(acc) {
-  return {
-    profileId: acc.profileId,
-    savedName: acc.savedName || '',
-    skinEffect: sanitizeEffect(acc.skinEffect),
-    colors: sanitizeColors(acc.colors),
-    bestScore: acc.bestScore || 0,
-    totalKills: acc.totalKills || 0,
-    foodCollected: acc.foodCollected || 0,
-    roundWins: acc.roundWins || 0,
-    friends: Array.isArray(acc.friends) ? acc.friends : []
-  };
-}
-
-function getOrCreateAccountProfile(requestedId) {
-  const cleanId = String(requestedId || '').trim().toUpperCase();
-  if (cleanId && accountProfiles.has(cleanId)) {
-    const existing = accountProfiles.get(cleanId);
-    existing.updatedAt = Date.now();
-    return existing;
-  }
-  const newId = generateServerProfileId();
-  const created = {
-    profileId: newId,
-    savedName: '',
-    skinEffect: 'rainbow',
-    colors: [...RAINBOW_SPECTRUM],
-    bestScore: 0,
-    totalKills: 0,
-    foodCollected: 0,
-    roundWins: 0,
-    friends: [],
-    updatedAt: Date.now()
-  };
-  accountProfiles.set(newId, created);
-  scheduleSaveData();
-  return created;
-}
-
-function getClientIp(socket) {
-  const fwd = socket.handshake.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length > 0) {
-    return fwd.split(',')[0].trim();
-  }
-  return socket.handshake.address || 'unknown-ip';
-}
-
-function detectRegionFromSocket(socket) {
-  const headers = socket.handshake.headers || {};
-  const raw = String(
-    headers['cf-ipcountry'] ||
-      headers['x-vercel-ip-country'] ||
-      headers['x-country'] ||
-      headers['x-geo-country'] ||
-      ''
-  )
-    .toUpperCase()
-    .trim();
-
-  if (raw === 'JP') return { region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 };
-  if (raw === 'US') return { region: 'United States', countryCode: 'US', location: 'Virginia, United States', lat: 37.43, lon: -78.65 };
-  if (raw === 'DE') return { region: 'Europe', countryCode: 'DE', location: 'Germany', lat: 50.11, lon: 8.68 };
-  if (raw === 'BR') return { region: 'South America', countryCode: 'BR', location: 'Brazil', lat: -23.55, lon: -46.63 };
-  if (raw === 'AU') return { region: 'Oceania', countryCode: 'AU', location: 'Australia', lat: -33.86, lon: 151.2 };
-  return { region: 'Canada', countryCode: 'CA', location: 'Toronto, Canada', lat: 43.65, lon: -79.38 };
-}
-
-function emitSystemLog(roomId, text) {
-  const payload = {
-    privateMsg: false,
-    friendMsg: false,
-    systemLog: true,
-    from: 'SYSTEM',
-    text,
-    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  };
-  if (roomId) io.to(roomId).emit('chat_message', payload);
-  else io.emit('chat_message', payload);
-}
-
-function isNikoyActor(socket) {
-  const saved = String((socket && socket.data && socket.data.savedName) || '').trim().toLowerCase();
-  const active = String((socket && socket.data && socket.data.nickname) || '').trim().toLowerCase();
-  return saved === 'nikoy' || active === 'nikoy';
-}
-
-function randRange(min, max) {
-  return Math.random() * (max - min) + min;
-}
-
-function normalizeAngle(a) {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
-}
-
-function circleRectCollision(cx, cy, radius, rect) {
-  const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
-  const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
-  const dx = cx - closestX;
-  const dy = cy - closestY;
-  return dx * dx + dy * dy < radius * radius;
-}
-
-function distanceToRect(px, py, rect) {
-  const dx = Math.max(rect.x - px, 0, px - (rect.x + rect.w));
-  const dy = Math.max(rect.y - py, 0, py - (rect.y + rect.h));
-  return Math.hypot(dx, dy);
-}
-
-function getRoomArenaSize(room) {
-  return room.mods && room.mods.expandBoundaries ? EXPANDED_ARENA_SIZE : BASE_ARENA_SIZE;
-}
-
-function getActiveBarriers(room) {
-  if (room.mods && room.mods.expandBoundaries) return [];
-  return room.map.barriers;
-}
-
-function isPointSafeFromBarriers(x, y, room, margin = BARRIER_SAFE_MARGIN) {
-  const arenaSize = getRoomArenaSize(room);
-  const barriers = getActiveBarriers(room);
-  if (x < margin || x > arenaSize - margin || y < margin || y > arenaSize - margin) {
-    return false;
-  }
-  for (const b of barriers) {
-    if (distanceToRect(x, y, b) < margin) return false;
-  }
-  return true;
-}
-
-function getSafeSpawnPoint(room, snakesMap, angle = 0) {
-  const arenaSize = getRoomArenaSize(room);
-  for (let attempt = 0; attempt < 120; attempt++) {
-    const x = randRange(260, arenaSize - 260);
-    const y = randRange(260, arenaSize - 260);
-    if (!isPointSafeFromBarriers(x, y, room, SPAWN_BARRIER_CLEARANCE)) continue;
-
-    let trailSafe = true;
-    for (let step = 1; step <= 18; step++) {
-      const bx = x - Math.cos(angle) * step * 7;
-      const by = y - Math.sin(angle) * step * 7;
-      if (!isPointSafeFromBarriers(bx, by, room, SPAWN_BARRIER_CLEARANCE * 0.75)) {
-        trailSafe = false;
-        break;
-      }
-    }
-    if (!trailSafe) continue;
-
-    let tooClose = false;
-    for (const s of snakesMap.values()) {
-      if (s.alive && !s.hiddenKeepAlive && Math.hypot(s.x - x, s.y - y) < 300) {
-        tooClose = true;
-        break;
-      }
-    }
-    if (!tooClose) return { x, y };
-  }
-  return { x: arenaSize * 0.5, y: arenaSize * 0.2 };
-}
-
-function isCodeInUse(code) {
-  for (const r of rooms.values()) {
-    if (r.isPrivate && r.privateCode === code) return true;
-  }
-  return false;
-}
-
-function generateUniqueServerCode(region) {
-  const prefix = REGION_PREFIX_MAP[region] || 'ca';
-  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-  for (let i = 0; i < 200; i++) {
-    let suffix = '';
-    for (let j = 0; j < 6; j++) suffix += chars[Math.floor(Math.random() * chars.length)];
-    const candidate = `${prefix}${suffix}`;
-    if (!isCodeInUse(candidate)) return candidate;
-  }
-  return `${prefix}${Date.now().toString(36).slice(-6)}`;
-}
-
-function spawnFood(room, x = null, y = null, value = 10, color = null, radiusOverride = null) {
-  const arenaSize = getRoomArenaSize(room);
-  let fx = x;
-  let fy = y;
-  if (fx === null || fy === null) {
-    for (let i = 0; i < 40; i++) {
-      const tx = randRange(BARRIER_SAFE_MARGIN, arenaSize - BARRIER_SAFE_MARGIN);
-      const ty = randRange(BARRIER_SAFE_MARGIN, arenaSize - BARRIER_SAFE_MARGIN);
-      if (isPointSafeFromBarriers(tx, ty, room, BARRIER_SAFE_MARGIN)) {
-        fx = tx;
-        fy = ty;
-        break;
-      }
-    }
-    if (fx === null) {
-      fx = 250;
-      fy = 250;
-    }
-  } else if (!isPointSafeFromBarriers(fx, fy, room, 24)) {
-    return;
-  }
-
-  room.foods.push({
-    id: room.foodIdCounter++,
-    x: Math.round(fx),
-    y: Math.round(fy),
-    value,
-    radius: radiusOverride || (value > 15 ? 9 : 6),
-    color: color || RAINBOW_SPECTRUM[Math.floor(Math.random() * RAINBOW_SPECTRUM.length)]
-  });
-}
-
-function buildSkin(skinInput) {
-  return {
-    id: 'custom_rainbow',
-    name: 'Custom Skin',
-    colors: sanitizeColors(skinInput && skinInput.colors),
-    effect: sanitizeEffect(skinInput && skinInput.effect)
-  };
-}
-
-function createSnakeEntity(room, id, name, isBot = false, skinPayload = null, profileId = null, hiddenKeepAlive = false) {
-  const angle = randRange(-Math.PI, Math.PI);
-  const spawn = getSafeSpawnPoint(room, room.snakes, angle);
-  const effectsList = ['rainbow', 'fire', 'frost', 'none'];
-  const skin = isBot
-    ? {
-        id: 'bot_skin',
-        name: 'Bot Skin',
-        colors: [...RAINBOW_SPECTRUM],
-        effect: effectsList[Math.floor(Math.random() * effectsList.length)]
-      }
-    : buildSkin(skinPayload);
-
-  const initialLength = 18;
-  const segments = [];
-  for (let i = 0; i < initialLength; i++) {
-    segments.push({
-      x: spawn.x - Math.cos(angle) * i * 7,
-      y: spawn.y - Math.sin(angle) * i * 7
+    document.getElementById('closePlayerProfileBtn').addEventListener('click', () => {
+      playerProfileModal.classList.remove('active');
     });
-  }
 
-  return {
-    id,
-    profileId,
-    name: sanitizeName(name) || `Guest-${Math.floor(1000 + Math.random() * 9000)}`,
-    isBot,
-    hiddenKeepAlive: Boolean(hiddenKeepAlive),
-    alive: true,
-    respawnTimer: 0,
-    spectateTargetId: null,
-    x: spawn.x,
-    y: spawn.y,
-    angle,
-    steer: 0,
-    boosting: false,
-    boostDropAccumulator: 0,
-    burnTimer: 0,
-    freezeTimer: 0,
-    flingTimer: 0,
-    scrambleTimer: 0,
-    explosionAnimTimer: 0,
-    score: 0,
-    kills: 0,
-    wins: 0,
-    foodEaten: 0,
-    targetLength: initialLength,
-    radius: 13,
-    skin,
-    segments,
-    botTurnTimer: 0,
-    botTauntTimer: randRange(10, 22),
-    botDesiredAngle: angle
-  };
-}
-
-function ensureBots(room) {
-  // Always keep 1 invisible keep-alive bot active so the room stays alive
-  const keepAliveId = `keepalive_${room.id}`;
-  if (!room.snakes.has(keepAliveId)) {
-    room.snakes.set(keepAliveId, createSnakeEntity(room, keepAliveId, 'KeepAlive', true, null, null, true));
-  }
-
-  const visibleBots = [];
-  for (const s of room.snakes.values()) {
-    if (s.isBot && !s.hiddenKeepAlive) visibleBots.push(s);
-  }
-
-  const desiredVisible = room.isPrivate
-    ? Math.max(0, Math.min(MAX_PRIVATE_BOTS, Number(room.botCount) || 0))
-    : PUBLIC_VISIBLE_BOTS;
-
-  if (visibleBots.length < desiredVisible) {
-    for (let i = visibleBots.length; i < desiredVisible; i++) {
-      const botId = `bot_${room.id}_${i}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-      const botName = BOT_NAMES[i % BOT_NAMES.length];
-      room.snakes.set(botId, createSnakeEntity(room, botId, botName, true, null, null, false));
-    }
-  } else if (visibleBots.length > desiredVisible) {
-    const extra = visibleBots.slice(desiredVisible);
-    for (const b of extra) room.snakes.delete(b.id);
-  }
-}
-
-function createRoom(config = {}) {
-  const id = config.id || `PUBLIC-${rooms.size + 1}`;
-  const isPrivate = Boolean(config.isPrivate);
-  const maxHumans = isPrivate
-    ? Math.max(2, Math.min(MAX_PRIVATE_HUMANS, Number(config.maxPlayers) || MAX_PRIVATE_HUMANS))
-    : MAX_PUBLIC_HUMANS;
-  const botCount = isPrivate
-    ? Math.max(0, Math.min(MAX_PRIVATE_BOTS, Number(config.botCount) || 0))
-    : PUBLIC_VISIBLE_BOTS;
-
-  const room = {
-    id,
-    isPrivate,
-    privateCode: isPrivate ? config.privateCode || generateUniqueServerCode(config.region || 'Canada') : null,
-    joinMode: config.joinMode || 'type_code',
-    hostMode: isPrivate ? config.hostMode || 'online' : 'online',
-    hostSocketId: isPrivate ? config.hostSocketId || null : null,
-    hostName: isPrivate ? config.hostName || 'Host' : 'Public Arena',
-    maxHumans,
-    botCount,
-    region: config.region || 'Canada',
-    countryCode: config.countryCode || 'CA',
-    location: config.location || 'Toronto, Canada',
-    lat: config.lat || 43.65,
-    lon: config.lon || -79.38,
-    createdAt: Date.now(),
-    mapIndex: 0,
-    map: MAPS[0],
-    phase: 'PLAYING',
-    timer: ROUND_DURATION,
-    roundWinnerBanner: null,
-    votes: [0, 0, 0, 0, 0],
-    voterIds: new Set(),
-    snakes: new Map(),
-    foods: [],
-    foodIdCounter: 1,
-    botVotesCast: false,
-    partyCycleTimer: 0,
-    partySpectateId: null,
-    kickedUntil: new Map(),
-    mods: {
-      noKillSnakes: false,
-      expandBoundaries: false,
-      unknownColour: false,
-      allowTaunts: true
-    }
-  };
-
-  for (let i = 0; i < FOOD_TARGET; i++) spawnFood(room);
-  ensureBots(room);
-  rooms.set(id, room);
-  return room;
-}
-
-for (const srv of INITIAL_SERVERS) {
-  createRoom(srv);
-}
-
-function recordPlayerProgress(name, killsDelta = 0, foodDelta = 0, scoreSample = 0, profileId = null, roundWinDelta = 0) {
-  const clean = sanitizeName(name);
-  if (!clean) return;
-  const now = Date.now();
-  const key = clean.toLowerCase();
-  let entry = nameRegistry.get(key);
-  if (!entry) {
-    entry = {
-      name: clean,
-      ownerProfileId: profileId || null,
-      claimedAt: now,
-      lastUsed: now,
-      lastActive: now,
-      bestScore: 0,
-      allTimeKills: 0,
-      allTimeFood: 0,
-      roundWins: 0,
-      skinEffect: 'rainbow',
-      colors: [...RAINBOW_SPECTRUM],
-      friends: new Set(),
-      invitedRooms: new Set()
-    };
-    nameRegistry.set(key, entry);
-  }
-  entry.lastUsed = now;
-  entry.lastActive = now;
-  entry.allTimeKills = (entry.allTimeKills || 0) + Math.max(0, killsDelta);
-  entry.allTimeFood = (entry.allTimeFood || 0) + Math.max(0, foodDelta);
-  entry.roundWins = (entry.roundWins || 0) + Math.max(0, roundWinDelta);
-  if (scoreSample > (entry.bestScore || 0)) entry.bestScore = Math.floor(scoreSample);
-
-  const pid = profileId || entry.ownerProfileId;
-  if (pid && accountProfiles.has(pid)) {
-    const acc = accountProfiles.get(pid);
-    acc.totalKills = (acc.totalKills || 0) + Math.max(0, killsDelta);
-    acc.foodCollected = (acc.foodCollected || 0) + Math.max(0, foodDelta);
-    acc.roundWins = (acc.roundWins || 0) + Math.max(0, roundWinDelta);
-    if (scoreSample > (acc.bestScore || 0)) acc.bestScore = Math.floor(scoreSample);
-    acc.updatedAt = now;
-  }
-  scheduleSaveData();
-}
-
-function getAllTimeLeaderboard() {
-  const list = [];
-  for (const entry of nameRegistry.values()) {
-    list.push({
-      name: entry.name,
-      wins: entry.roundWins || 0,
-      bestScore: entry.bestScore || 0,
-      allTimeKills: entry.allTimeKills || 0,
-      allTimeFood: entry.allTimeFood || 0
+    socket.on('player_profile_data', (p) => {
+      if (!p || !p.name || !playerProfileModal.classList.contains('active')) return;
+      const botFlag = isBotEntity(p.name, p.isBot);
+      const displayName = botFlag ? 'Bot' : p.name;
+      const deviceLabel = resolveDeviceLabelForPlayer(displayName, p.deviceType, botFlag);
+      document.getElementById('profileModalTitle').textContent = `${displayName} (${deviceLabel})`;
+      document.getElementById('profileModalBody').innerHTML = `
+        <div><b>Name:</b> ${displayName}</div>
+        <div><b>Device Type:</b> ${deviceLabel}</div>
+        <div><b>Points:</b> ${p.bestScore || 0}</div>
+        <div><b>Kills:</b> ${p.allTimeKills || 0}</div>
+        <div><b>Food:</b> ${p.allTimeFood || 0}</div>
+      `;
+      renderProfileModalActions(displayName, botFlag);
     });
-  }
-  list.sort((a, b) => b.wins - a.wins || b.bestScore - a.bestScore);
-  return list.slice(0, 500);
-}
 
-function broadcastVoicePartiesList() {
-  const list = [];
-  for (const vp of voiceParties.values()) {
-    list.push({
-      id: vp.id,
-      hostName: vp.hostName,
-      count: vp.members.size,
-      maxSize: vp.maxSize
+    // ==========================================
+    // IN-GAME SERVER INFO PANEL (NO CHROME ALERT)
+    // ==========================================
+    document.getElementById('serverInfoBtn').addEventListener('click', () => {
+      const srv = state.servers.find((s) => s.id === state.roomId);
+      const distKm = srv ? getDistanceToServerKm(srv) : null;
+      const distText = distKm !== null ? `${Math.round(distKm).toLocaleString()} km` : 'Unavailable';
+      const activeHumans = state.snakes.filter((s) => !s.isBot).length;
+      const activeBots = state.snakes.filter((s) => s.isBot).length;
+
+      document.getElementById('serverInfoBody').innerHTML = `
+        <div><b>Room ID:</b> ${state.roomId || '--'}</div>
+        <div><b>Region:</b> ${srv ? (srv.location || srv.region) : regionBadge.textContent.replace('Region: ', '')}</div>
+        <div><b>Distance:</b> ${distText}</div>
+        <div><b>Map:</b> ${state.map && state.map.name ? state.map.name : 'Arena'}</div>
+        <div><b>Phase:</b> ${state.phase} (${state.timer}s)</div>
+        <div><b>Players:</b> ${activeHumans} • <b>Bots:</b> ${activeBots}</div>
+        <div><b>Arena Size:</b> ${state.arenaSize}x${state.arenaSize}</div>
+      `;
+      serverInfoModal.classList.add('active');
+      socket.emit('view_server_profile', { roomId: state.roomId });
     });
-  }
-  io.emit('voice_parties_update', list);
-}
 
-function applyTauntEffect(room, target, tauntType, actorLabel = 'Someone') {
-  if (!room.mods || !room.mods.allowTaunts || !target || !target.alive || target.hiddenKeepAlive) return;
-  if (tauntType === 'fling') {
-    target.flingTimer = 2.0;
-    target.angle = normalizeAngle(target.angle + randRange(-1.3, 1.3));
-    emitSystemLog(room.id, `${actorLabel} FLUNG ${target.name}!`);
-  } else if (tauntType === 'burn') {
-    target.burnTimer = 5.5;
-    emitSystemLog(room.id, `${actorLabel} BURNED ${target.name}!`);
-  } else if (tauntType === 'freeze') {
-    target.freezeTimer = FREEZE_DURATION_SEC;
-    target.boosting = false;
-    emitSystemLog(room.id, `${actorLabel} FROZE ${target.name} (${FREEZE_DURATION_SEC}s)!`);
-  } else if (tauntType === 'explode') {
-    eliminateSnake(room, target, null, true);
-    emitSystemLog(room.id, `${actorLabel} EXPLODED ${target.name}!`);
-  } else if (tauntType === 'scramble') {
-    target.scrambleTimer = 6.5;
-    emitSystemLog(room.id, `${actorLabel} SCRAMBLED ${target.name}'s steering!`);
-  }
-}
+    document.getElementById('closeServerInfoBtn').addEventListener('click', () => {
+      serverInfoModal.classList.remove('active');
+    });
 
-function eliminateSnake(room, snake, killerSnake = null, exploded = false) {
-  if (!snake.alive || snake.hiddenKeepAlive) return;
-  snake.alive = false;
-  snake.respawnTimer = RESPAWN_COOLDOWN;
-  snake.boosting = false;
-  snake.burnTimer = 0;
-  snake.freezeTimer = 0;
-  snake.scrambleTimer = 0;
-  if (exploded) snake.explosionAnimTimer = 1.2;
+    // ==========================================
+    // PROFILE & SERVER JOINING
+    // ==========================================
+    const savedNick = localStorage.getItem(STORAGE_KEYS.nick) || '';
+    const savedColor = localStorage.getItem(STORAGE_KEYS.color) || 'rainbow';
+    const savedEffect = localStorage.getItem(STORAGE_KEYS.effect) || 'rainbow';
+    const savedProfileId = localStorage.getItem(STORAGE_KEYS.profileId) || '';
+    let localFriends = [];
+    try {
+      localFriends = JSON.parse(localStorage.getItem(STORAGE_KEYS.friends) || '[]');
+    } catch (_) {
+      localFriends = [];
+    }
+    state.friends = Array.isArray(localFriends) ? localFriends : [];
 
-  for (let i = 0; i < snake.segments.length; i += 2) {
-    const seg = snake.segments[i];
-    spawnFood(
-      room,
-      seg.x + randRange(-10, 10),
-      seg.y + randRange(-10, 10),
-      18,
-      (snake.skin && snake.skin.colors && snake.skin.colors[i % snake.skin.colors.length]) || '#00f3ff'
-    );
-  }
+    if (savedNick) {
+      nickInput.value = savedNick;
+      savedNamesSet.add(savedNick.toLowerCase());
+    }
+    effectSelect.value = savedEffect;
 
-  if (killerSnake && killerSnake.id !== snake.id) {
-    killerSnake.kills += 1;
-    killerSnake.score += 100;
-    killerSnake.targetLength += 4;
-    if (!killerSnake.isBot) {
-      recordPlayerProgress(killerSnake.name, 1, 0, killerSnake.score, killerSnake.profileId, 0);
-      const killerAcc = killerSnake.profileId ? accountProfiles.get(killerSnake.profileId) : null;
-      io.to(killerSnake.id).emit('kill_credit', {
-        victim: snake.name,
-        kills: killerSnake.kills,
-        score: killerSnake.score,
-        profile: killerAcc ? serializeAccountProfile(killerAcc) : null,
-        leaderboard: getAllTimeLeaderboard()
+    const swatchButtons = Array.from(document.querySelectorAll('.color-swatch'));
+    function setSelectedColor(colorVal) {
+      localStorage.setItem(STORAGE_KEYS.color, colorVal);
+      swatchButtons.forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.color === colorVal);
       });
     }
-  }
+    setSelectedColor(savedColor);
 
-  const liveCandidates = Array.from(room.snakes.values()).filter((s) => s.alive && !s.hiddenKeepAlive && s.id !== snake.id);
-  snake.spectateTargetId =
-    liveCandidates.length > 0 ? liveCandidates[Math.floor(Math.random() * liveCandidates.length)].id : null;
-
-  if (!snake.isBot) {
-    io.to(snake.id).emit('player_died', {
-      respawnIn: RESPAWN_COOLDOWN,
-      spectateTargetId: snake.spectateTargetId,
-      finalScore: snake.score
+    swatchButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setSelectedColor(btn.dataset.color);
+        syncProfileToServer();
+      });
     });
-  }
-}
 
-function respawnSnake(room, snake) {
-  const angle = randRange(-Math.PI, Math.PI);
-  const spawn = getSafeSpawnPoint(room, room.snakes, angle);
-  const initialLength = 18;
-  const segments = [];
-  for (let i = 0; i < initialLength; i++) {
-    segments.push({
-      x: spawn.x - Math.cos(angle) * i * 7,
-      y: spawn.y - Math.sin(angle) * i * 7
+    effectSelect.addEventListener('change', () => {
+      localStorage.setItem(STORAGE_KEYS.effect, effectSelect.value);
+      syncProfileToServer();
     });
-  }
-  if (!snake.isBot && snake.profileId && accountProfiles.has(snake.profileId)) {
-    const acc = accountProfiles.get(snake.profileId);
-    snake.skin = buildSkin({ effect: acc.skinEffect, colors: acc.colors });
-  }
-  snake.alive = true;
-  snake.respawnTimer = 0;
-  snake.spectateTargetId = null;
-  snake.x = spawn.x;
-  snake.y = spawn.y;
-  snake.angle = angle;
-  snake.steer = 0;
-  snake.boosting = false;
-  snake.boostDropAccumulator = 0;
-  snake.burnTimer = 0;
-  snake.freezeTimer = 0;
-  snake.flingTimer = 0;
-  snake.scrambleTimer = 0;
-  snake.explosionAnimTimer = 0;
-  snake.score = 0;
-  snake.foodEaten = 0;
-  snake.targetLength = initialLength;
-  snake.segments = segments;
-}
 
-const TAUNT_TYPES = ['fling', 'burn', 'freeze', 'explode', 'scramble'];
-
-function updateBotAI(room, bot) {
-  bot.botTurnTimer -= DT;
-  bot.botTauntTimer -= DT;
-
-  if (!bot.hiddenKeepAlive && bot.botTauntTimer <= 0) {
-    bot.botTauntTimer = randRange(15, 30);
-    if (room.mods && room.mods.allowTaunts) {
-      const candidates = Array.from(room.snakes.values()).filter((s) => s.alive && !s.hiddenKeepAlive && s.id !== bot.id);
-      if (candidates.length > 0 && Math.random() < 0.45) {
-        const victim = candidates[Math.floor(Math.random() * candidates.length)];
-        const chosenTaunt = TAUNT_TYPES[Math.floor(Math.random() * TAUNT_TYPES.length)];
-        applyTauntEffect(room, victim, chosenTaunt, `Bot ${bot.name}`);
-      }
+    function getSelectedColors() {
+      const col = localStorage.getItem(STORAGE_KEYS.color) || 'rainbow';
+      if (col === 'rainbow') return [...RAINBOW];
+      return [col];
     }
-  }
 
-  const lookDistances = [90, 165, 240];
-  let dangerLeft = 0;
-  let dangerRight = 0;
-  let dangerCenter = 0;
-
-  for (const dist of lookDistances) {
-    const cx = bot.x + Math.cos(bot.angle) * dist;
-    const cy = bot.y + Math.sin(bot.angle) * dist;
-    if (!isPointSafeFromBarriers(cx, cy, room, 75)) dangerCenter += 2;
-
-    const lx = bot.x + Math.cos(bot.angle - 0.55) * dist;
-    const ly = bot.y + Math.sin(bot.angle - 0.55) * dist;
-    if (!isPointSafeFromBarriers(lx, ly, room, 75)) dangerLeft += 1;
-
-    const rx = bot.x + Math.cos(bot.angle + 0.55) * dist;
-    const ry = bot.y + Math.sin(bot.angle + 0.55) * dist;
-    if (!isPointSafeFromBarriers(rx, ry, room, 75)) dangerRight += 1;
-  }
-
-  if (dangerCenter > 0 || dangerLeft > 0 || dangerRight > 0) {
-    bot.boosting = false;
-    bot.steer = dangerLeft < dangerRight ? -1 : 1;
-    return;
-  }
-
-  if (bot.botTurnTimer <= 0) {
-    bot.botTurnTimer = randRange(0.15, 0.35);
-    let nearestFood = null;
-    let bestDist = 520;
-    for (let i = 0; i < room.foods.length; i += 2) {
-      const f = room.foods[i];
-      const d = Math.hypot(f.x - bot.x, f.y - bot.y);
-      if (d < bestDist && isPointSafeFromBarriers(f.x, f.y, room, 70)) {
-        bestDist = d;
-        nearestFood = f;
-      }
+    function syncProfileToServer() {
+      const nickname = (nickInput.value || '').trim();
+      const effect = effectSelect.value || 'rainbow';
+      if (nickname) localStorage.setItem(STORAGE_KEYS.nick, nickname);
+      localStorage.setItem(STORAGE_KEYS.effect, effect);
+      if (!socket.connected) return;
+      socket.emit('sync_profile', {
+        profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
+        nickname,
+        deviceType: clientDeviceType,
+        skinEffect: effect,
+        friends: state.friends
+      });
     }
-    if (nearestFood) {
-      bot.botDesiredAngle = Math.atan2(nearestFood.y - bot.y, nearestFood.x - bot.x);
-    } else {
-      bot.botDesiredAngle = normalizeAngle(bot.angle + randRange(-0.5, 0.5));
-    }
-  }
 
-  const diff = normalizeAngle(bot.botDesiredAngle - bot.angle);
-  if (diff > 0.12) bot.steer = 1;
-  else if (diff < -0.12) bot.steer = -1;
-  else bot.steer = 0;
-}
-
-function startNextRound(room) {
-  let winningIdx = 0;
-  let maxVotes = -1;
-  for (let i = 0; i < room.votes.length; i++) {
-    if (room.votes[i] > maxVotes) {
-      maxVotes = room.votes[i];
-      winningIdx = i;
-    }
-  }
-
-  room.mapIndex = winningIdx;
-  room.map = MAPS[winningIdx];
-  room.phase = 'PLAYING';
-  room.timer = ROUND_DURATION;
-  room.roundWinnerBanner = null;
-  room.votes = [0, 0, 0, 0, 0];
-  room.voterIds.clear();
-  room.botVotesCast = false;
-
-  room.foods = [];
-  for (let i = 0; i < FOOD_TARGET; i++) spawnFood(room);
-
-  for (const snake of room.snakes.values()) {
-    respawnSnake(room, snake);
-    snake.kills = 0;
-  }
-
-  io.to(room.id).emit('round_started', {
-    mapIndex: room.mapIndex,
-    map: room.map
-  });
-}
-
-setInterval(() => {
-  for (const [roomId, room] of rooms.entries()) {
-    ensureBots(room);
-
-    if (room.isPrivate && room.hostMode === 'party') {
-      room.partyCycleTimer += DT;
-      if (room.partyCycleTimer >= 10 || !room.partySpectateId) {
-        room.partyCycleTimer = 0;
-        const aliveSnakes = Array.from(room.snakes.values()).filter((s) => s.alive && !s.hiddenKeepAlive);
-        if (aliveSnakes.length > 0) {
-          room.partySpectateId = aliveSnakes[Math.floor(Math.random() * aliveSnakes.length)].id;
+    function getJoinPayload() {
+      const nickname = (nickInput.value || '').trim() || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+      const effect = effectSelect.value || 'rainbow';
+      localStorage.setItem(STORAGE_KEYS.nick, nickname);
+      localStorage.setItem(STORAGE_KEYS.effect, effect);
+      syncProfileToServer();
+      return {
+        nickname,
+        deviceType: clientDeviceType,
+        skin: {
+          colors: getSelectedColors(),
+          effect
         }
+      };
+    }
+
+    function emitJoinAction(eventName, payload) {
+      if (socket.connected) {
+        socket.emit(eventName, payload);
+      } else {
+        state.pendingJoin = { eventName, payload };
+        socket.connect();
+        showToast('Connecting to server...');
       }
     }
 
-    room.timer -= DT;
-
-    if (room.phase === 'PLAYING') {
-      if (room.timer <= 0) {
-        room.phase = 'VOTING';
-        room.timer = INTERMISSION_DURATION;
-        room.votes = [0, 0, 0, 0, 0];
-        room.voterIds.clear();
-        room.botVotesCast = false;
-
-        let winner = null;
-        for (const s of room.snakes.values()) {
-          if (s.hiddenKeepAlive) continue;
-          if (!winner || s.score > winner.score) winner = s;
-        }
-        if (winner) {
-          winner.wins = (winner.wins || 0) + 1;
-          room.roundWinnerBanner = `@${winner.name} Won!`;
-          if (!winner.isBot && winner.score > 0) {
-            recordPlayerProgress(winner.name, 0, 0, winner.score, winner.profileId, 1);
-            const winAcc = winner.profileId ? accountProfiles.get(winner.profileId) : null;
-            io.to(winner.id).emit('round_win', {
-              score: winner.score,
-              winnerBanner: room.roundWinnerBanner,
-              profile: winAcc ? serializeAccountProfile(winAcc) : null,
-              leaderboard: getAllTimeLeaderboard()
-            });
-          }
-        }
+    socket.on('connect', () => {
+      socket.emit('init_server_profile', {
+        profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
+        deviceLabel: clientDeviceType
+      });
+      socket.emit('get_servers', { friends: state.friends });
+      if (state.pendingJoin) {
+        const queued = state.pendingJoin;
+        state.pendingJoin = null;
+        socket.emit(queued.eventName, queued.payload);
       }
-    } else if (room.phase === 'VOTING') {
-      if (!room.botVotesCast) {
-        room.botVotesCast = true;
-        for (const s of room.snakes.values()) {
-          if (s.isBot && !s.hiddenKeepAlive) {
-            const pick = Math.floor(Math.random() * MAPS.length);
-            room.votes[pick] += 1;
-          }
-        }
+    });
+
+    socket.on('connect_error', () => {
+      showToast('Unable to reach server, retrying...');
+    });
+
+    socket.on('server_profile_loaded', (acc) => {
+      if (!acc) return;
+      localStorage.setItem(STORAGE_KEYS.profileId, acc.profileId);
+      document.getElementById('profileIdLabel').textContent = acc.profileId;
+      document.getElementById('statBest').textContent = acc.bestScore || 0;
+      document.getElementById('statKills').textContent = acc.totalKills || 0;
+      document.getElementById('statFood').textContent = acc.foodCollected || 0;
+      const currentLocalNick = (localStorage.getItem(STORAGE_KEYS.nick) || '').trim();
+      if (!currentLocalNick && acc.nickname) {
+        nickInput.value = acc.nickname;
+        localStorage.setItem(STORAGE_KEYS.nick, acc.nickname);
       }
-      if (room.timer <= 0) startNextRound(room);
+      if (acc.skinEffect) {
+        effectSelect.value = acc.skinEffect;
+        localStorage.setItem(STORAGE_KEYS.effect, acc.skinEffect);
+      }
+      if (Array.isArray(acc.friends) && acc.friends.length) {
+        state.friends = Array.from(new Set([...state.friends, ...acc.friends]));
+        localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
+      }
+      renderFriends();
+    });
+
+    function renderAllTime(list = []) {
+      state.allTimeLeaderboard = Array.isArray(list) ? list : [];
+      const box = document.getElementById('allTimeBoard');
+      box.innerHTML = '';
+      if (!state.allTimeLeaderboard.length) {
+        box.innerHTML = '<div style="color:#8ea8c3;font-size:12px;">No records yet.</div>';
+        return;
+      }
+      state.allTimeLeaderboard.slice(0, 20).forEach((row, idx) => {
+        const div = document.createElement('div');
+        div.className = 'list-row';
+        div.innerHTML = `
+          <span>#${idx + 1} <b class="clickable-name" data-profile-name="${row.name}">${row.name}</b></span>
+          <span>Kills: <b>${row.allTimeKills || 0}</b> • Points: <b>${row.bestScore || 0}</b> • Food: <b>${row.allTimeFood || 0}</b></span>
+        `;
+        div.querySelector('[data-profile-name]').onclick = () => openPlayerProfileModal(row.name, row);
+        box.appendChild(div);
+      });
     }
 
-    if (room.phase === 'PLAYING') {
-      const snakesList = Array.from(room.snakes.values());
-      const curArena = getRoomArenaSize(room);
-      const activeBarriers = getActiveBarriers(room);
+    function renderServersModal() {
+      serversModalList.innerHTML = '';
+      if (!state.servers.length) {
+        serversModalList.innerHTML = '<div style="color:#8ea8c3;font-size:12px;">No public servers found.</div>';
+        return;
+      }
+      state.servers.forEach((srv) => {
+        const isFull = srv.humans >= srv.maxHumans;
+        const distKm = getDistanceToServerKm(srv);
+        const distText = distKm !== null ? `${Math.round(distKm).toLocaleString()} km` : 'Distance --';
+        const card = document.createElement('div');
+        card.className = 'server-card';
+        card.innerHTML = `
+          <div>
+            <div><b>${srv.id}</b> • ${srv.location || srv.region}</div>
+            <div style="color:#9bb5d1;font-size:11px;">Map: ${srv.mapName} • Players: ${srv.humans}/${srv.maxHumans} • ${distText}</div>
+          </div>
+          <button class="small-btn" ${isFull ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : ''}>
+            ${isFull ? 'Full' : 'Join'}
+          </button>
+        `;
+        const btn = card.querySelector('button');
+        if (!isFull) {
+          btn.onclick = () => {
+            serversModal.classList.remove('active');
+            emitJoinAction('join_specific_room', { roomId: srv.id, ...getJoinPayload() });
+          };
+        }
+        serversModalList.appendChild(card);
+      });
+    }
 
-      for (const snake of snakesList) {
-        if (!snake.alive) {
-          if (snake.explosionAnimTimer > 0) {
-            snake.explosionAnimTimer = Math.max(0, snake.explosionAnimTimer - DT);
+    socket.on('welcome_info', (info) => {
+      regionBadge.textContent = `Region: ${info.region || 'Canada'}`;
+      if (!state.userCoords && typeof info.lat === 'number' && typeof info.lon === 'number') {
+        state.userCoords = { lat: info.lat, lon: info.lon };
+      }
+      if (info.maps) state.maps = info.maps;
+      if (info.servers) {
+        state.servers = info.servers;
+        updateDistanceDisplay();
+        renderServersModal();
+      }
+      renderAllTime(info.leaderboard || []);
+    });
+
+    socket.on('server_list', (data) => {
+      if (data.region) regionBadge.textContent = `Region: ${data.region}`;
+      if (data.servers) {
+        state.servers = data.servers;
+        updateDistanceDisplay();
+        renderServersModal();
+      }
+      renderAllTime(data.leaderboard || []);
+    });
+
+    socket.on('leaderboard_update', renderAllTime);
+    socket.on('action_notice', (n) => n && n.message && showToast(n.message));
+    socket.on('kicked_from_server', (d) => {
+      showToast((d && d.message) || 'Disconnected from server');
+      leaveToLobby();
+    });
+
+    document.getElementById('quickPlayBtn').addEventListener('click', () => {
+      emitJoinAction('quick_play_closest', getJoinPayload());
+    });
+
+    document.getElementById('openServersBtn').addEventListener('click', () => {
+      socket.emit('get_servers', { friends: state.friends });
+      renderServersModal();
+      serversModal.classList.add('active');
+    });
+
+    document.getElementById('closeServersBtn').addEventListener('click', () => {
+      serversModal.classList.remove('active');
+    });
+
+    document.getElementById('hudJoinCodeBtn').addEventListener('click', () => {
+      const code = (hudPrivateCodeInput.value || '').trim();
+      if (!code) return showToast('Enter a room code first');
+      emitJoinAction('join_private_by_code', { code, ...getJoinPayload() });
+    });
+
+    // Friends UI
+    function renderFriends() {
+      const container = document.getElementById('friendsListHome');
+      container.innerHTML = '';
+      if (!state.friends.length) {
+        container.innerHTML = '<div style="color:#8ea8c3;font-size:11px;">No friends added yet.</div>';
+        return;
+      }
+      state.friends.forEach((fname) => {
+        const row = document.createElement('div');
+        row.className = 'list-row';
+        row.innerHTML = `
+          <span><b class="clickable-name" data-friend-profile="${fname}">${fname}</b></span>
+          <span style="display:flex;gap:4px;">
+            <button class="small-btn" data-dm="${fname}">Chat</button>
+            <button class="small-btn" data-vc="${fname}">VC</button>
+          </span>
+        `;
+        row.querySelector('[data-friend-profile]').onclick = () => openPlayerProfileModal(fname);
+        row.querySelector('[data-dm]').onclick = () => {
+          const inp = state.inGame ? document.getElementById('socialChatInputGame') : document.getElementById('socialChatInputHome');
+          inp.value = `@${fname} `;
+          inp.focus();
+        };
+        row.querySelector('[data-vc]').onclick = () => {
+          triggerVcWithAgeCheck(() => {
+            socket.emit('request_private_vc', { targetName: fname });
+            showToast(`Calling ${fname}...`);
+          });
+        };
+        container.appendChild(row);
+      });
+    }
+    renderFriends();
+
+    document.getElementById('addFriendBtn').addEventListener('click', () => {
+      const inp = document.getElementById('friendAddInput');
+      const name = (inp.value || '').trim();
+      if (!name) return;
+      addFriendLocalAndServer(name);
+      inp.value = '';
+    });
+
+    // Party & Voice Chat with Mic Riser
+    let micMeterRaf = null;
+    let micLevelSmoothed = 0;
+
+    function startMicRiserMeter(stream) {
+      stopMicRiserMeter();
+      if (!stream) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        const audioCtx = new AudioContextClass();
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        state.audioCtx = audioCtx;
+        state.analyser = analyser;
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        const fillEl = document.getElementById('hudMicRiserFill');
+
+        const stepMeter = () => {
+          if (!state.vcActive || !state.analyser) {
+            if (fillEl) fillEl.style.height = '12%';
+            return;
           }
-          snake.respawnTimer -= DT;
-          if (snake.respawnTimer <= 0) {
-            respawnSnake(room, snake);
-            if (!snake.isBot) io.to(snake.id).emit('player_respawned');
+          state.analyser.getByteFrequencyData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+          const avg = sum / dataArray.length;
+          const targetPct = Math.min(100, Math.max(12, Math.round((avg / 140) * 100)));
+          micLevelSmoothed = micLevelSmoothed * 0.65 + targetPct * 0.35;
+          if (fillEl) {
+            fillEl.style.height = `${Math.round(micLevelSmoothed)}%`;
           }
-          continue;
+          micMeterRaf = requestAnimationFrame(stepMeter);
+        };
+        micMeterRaf = requestAnimationFrame(stepMeter);
+      } catch (_) {}
+    }
+
+    function stopMicRiserMeter() {
+      if (micMeterRaf) {
+        cancelAnimationFrame(micMeterRaf);
+        micMeterRaf = null;
+      }
+      if (state.audioCtx) {
+        try { state.audioCtx.close(); } catch (_) {}
+        state.audioCtx = null;
+        state.analyser = null;
+      }
+      const fillEl = document.getElementById('hudMicRiserFill');
+      if (fillEl) fillEl.style.height = '12%';
+    }
+
+    function updatePartyStatusText() {
+      const label = state.partyId
+        ? `Party: ${state.partyId} (${state.vcActive ? 'VC On' : 'Chat'})`
+        : 'Not in a party';
+      document.getElementById('partyStatusHome').textContent = label;
+      document.getElementById('partyStatusGame').textContent = label;
+      document.querySelectorAll('#vcToggleBtn, #inGameVcBtn, #hudMicBtn').forEach((b) => {
+        b.classList.toggle('active', state.vcActive);
+      });
+    }
+
+    function startOrJoinParty() {
+      if (!state.partyId) {
+        socket.emit('create_voice_party', { partySize: 30 });
+      } else {
+        socket.emit('leave_voice_party');
+      }
+    }
+
+    document.getElementById('createPartyBtn').addEventListener('click', startOrJoinParty);
+    document.getElementById('inGamePartyBtn').addEventListener('click', startOrJoinParty);
+
+    socket.on('voice_party_joined', ({ partyId }) => {
+      state.partyId = partyId;
+      updatePartyStatusText();
+      showToast(`Joined party ${partyId}`);
+    });
+
+    socket.on('voice_party_left', () => {
+      state.partyId = null;
+      stopLocalVc();
+      updatePartyStatusText();
+    });
+
+    socket.on('party_invite_received', ({ fromName, partyId }) => {
+      showToast(`${fromName} invited you to party ${partyId || ''}`);
+    });
+
+    let pendingVcAction = null;
+    function getCurrentMonthKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      return `${y}-${m}`;
+    }
+
+    function isFirstDayOfMonth() {
+      return new Date().getDate() === 1;
+    }
+
+    function triggerVcWithAgeCheck(actionFn) {
+      const monthKey = getCurrentMonthKey();
+      const confirmedMonth = localStorage.getItem(STORAGE_KEYS.vcConfirmedMonth);
+      if (isFirstDayOfMonth() && confirmedMonth !== monthKey) {
+        pendingVcAction = actionFn;
+        ageGateModal.classList.add('active');
+        return;
+      }
+      actionFn();
+    }
+
+    document.getElementById('confirmAgeBtn').addEventListener('click', () => {
+      localStorage.setItem(STORAGE_KEYS.vcConfirmedMonth, getCurrentMonthKey());
+      ageGateModal.classList.remove('active');
+      if (typeof pendingVcAction === 'function') {
+        const fn = pendingVcAction;
+        pendingVcAction = null;
+        fn();
+      }
+    });
+
+    document.getElementById('declineAgeBtn').addEventListener('click', () => {
+      pendingVcAction = null;
+      ageGateModal.classList.remove('active');
+      showToast('Voice chat requires 13+');
+    });
+
+    document.getElementById('closeAgeGateBtn').addEventListener('click', () => {
+      pendingVcAction = null;
+      ageGateModal.classList.remove('active');
+    });
+
+    async function enableMicAndPeer(peerId, initiator) {
+      try {
+        if (!state.localStream && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          startMicRiserMeter(state.localStream);
         }
-
-        if (snake.isBot) updateBotAI(room, snake);
-
-        if (snake.burnTimer > 0) {
-          snake.burnTimer = Math.max(0, snake.burnTimer - DT);
-          snake.score = Math.max(0, snake.score - 14 * DT);
+        const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+        if (state.localStream) {
+          state.localStream.getTracks().forEach((track) => pc.addTrack(track, state.localStream));
         }
-        if (snake.freezeTimer > 0) snake.freezeTimer = Math.max(0, snake.freezeTimer - DT);
-        if (snake.flingTimer > 0) snake.flingTimer = Math.max(0, snake.flingTimer - DT);
-        if (snake.scrambleTimer > 0) snake.scrambleTimer = Math.max(0, snake.scrambleTimer - DT);
-
-        if (snake.freezeTimer > 0) continue;
-
-        const effectiveSteer = snake.scrambleTimer > 0 ? -snake.steer : snake.steer;
-        snake.angle = normalizeAngle(snake.angle + effectiveSteer * 3.5 * DT);
-
-        let speed = 98;
-        if (snake.flingTimer > 0) {
-          speed = 360;
-        } else if (snake.boosting && snake.score > 5) {
-          speed = 168;
-          snake.score = Math.max(0, snake.score - 20 * DT);
-          snake.targetLength = Math.max(14, 18 + Math.floor(snake.score / 12));
-          snake.boostDropAccumulator += DT;
-          if (snake.boostDropAccumulator >= 0.14) {
-            snake.boostDropAccumulator = 0;
-            const tail = snake.segments[snake.segments.length - 1] || { x: snake.x, y: snake.y };
-            spawnFood(room, tail.x, tail.y, 5, '#ffbe0b', 3.8);
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate) {
+            socket.emit('voice_signal', { to: peerId, signal: { candidate: ev.candidate }, channel: 'party' });
           }
+        };
+        pc.ontrack = (ev) => {
+          let audio = document.getElementById(`audio_${peerId}`);
+          if (!audio) {
+            audio = document.createElement('audio');
+            audio.id = `audio_${peerId}`;
+            audio.autoplay = true;
+            document.body.appendChild(audio);
+          }
+          audio.srcObject = ev.streams[0];
+        };
+        state.peers.set(peerId, pc);
+
+        if (initiator) {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit('voice_signal', { to: peerId, signal: { sdp: pc.localDescription }, channel: 'party' });
         }
+      } catch (_) {
+        showToast('Microphone access denied or unavailable');
+      }
+    }
 
-        snake.x += Math.cos(snake.angle) * speed * DT;
-        snake.y += Math.sin(snake.angle) * speed * DT;
+    function stopLocalVc() {
+      state.vcActive = false;
+      stopMicRiserMeter();
+      for (const pc of state.peers.values()) {
+        try { pc.close(); } catch (_) {}
+      }
+      state.peers.clear();
+      document.querySelectorAll('audio[id^="audio_"]').forEach((el) => el.remove());
+      if (state.localStream) {
+        state.localStream.getTracks().forEach((t) => t.stop());
+        state.localStream = null;
+      }
+      updatePartyStatusText();
+    }
 
-        snake.segments.unshift({ x: snake.x, y: snake.y });
-        while (snake.segments.length > snake.targetLength) snake.segments.pop();
-
-        if (snake.hiddenKeepAlive) {
-          if (snake.x < 120) { snake.x = 120; snake.angle = 0; }
-          if (snake.x > curArena - 120) { snake.x = curArena - 120; snake.angle = Math.PI; }
-          if (snake.y < 120) { snake.y = 120; snake.angle = Math.PI * 0.5; }
-          if (snake.y > curArena - 120) { snake.y = curArena - 120; snake.angle = -Math.PI * 0.5; }
-          continue;
+    function handleVcButtonPress() {
+      if (state.vcActive) {
+        stopLocalVc();
+        showToast('Voice chat off');
+        return;
+      }
+      triggerVcWithAgeCheck(async () => {
+        if (!state.partyId) {
+          socket.emit('create_voice_party', { partySize: 30 });
         }
+        state.vcActive = true;
+        updatePartyStatusText();
+        try {
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            startMicRiserMeter(state.localStream);
+          }
+        } catch (_) {}
+        showToast('Voice chat on');
+      });
+    }
 
+    document.getElementById('vcToggleBtn').addEventListener('click', handleVcButtonPress);
+    document.getElementById('inGameVcBtn').addEventListener('click', handleVcButtonPress);
+    document.getElementById('hudMicBtn').addEventListener('click', handleVcButtonPress);
+
+    socket.on('voice_peer_joined', async ({ peerId }) => {
+      if (state.vcActive) {
+        await enableMicAndPeer(peerId, true);
+      }
+    });
+
+    socket.on('voice_signal', async ({ from, signal }) => {
+      let pc = state.peers.get(from);
+      if (!pc) {
+        await enableMicAndPeer(from, false);
+        pc = state.peers.get(from);
+      }
+      if (!pc) return;
+      if (signal.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+        if (signal.sdp.type === 'offer') {
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          socket.emit('voice_signal', { to: from, signal: { sdp: pc.localDescription }, channel: 'party' });
+        }
+      } else if (signal.candidate) {
+        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+      }
+    });
+
+    socket.on('voice_peer_left', ({ peerId }) => {
+      const pc = state.peers.get(peerId);
+      if (pc) {
+        try { pc.close(); } catch (_) {}
+        state.peers.delete(peerId);
+      }
+      const el = document.getElementById(`audio_${peerId}`);
+      if (el) el.remove();
+    });
+
+    socket.on('private_vc_invite', ({ fromId, fromName }) => {
+      const accept = window.confirm(`${fromName} wants to start a private voice call. Accept?`);
+      socket.emit('respond_private_vc', { fromId, accepted: accept });
+      if (accept) {
+        state.vcActive = true;
+        enableMicAndPeer(fromId, false);
+        updatePartyStatusText();
+      }
+    });
+
+    socket.on('private_vc_accepted', ({ peerId, initiator }) => {
+      state.vcActive = true;
+      enableMicAndPeer(peerId, Boolean(initiator));
+      updatePartyStatusText();
+      showToast('Private VC connected');
+    });
+
+    // Social chat
+    function appendSocialMessage(msg) {
+      const html = `<div><span style="color:#8ea8c3">[${msg.time || ''}]</span> <b>${msg.from}:</b> ${msg.text}</div>`;
+      ['socialChatHome', 'socialChatGame'].forEach((id) => {
+        const box = document.getElementById(id);
+        if (!box) return;
+        const div = document.createElement('div');
+        div.innerHTML = html;
+        div.style.marginBottom = '3px';
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      });
+    }
+
+    function sendSocialChatText(rawText) {
+      const text = (rawText || '').trim();
+      if (!text) return;
+      if (text.startsWith('@')) {
+        socket.emit('send_chat', { text });
+      } else if (state.partyId) {
+        socket.emit('send_chat', { text, partyOnly: true });
+      } else {
+        socket.emit('send_chat', { text, friendsOnly: true });
+      }
+    }
+
+    document.getElementById('socialChatFormHome').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('socialChatInputHome');
+      sendSocialChatText(inp.value);
+      inp.value = '';
+    });
+
+    document.getElementById('socialChatFormGame').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('socialChatInputGame');
+      sendSocialChatText(inp.value);
+      inp.value = '';
+    });
+
+    // Room lifecycle & game state
+    function clearRoomChat() {
+      chatMessages.innerHTML = '';
+    }
+
+    function leaveToLobby() {
+      state.inGame = false;
+      state.roomCoords = null;
+      state.steer = 0;
+      state.boosting = false;
+      state.mobileTouchTimer = 0;
+      clearRoomChat();
+      votePanel.classList.remove('active');
+      gameHud.classList.remove('active');
+      homeScreen.classList.remove('hidden');
+      updateDistanceDisplay();
+      socket.emit('leave_room');
+    }
+
+    document.getElementById('leaveRoomBtn').addEventListener('click', leaveToLobby);
+
+    socket.on('joined_room', (info) => {
+      clearRoomChat();
+      state.inGame = true;
+      state.playerId = info.playerId;
+      state.roomId = info.roomId;
+      state.arenaSize = info.arenaSize || 3200;
+      if (typeof info.lat === 'number' && typeof info.lon === 'number') {
+        state.roomCoords = { lat: info.lat, lon: info.lon };
+      }
+      if (info.maps) state.maps = info.maps;
+      if (info.map) state.map = info.map;
+      updateDistanceDisplay();
+      homeScreen.classList.add('hidden');
+      gameHud.classList.add('active');
+      document.getElementById('hudRoomInfo').textContent = `Room: ${info.roomId} (${info.location || info.region})`;
+    });
+
+    socket.on('round_started', (d) => {
+      votePanel.classList.remove('active');
+      if (d && d.map) state.map = d.map;
+      showToast(`Round: ${d && d.map ? d.map.name : 'Arena'}`);
+    });
+
+    socket.on('vote_confirmed', () => showToast('Vote recorded'));
+
+    function renderVotePanel() {
+      if (state.phase !== 'VOTING' || !state.maps.length) {
+        votePanel.classList.remove('active');
+        return;
+      }
+      votePanel.classList.add('active');
+      voteOptions.innerHTML = '';
+      state.maps.forEach((m, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'vote-option';
+        btn.innerHTML = `<span>${m.name}</span><span>${state.votes[idx] || 0}</span>`;
+        btn.onclick = () => socket.emit('cast_vote', { mapIndex: idx });
+        voteOptions.appendChild(btn);
+      });
+    }
+
+    socket.on('game_state', (gs) => {
+      state.arenaSize = gs.arenaSize || 3200;
+      state.phase = gs.phase || 'PLAYING';
+      state.timer = gs.timer ?? 0;
+      state.votes = gs.votes || [0, 0, 0, 0, 0];
+      if (typeof gs.lat === 'number' && typeof gs.lon === 'number') {
+        state.roomCoords = { lat: gs.lat, lon: gs.lon };
+        updateDistanceDisplay();
+      }
+      if (gs.map) state.map = gs.map;
+
+      const chosenColors = getSelectedColors();
+      const chosenEffect = effectSelect.value || 'rainbow';
+      state.snakes = (gs.snakes || []).map((s) => {
+        if (s.id === state.playerId) {
+          return {
+            ...s,
+            deviceType: clientDeviceType,
+            skin: { ...s.skin, colors: chosenColors, effect: chosenEffect }
+          };
+        }
+        return {
+          ...s,
+          name: s.isBot ? 'Bot' : s.name,
+          deviceType: s.isBot ? 'Bot' : (s.deviceType || 'Desktop')
+        };
+      });
+      state.foods = gs.foods || [];
+
+      const mins = String(Math.floor(state.timer / 60));
+      const secs = String(state.timer % 60).padStart(2, '0');
+      document.getElementById('hudTimer').textContent = `${state.phase} • ${mins}:${secs}`;
+
+      const me = state.snakes.find((s) => s.id === state.playerId);
+      if (me) {
+        document.getElementById('hudPlayerStats').textContent =
+          `Points: ${me.score} | Kills: ${me.kills} | ${me.alive ? 'Alive' : `Respawn ${me.respawnTimer}s`}`;
+      }
+
+      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 10);
+      const lbEl = document.getElementById('liveLeaderboard');
+      lbEl.innerHTML = sorted
+        .map((s, i) => {
+          const labelName = s.isBot ? 'Bot' : s.name;
+          return `<div class="list-row"><span>#${i + 1} <b class="clickable-name" data-lb-name="${labelName}" data-lb-bot="${s.isBot ? '1' : '0'}">${labelName}</b></span><b>${s.score} pts</b></div>`;
+        })
+        .join('');
+      lbEl.querySelectorAll('[data-lb-name]').forEach((el) => {
+        el.onclick = () => openPlayerProfileModal(el.dataset.lbName, { isBot: el.dataset.lbBot === '1' });
+      });
+
+      renderVotePanel();
+    });
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      socket.emit('send_chat', { text });
+      chatInput.value = '';
+    });
+
+    socket.on('chat_message', (msg) => {
+      if (msg.privateMsg || msg.friendMsg || msg.partyMsg) {
+        appendSocialMessage(msg);
+        return;
+      }
+      const line = document.createElement('div');
+      line.style.marginBottom = '4px';
+      line.innerHTML = `<span style="color:#8ea8c3">[${msg.time || ''}]</span> <b>${msg.from}:</b> ${msg.text}`;
+      chatMessages.appendChild(line);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+
+    // ==========================================
+    // MOVEMENT CONTROLS (HOLD SPACE TO BOOST + TEMPORARY MOBILE TOUCH)
+    // ==========================================
+    const keysDown = new Set();
+    function updateInputs() {
+      if (!state.inGame) return;
+      let steer = 0;
+      if (keysDown.has('ArrowLeft') || keysDown.has('KeyA')) steer -= 1;
+      if (keysDown.has('ArrowRight') || keysDown.has('KeyD')) steer += 1;
+      const boosting = keysDown.has('Space') || keysDown.has('ShiftLeft');
+      if (steer !== state.steer || boosting !== state.boosting) {
+        state.steer = steer;
+        state.boosting = boosting;
+        socket.emit('player_input', { steer, boosting });
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const isTextField =
+        document.activeElement &&
+        ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+      if (e.code === 'Space' && !isTextField) {
+        e.preventDefault();
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+      }
+      if (isTextField) return;
+      keysDown.add(e.code);
+      updateInputs();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysDown.delete(e.code);
+      updateInputs();
+    });
+
+    window.addEventListener('blur', () => {
+      keysDown.clear();
+      if (state.inGame && (state.steer !== 0 || state.boosting)) {
+        state.steer = 0;
+        state.boosting = false;
+        socket.emit('player_input', { steer: 0, boosting: false });
+      }
+    });
+
+    // Touch input is temporary and decays back to normal
+    window.addEventListener('touchstart', (e) => {
+      if (!state.inGame || !e.touches || !e.touches.length) return;
+      const touchX = e.touches[0].clientX;
+      state.steer = touchX < window.innerWidth * 0.5 ? -1 : 1;
+      state.mobileTouchTimer = 0.25;
+      socket.emit('player_input', { steer: state.steer, boosting: state.boosting });
+    }, { passive: true });
+
+    window.addEventListener('touchend', () => {
+      if (!state.inGame) return;
+      state.mobileTouchTimer = 0.05;
+    }, { passive: true });
+
+    setInterval(() => {
+      if (!state.inGame) return;
+      if (state.mobileTouchTimer > 0) {
+        state.mobileTouchTimer = Math.max(0, state.mobileTouchTimer - 0.1);
         if (
-          snake.x - snake.radius <= 0 ||
-          snake.x + snake.radius >= curArena ||
-          snake.y - snake.radius <= 0 ||
-          snake.y + snake.radius >= curArena
+          state.mobileTouchTimer === 0 &&
+          !keysDown.has('ArrowLeft') &&
+          !keysDown.has('KeyA') &&
+          !keysDown.has('ArrowRight') &&
+          !keysDown.has('KeyD')
         ) {
-          eliminateSnake(room, snake, null, false);
-          continue;
-        }
-
-        let hitBarrier = false;
-        for (const b of activeBarriers) {
-          if (circleRectCollision(snake.x, snake.y, snake.radius - 2, b)) {
-            hitBarrier = true;
-            break;
-          }
-        }
-        if (hitBarrier) {
-          eliminateSnake(room, snake, null, false);
-          continue;
-        }
-
-        for (let i = room.foods.length - 1; i >= 0; i--) {
-          const f = room.foods[i];
-          if (Math.hypot(snake.x - f.x, snake.y - f.y) < snake.radius + f.radius + 8) {
-            snake.score += f.value;
-            snake.foodEaten += 1;
-            snake.targetLength = 18 + Math.floor(snake.score / 12);
-            room.foods.splice(i, 1);
-            if (!snake.isBot) {
-              recordPlayerProgress(snake.name, 0, 1, snake.score, snake.profileId, 0);
-            }
-          }
+          state.steer = 0;
+          socket.emit('player_input', { steer: 0, boosting: state.boosting });
         }
       }
+    }, 100);
 
-      if (!room.mods.noKillSnakes) {
-        for (const snake of snakesList) {
-          if (!snake.alive || snake.hiddenKeepAlive) continue;
-          for (const other of snakesList) {
-            if (!other.alive || other.hiddenKeepAlive || other.id === snake.id) continue;
-            for (let i = 2; i < other.segments.length; i++) {
-              const seg = other.segments[i];
-              if (Math.hypot(snake.x - seg.x, snake.y - seg.y) < snake.radius + other.radius - 4) {
-                eliminateSnake(room, snake, other, false);
-                break;
-              }
-            }
-            if (!snake.alive) break;
-          }
-        }
+    // Ping & distance monitor
+    setInterval(() => {
+      if (socket.connected) {
+        socket.emit('ping_check', Date.now());
       }
+    }, 3000);
 
-      while (room.foods.length < FOOD_TARGET) spawnFood(room);
-    }
-
-    const serializedSnakes = [];
-    for (const s of room.snakes.values()) {
-      if (s.hiddenKeepAlive) continue;
-      serializedSnakes.push({
-        id: s.id,
-        name: s.name,
-        isBot: s.isBot,
-        alive: s.alive,
-        respawnTimer: Math.max(0, Math.ceil(s.respawnTimer)),
-        spectateTargetId: s.spectateTargetId,
-        x: Math.round(s.x),
-        y: Math.round(s.y),
-        angle: Number(s.angle.toFixed(2)),
-        boosting: s.boosting,
-        burning: s.burnTimer > 0,
-        frozen: s.freezeTimer > 0,
-        flung: s.flingTimer > 0,
-        scrambled: s.scrambleTimer > 0,
-        explosionAnimTimer: Number(s.explosionAnimTimer.toFixed(2)),
-        score: Math.floor(s.score),
-        kills: s.kills,
-        wins: s.wins || 0,
-        foodEaten: s.foodEaten,
-        skin: s.skin,
-        segments: s.segments.map((seg) => ({ x: Math.round(seg.x), y: Math.round(seg.y) }))
-      });
-    }
-
-    io.to(roomId).emit('game_state', {
-      roomId: room.id,
-      isPrivate: room.isPrivate,
-      privateCode: room.privateCode,
-      joinMode: room.joinMode,
-      hostMode: room.hostMode,
-      hostSocketId: room.hostSocketId,
-      maxHumans: room.maxHumans,
-      botCount: room.botCount,
-      partySpectateId: room.partySpectateId,
-      arenaSize: getRoomArenaSize(room),
-      mods: room.mods,
-      region: room.region,
-      location: room.location,
-      lat: room.lat,
-      lon: room.lon,
-      phase: room.phase,
-      timer: Math.max(0, Math.ceil(room.timer)),
-      roundWinnerBanner: room.roundWinnerBanner,
-      mapIndex: room.mapIndex,
-      map: { ...room.map, barriers: getActiveBarriers(room) },
-      votes: room.votes,
-      snakes: serializedSnakes,
-      foods: room.foods
-    });
-  }
-}, 1000 / TICK_RATE);
-
-function buildServerList() {
-  const list = [];
-  for (const room of rooms.values()) {
-    if (room.isPrivate) continue;
-    let humans = 0;
-    const previewSnakes = [];
-    for (const s of room.snakes.values()) {
-      if (s.hiddenKeepAlive) continue;
-      if (!s.isBot) humans++;
-      if (s.alive) {
-        previewSnakes.push({
-          x: Math.round(s.x),
-          y: Math.round(s.y),
-          color: (s.skin && s.skin.colors && s.skin.colors[0]) || '#00f3ff'
-        });
+    socket.on('pong_check', ({ clientTime, roomLat, roomLon }) => {
+      if (typeof clientTime === 'number') {
+        pingBadge.textContent = `Ping: ${Math.max(1, Date.now() - clientTime)} ms`;
       }
-    }
-    list.push({
-      id: room.id,
-      region: room.region,
-      location: room.location,
-      mapName: room.map.name,
-      mapTheme: {
-        bg: room.map.bg,
-        border: room.map.border,
-        barrierColor: room.map.barrierColor,
-        barriers: getActiveBarriers(room)
-      },
-      humans,
-      maxHumans: MAX_PUBLIC_HUMANS,
-      botCount: PUBLIC_VISIBLE_BOTS,
-      previewSnakes
-    });
-  }
-  return list;
-}
-
-function buildFriendPrivateServers(friendsList = []) {
-  const friendSet = new Set(
-    (Array.isArray(friendsList) ? friendsList : []).map((f) => String(f || '').trim().toLowerCase()).filter(Boolean)
-  );
-  if (!friendSet.size) return [];
-  const list = [];
-  for (const room of rooms.values()) {
-    if (!room.isPrivate || room.joinMode !== 'type_code') continue;
-    if (!friendSet.has(String(room.hostName || '').toLowerCase())) continue;
-    let humans = 0;
-    for (const s of room.snakes.values()) {
-      if (!s.isBot && !s.hiddenKeepAlive) humans++;
-    }
-    list.push({
-      id: room.id,
-      hostName: room.hostName,
-      location: room.location,
-      humans,
-      maxHumans: room.maxHumans,
-      botCount: room.botCount
-    });
-  }
-  return list;
-}
-
-function resolveJoinName(socket, requestedRaw, skinPayload = null) {
-  const clean = sanitizeName(requestedRaw);
-  const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
-  const savedName = (acc && acc.savedName) || socket.data.savedName || '';
-
-  if (!clean) {
-    return {
-      displayName: savedName || `Player#1234`,
-      savedName,
-      takenWarning: null,
-      skin: buildSkin(skinPayload || { colors: acc?.colors, effect: acc?.skinEffect })
-    };
-  }
-
-  const key = clean.toLowerCase();
-  const entry = nameRegistry.get(key);
-
-  if (entry && entry.ownerProfileId && entry.ownerProfileId !== (acc && acc.profileId)) {
-    return {
-      displayName: `${clean}#1234`,
-      savedName,
-      takenWarning: `"${entry.name}" is already saved by someone else. Using ${clean}#1234.`,
-      skin: buildSkin(skinPayload || { colors: acc?.colors, effect: acc?.skinEffect })
-    };
-  }
-
-  if (savedName && savedName.toLowerCase() === key) {
-    return {
-      displayName: savedName,
-      savedName,
-      takenWarning: null,
-      skin: buildSkin(skinPayload || { colors: entry?.colors || acc?.colors, effect: entry?.skinEffect || acc?.skinEffect })
-    };
-  }
-
-  // Name was typed without pressing Save first: do not treat as claimed/admin
-  return {
-    displayName: `${clean}#1234`,
-    savedName,
-    takenWarning: null,
-    skin: buildSkin(skinPayload || { colors: acc?.colors, effect: acc?.skinEffect })
-  };
-}
-
-function joinPlayerToRoom(socket, room, rawName, skinPayload = null) {
-  const ip = getClientIp(socket);
-  if (ipBannedSet.has(ip)) {
-    socket.emit('action_notice', { message: 'You are IP-banned from the server.' });
-    return;
-  }
-
-  let currentHumans = 0;
-  let currentBots = 0;
-  for (const s of room.snakes.values()) {
-    if (s.hiddenKeepAlive) continue;
-    if (s.isBot) currentBots++;
-    else currentHumans++;
-  }
-
-  const isPartySpectator = Boolean(room.isPrivate && room.hostMode === 'party' && socket.id === room.hostSocketId);
-  if (isPartySpectator && currentBots < 2 && currentHumans === 0) {
-    socket.emit('action_notice', { message: 'TV Spectator on online private servers requires at least 2 bots or 1 player.' });
-    return;
-  }
-
-  const cap = room.isPrivate ? Math.min(MAX_PRIVATE_HUMANS, room.maxHumans) : MAX_PUBLIC_HUMANS;
-  if (currentHumans >= cap) {
-    socket.emit('action_notice', { message: `Server is full (${cap}/${cap} players).` });
-    return;
-  }
-
-  const resolved = resolveJoinName(socket, rawName, skinPayload);
-  const lowerClaimed = resolved.displayName.toLowerCase();
-
-  if (!room.isPrivate && publicBannedNames.has(lowerClaimed)) {
-    socket.emit('action_notice', { message: 'This name is banned from public servers.' });
-    return;
-  }
-
-  const kickedExpiry = room.kickedUntil.get(lowerClaimed);
-  if (kickedExpiry && Date.now() < kickedExpiry) {
-    socket.emit('action_notice', { message: 'You were kicked from this server.' });
-    return;
-  }
-
-  if (resolved.savedName && resolved.savedName.toLowerCase() === 'nikoy') {
-    nikoyIpAddresses.add(ip);
-  }
-
-  if (socket.data.roomId && rooms.has(socket.data.roomId)) {
-    const oldRoom = rooms.get(socket.data.roomId);
-    oldRoom.snakes.delete(socket.id);
-    ensureBots(oldRoom);
-    socket.leave(oldRoom.id);
-  }
-
-  if (socket.data.nickname) {
-    const prevSockId = socketByName.get(socket.data.nickname.toLowerCase());
-    if (prevSockId === socket.id) socketByName.delete(socket.data.nickname.toLowerCase());
-  }
-
-  socket.join(room.id);
-  socket.data.roomId = room.id;
-  socket.data.nickname = resolved.displayName;
-  socketByName.set(lowerClaimed, socket.id);
-
-  if (!isPartySpectator) {
-    const snake = createSnakeEntity(room, socket.id, resolved.displayName, false, resolved.skin, socket.data.profileId, false);
-    room.snakes.set(socket.id, snake);
-    ensureBots(room);
-  }
-
-  const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
-
-  socket.emit('joined_room', {
-    roomId: room.id,
-    isPrivate: room.isPrivate,
-    privateCode: room.privateCode,
-    joinMode: room.joinMode,
-    hostMode: room.hostMode,
-    hostSocketId: room.hostSocketId,
-    maxHumans: cap,
-    botCount: room.botCount,
-    mods: room.mods,
-    region: room.region,
-    location: room.location,
-    playerId: socket.id,
-    nickname: resolved.displayName,
-    profile: acc ? serializeAccountProfile(acc) : null,
-    arenaSize: getRoomArenaSize(room),
-    maps: MAPS,
-    mapIndex: room.mapIndex,
-    map: { ...room.map, barriers: getActiveBarriers(room) }
-  });
-
-  if (resolved.takenWarning) {
-    socket.emit('action_notice', { message: resolved.takenWarning });
-  }
-  emitSystemLog(room.id, `${resolved.displayName} joined ${room.id}.`);
-}
-
-io.on('connection', (socket) => {
-  const ip = getClientIp(socket);
-  if (ipBannedSet.has(ip)) {
-    socket.disconnect(true);
-    return;
-  }
-
-  const detected = detectRegionFromSocket(socket);
-  socket.data.region = detected.region;
-  socket.data.location = detected.location;
-  socket.data.savedName = '';
-  socket.data.nickname = 'Player#1234';
-
-  socket.emit('welcome_info', {
-    region: detected.region,
-    location: detected.location,
-    maps: MAPS,
-    servers: buildServerList(),
-    friendServers: [],
-    leaderboard: getAllTimeLeaderboard()
-  });
-  broadcastVoicePartiesList();
-
-  socket.on('init_server_profile', ({ profileId } = {}) => {
-    const acc = getOrCreateAccountProfile(profileId);
-    socket.data.profileId = acc.profileId;
-    socket.data.savedName = acc.savedName || '';
-    if (acc.savedName) {
-      socket.data.nickname = acc.savedName;
-      socketByName.set(acc.savedName.toLowerCase(), socket.id);
-      if (acc.savedName.toLowerCase() === 'nikoy') nikoyIpAddresses.add(ip);
-    }
-    socket.emit('server_profile_loaded', serializeAccountProfile(acc));
-    socket.emit('friend_servers_update', buildFriendPrivateServers(acc.friends));
-    socket.emit('leaderboard_update', getAllTimeLeaderboard());
-  });
-
-  // Save one unique name on the server when the Save button is clicked
-  socket.on('save_unique_name', ({ name, colors, skinEffect } = {}) => {
-    const clean = sanitizeName(name);
-    if (!clean || clean.length < 2) {
-      socket.emit('save_name_result', { ok: false, message: 'Enter a name (2-16 chars) before clicking Save.' });
-      return;
-    }
-
-    const acc = getOrCreateAccountProfile(socket.data.profileId);
-    socket.data.profileId = acc.profileId;
-    const key = clean.toLowerCase();
-    const existing = nameRegistry.get(key);
-
-    if (existing && existing.ownerProfileId && existing.ownerProfileId !== acc.profileId) {
-      socket.emit('save_name_result', {
-        ok: false,
-        name: clean,
-        fallbackName: `${clean}#1234`,
-        message: 'Name is taken'
-      });
-      return;
-    }
-
-    if (acc.savedName && acc.savedName.toLowerCase() !== key) {
-      const prevKey = acc.savedName.toLowerCase();
-      const prevEntry = nameRegistry.get(prevKey);
-      if (prevEntry && prevEntry.ownerProfileId === acc.profileId) {
-        nameRegistry.delete(prevKey);
-        socketByName.delete(prevKey);
+      if (typeof roomLat === 'number' && typeof roomLon === 'number') {
+        state.roomCoords = { lat: roomLat, lon: roomLon };
+        updateDistanceDisplay();
       }
-    }
-
-    const validColors = sanitizeColors(colors || acc.colors);
-    const validEffect = sanitizeEffect(skinEffect || acc.skinEffect);
-    const now = Date.now();
-
-    nameRegistry.set(key, {
-      ...(existing || {
-        bestScore: acc.bestScore || 0,
-        allTimeKills: acc.totalKills || 0,
-        allTimeFood: acc.foodCollected || 0,
-        roundWins: acc.roundWins || 0,
-        friends: new Set(acc.friends || []),
-        invitedRooms: new Set()
-      }),
-      name: clean,
-      ownerProfileId: acc.profileId,
-      colors: validColors,
-      skinEffect: validEffect,
-      claimedAt: existing?.claimedAt || now,
-      lastUsed: now,
-      lastActive: now
     });
 
-    acc.savedName = clean;
-    acc.colors = validColors;
-    acc.skinEffect = validEffect;
-    socket.data.savedName = clean;
-    socket.data.nickname = clean;
-    socketByName.set(key, socket.id);
-    if (key === 'nikoy') nikoyIpAddresses.add(ip);
+    // Canvas renderer
+    function draw() {
+      ctx.fillStyle = state.map.bg || '#070b14';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    if (socket.data.roomId && rooms.has(socket.data.roomId)) {
-      const snake = rooms.get(socket.data.roomId).snakes.get(socket.id);
-      if (snake) {
-        snake.name = clean;
-        snake.skin = buildSkin({ colors: validColors, effect: validEffect });
-      }
-    }
-
-    scheduleSaveData();
-    socket.emit('save_name_result', {
-      ok: true,
-      name: clean,
-      profile: serializeAccountProfile(acc),
-      message: `Saved unique name "${clean}" on server.`
-    });
-    socket.emit('leaderboard_update', getAllTimeLeaderboard());
-  });
-
-  socket.on('sync_skin', ({ colors, skinEffect } = {}) => {
-    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
-    if (!acc) return;
-    acc.colors = sanitizeColors(colors);
-    acc.skinEffect = sanitizeEffect(skinEffect);
-    if (acc.savedName && nameRegistry.has(acc.savedName.toLowerCase())) {
-      const entry = nameRegistry.get(acc.savedName.toLowerCase());
-      entry.colors = acc.colors;
-      entry.skinEffect = acc.skinEffect;
-    }
-    if (socket.data.roomId && rooms.has(socket.data.roomId)) {
-      const snake = rooms.get(socket.data.roomId).snakes.get(socket.id);
-      if (snake) snake.skin = buildSkin({ colors: acc.colors, effect: acc.skinEffect });
-    }
-    scheduleSaveData();
-  });
-
-  socket.on('lookup_player_stats', ({ name } = {}) => {
-    const clean = sanitizeName(name);
-    if (!clean) {
-      socket.emit('player_stats_result', { found: false, message: 'Enter a unique name to search.' });
-      return;
-    }
-    const entry = nameRegistry.get(clean.toLowerCase());
-    if (!entry) {
-      socket.emit('player_stats_result', { found: false, name: clean, message: `No player found with unique name "${clean}".` });
-      return;
-    }
-    socket.emit('player_stats_result', {
-      found: true,
-      name: entry.name,
-      wins: entry.roundWins || 0,
-      bestScore: entry.bestScore || 0,
-      kills: entry.allTimeKills || 0,
-      food: entry.allTimeFood || 0,
-      isOnline: socketByName.has(clean.toLowerCase())
-    });
-  });
-
-  socket.on('get_servers', () => {
-    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
-    socket.emit('server_list', {
-      servers: buildServerList(),
-      friendServers: buildFriendPrivateServers(acc ? acc.friends : []),
-      leaderboard: getAllTimeLeaderboard()
-    });
-    broadcastVoicePartiesList();
-  });
-
-  socket.on('add_friend_by_name', ({ targetName } = {}) => {
-    const cleanTarget = sanitizeName(targetName);
-    if (!cleanTarget) return;
-    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
-    if (acc) {
-      if (!acc.friends.some((f) => String(f).toLowerCase() === cleanTarget.toLowerCase())) {
-        acc.friends.push(cleanTarget);
-        scheduleSaveData();
-      }
-      socket.emit('server_profile_loaded', serializeAccountProfile(acc));
-      socket.emit('friend_servers_update', buildFriendPrivateServers(acc.friends));
-    }
-    socket.emit('action_notice', { message: `Added ${cleanTarget} to friends.` });
-  });
-
-  socket.on('view_player_profile', ({ targetName } = {}) => {
-    const clean = sanitizeName(targetName);
-    const entry = nameRegistry.get(clean.toLowerCase());
-    socket.emit('player_profile_data', {
-      name: entry ? entry.name : clean,
-      wins: entry ? entry.roundWins || 0 : 0,
-      bestScore: entry ? entry.bestScore || 0 : 0,
-      allTimeKills: entry ? entry.allTimeKills || 0 : 0,
-      allTimeFood: entry ? entry.allTimeFood || 0 : 0,
-      isOnline: socketByName.has(clean.toLowerCase())
-    });
-  });
-
-  socket.on('view_server_profile', ({ roomId } = {}) => {
-    const room = rooms.get(roomId);
-    if (!room) return;
-    let humans = 0;
-    let bots = 0;
-    for (const s of room.snakes.values()) {
-      if (s.hiddenKeepAlive) continue;
-      if (s.isBot) bots++;
-      else humans++;
-    }
-    socket.emit('server_profile_data', {
-      id: room.id,
-      location: room.location,
-      region: room.region,
-      isPrivate: room.isPrivate,
-      privateCode: room.privateCode,
-      hostMode: room.hostMode,
-      mapName: room.map.name,
-      humans,
-      maxHumans: room.maxHumans,
-      bots,
-      mods: room.mods
-    });
-  });
-
-  // Voice parties + WebRTC
-  socket.on('create_voice_party', ({ partySize } = {}) => {
-    const desiredCap = Math.max(MIN_VOICE_PARTY_SIZE, Math.min(MAX_VOICE_PARTY_SIZE, Number(partySize) || MAX_VOICE_PARTY_SIZE));
-    for (const vp of voiceParties.values()) vp.members.delete(socket.id);
-    const partyId = `VP-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-    const hostName = socket.data.nickname || 'Host';
-    voiceParties.set(partyId, { id: partyId, hostName, maxSize: desiredCap, members: new Set([socket.id]) });
-    socket.join(partyId);
-    socket.data.voicePartyId = partyId;
-    socket.emit('voice_party_joined', { partyId, hostName, maxSize: desiredCap, peers: [] });
-    broadcastVoicePartiesList();
-  });
-
-  socket.on('join_voice_party', ({ partyId } = {}) => {
-    const vp = voiceParties.get(partyId);
-    if (!vp) {
-      socket.emit('action_notice', { message: 'Voice party not found.' });
-      return;
-    }
-    if (!vp.members.has(socket.id) && vp.members.size >= vp.maxSize) {
-      socket.emit('action_notice', { message: 'Voice party is full.' });
-      return;
-    }
-    for (const other of voiceParties.values()) {
-      if (other.id !== partyId) other.members.delete(socket.id);
-    }
-    const existingPeers = Array.from(vp.members).filter((id) => id !== socket.id);
-    vp.members.add(socket.id);
-    socket.join(partyId);
-    socket.data.voicePartyId = partyId;
-    socket.emit('voice_party_joined', { partyId: vp.id, hostName: vp.hostName, maxSize: vp.maxSize, peers: existingPeers });
-    for (const peerId of existingPeers) {
-      io.to(peerId).emit('voice_peer_joined', { peerId: socket.id });
-    }
-    broadcastVoicePartiesList();
-  });
-
-  socket.on('leave_voice_party', () => {
-    const pid = socket.data.voicePartyId;
-    if (!pid) return;
-    const vp = voiceParties.get(pid);
-    if (vp) {
-      vp.members.delete(socket.id);
-      socket.leave(pid);
-      io.to(pid).emit('voice_peer_left', { peerId: socket.id });
-      if (vp.members.size === 0) voiceParties.delete(pid);
-    }
-    socket.data.voicePartyId = null;
-    broadcastVoicePartiesList();
-  });
-
-  socket.on('voice_signal', ({ to, signal } = {}) => {
-    if (!to || !signal) return;
-    io.to(to).emit('voice_signal', { from: socket.id, signal });
-  });
-
-  socket.on('quick_play_closest', ({ nickname, skin } = {}) => {
-    const room = rooms.get('PUBLIC-1') || Array.from(rooms.values()).find((r) => !r.isPrivate) || createRoom({ id: 'PUBLIC-1' });
-    joinPlayerToRoom(socket, room, nickname, skin);
-  });
-
-  socket.on('join_random', ({ nickname, skin } = {}) => {
-    const publicRooms = Array.from(rooms.values()).filter((r) => !r.isPrivate);
-    const room = publicRooms[Math.floor(Math.random() * publicRooms.length)] || createRoom({ id: 'PUBLIC-1' });
-    joinPlayerToRoom(socket, room, nickname, skin);
-  });
-
-  socket.on('join_specific_room', ({ roomId, nickname, skin } = {}) => {
-    let room = rooms.get(roomId);
-    if (!room) room = rooms.get('PUBLIC-1') || createRoom({ id: 'PUBLIC-1' });
-    joinPlayerToRoom(socket, room, nickname, skin);
-  });
-
-  socket.on('create_server', ({
-    nickname,
-    isPrivate,
-    privateCode,
-    joinMode,
-    hostMode,
-    region,
-    botCount,
-    maxPlayers,
-    mods,
-    skin
-  } = {}) => {
-    const chosenRegion = region || detected.region || 'Canada';
-    const matchedBase = INITIAL_SERVERS.find((s) => s.region === chosenRegion) || INITIAL_SERVERS[0];
-    const resolved = resolveJoinName(socket, nickname, skin);
-
-    const safeMods = {
-      noKillSnakes: Boolean(mods && mods.noKillSnakes),
-      expandBoundaries: Boolean(mods && mods.expandBoundaries),
-      unknownColour: Boolean(mods && mods.unknownColour),
-      allowTaunts: Boolean(mods && mods.allowTaunts)
-    };
-
-    if (!isPrivate) {
-      const pubId = `PUBLIC-${chosenRegion.slice(0, 2).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
-      const pubRoom = createRoom({
-        id: pubId,
-        isPrivate: false,
-        maxPlayers: MAX_PUBLIC_HUMANS,
-        botCount: PUBLIC_VISIBLE_BOTS,
-        region: matchedBase.region,
-        countryCode: matchedBase.countryCode,
-        location: matchedBase.location,
-        lat: matchedBase.lat,
-        lon: matchedBase.lon
-      });
-      pubRoom.mods = safeMods;
-      joinPlayerToRoom(socket, pubRoom, nickname, skin);
-      io.emit('server_list', { servers: buildServerList(), leaderboard: getAllTimeLeaderboard() });
-      return;
-    }
-
-    const reqCode = String(privateCode || '').trim().toLowerCase();
-    const code = reqCode && !isCodeInUse(reqCode) ? reqCode : generateUniqueServerCode(chosenRegion);
-    const parsedBots = Math.max(0, Math.min(MAX_PRIVATE_BOTS, Number(botCount) || 0));
-    const parsedMax = Math.max(2, Math.min(MAX_PRIVATE_HUMANS, Number(maxPlayers) || MAX_PRIVATE_HUMANS));
-    const chosenHostMode = hostMode === 'party' ? 'party' : 'online';
-
-    if (chosenHostMode === 'party' && parsedBots < 2) {
-      socket.emit('action_notice', { message: 'TV Spectator on online private servers requires at least 2 bots or 1 player.' });
-      return;
-    }
-
-    const privRoom = createRoom({
-      id: `PRIV-${code.toUpperCase()}`,
-      isPrivate: true,
-      privateCode: code,
-      joinMode: joinMode === 'invite_friends' ? 'invite_friends' : 'type_code',
-      hostMode: chosenHostMode,
-      hostSocketId: socket.id,
-      hostName: resolved.displayName,
-      botCount: parsedBots,
-      maxPlayers: parsedMax,
-      region: matchedBase.region,
-      countryCode: matchedBase.countryCode,
-      location: matchedBase.location,
-      lat: matchedBase.lat,
-      lon: matchedBase.lon
-    });
-    privRoom.mods = safeMods;
-
-    joinPlayerToRoom(socket, privRoom, nickname, skin);
-    io.emit('server_list', { servers: buildServerList(), leaderboard: getAllTimeLeaderboard() });
-  });
-
-  socket.on('join_private_by_code', ({ code, nickname, skin } = {}) => {
-    const cleanCode = String(code || '').trim().toLowerCase();
-    let target = null;
-    for (const r of rooms.values()) {
-      if (r.isPrivate && r.privateCode === cleanCode) {
-        target = r;
-        break;
-      }
-    }
-    if (!target) {
-      socket.emit('action_notice', { message: 'Private server code not found.' });
-      return;
-    }
-    const resolved = resolveJoinName(socket, nickname, skin);
-    if (target.joinMode === 'invite_friends') {
-      const entry = nameRegistry.get(resolved.displayName.toLowerCase());
-      if (!entry || !entry.invitedRooms || !entry.invitedRooms.has(target.id)) {
-        socket.emit('action_notice', { message: 'This private server is invite-only for friends.' });
-        return;
-      }
-    }
-    joinPlayerToRoom(socket, target, nickname, skin);
-  });
-
-  // Party invites require the target user to be on the sender's friends list
-  socket.on('invite_friend_to_room', ({ friendName } = {}) => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room || !room.isPrivate) {
-      socket.emit('action_notice', { message: 'Join or host a private server to invite friends.' });
-      return;
-    }
-    const cleanFriend = sanitizeName(friendName);
-    if (!cleanFriend) return;
-
-    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
-    const friendList = Array.isArray(acc?.friends) ? acc.friends : [];
-    const isFriended = friendList.some((f) => String(f).toLowerCase() === cleanFriend.toLowerCase());
-    if (!isFriended) {
-      socket.emit('action_notice', { message: `You can only invite ${cleanFriend} after adding them as a friend.` });
-      return;
-    }
-
-    const lowerF = cleanFriend.toLowerCase();
-    room.kickedUntil.delete(lowerF);
-    let entry = nameRegistry.get(lowerF);
-    if (!entry) {
-      entry = {
-        name: cleanFriend,
-        ownerProfileId: null,
-        claimedAt: Date.now(),
-        lastUsed: Date.now(),
-        lastActive: Date.now(),
-        bestScore: 0,
-        allTimeKills: 0,
-        allTimeFood: 0,
-        roundWins: 0,
-        skinEffect: 'rainbow',
-        colors: [...RAINBOW_SPECTRUM],
-        friends: new Set(),
-        invitedRooms: new Set()
+      const me = state.snakes.find((s) => s.id === state.playerId);
+      const spectated = me && !me.alive ? state.snakes.find((s) => s.id === me.spectateTargetId) : null;
+      const focus = (me && me.alive ? me : spectated) || state.snakes.find((s) => s.alive) || {
+        x: state.arenaSize / 2,
+        y: state.arenaSize / 2
       };
-      nameRegistry.set(lowerF, entry);
-    }
-    entry.invitedRooms.add(room.id);
-    scheduleSaveData();
 
-    const targetSocketId = socketByName.get(lowerF);
-    if (targetSocketId) {
-      io.to(targetSocketId).emit('chat_message', {
-        privateMsg: false,
-        friendMsg: true,
-        systemLog: true,
-        from: 'PARTY INVITE',
-        text: `${socket.data.nickname} invited you to ${room.id} (Code: ${room.privateCode || 'N/A'})`,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      });
-    }
-    emitSystemLog(room.id, `Invited friend ${cleanFriend} to ${room.id}.`);
-  });
+      const camX = canvas.width / 2 - focus.x;
+      const camY = canvas.height / 2 - focus.y;
 
-  socket.on('host_kick_player', ({ targetName } = {}) => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
-    const cleanTarget = sanitizeName(targetName).toLowerCase();
-    if (!cleanTarget) return;
-    room.kickedUntil.set(cleanTarget, Date.now() + 24 * 60 * 60 * 1000);
-    const targetSocketId = socketByName.get(cleanTarget);
-    if (targetSocketId) {
-      const targetSock = io.sockets.sockets.get(targetSocketId);
-      if (targetSock && targetSock.data.roomId === room.id) {
-        room.snakes.delete(targetSocketId);
-        targetSock.leave(room.id);
-        targetSock.data.roomId = null;
-        targetSock.emit('kicked_from_server', { message: 'You were kicked from the private server.' });
+      ctx.save();
+      ctx.translate(camX, camY);
+
+      const gridSize = 80;
+      ctx.strokeStyle = state.map.grid || '#10203a';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= state.arenaSize; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, state.arenaSize);
+        ctx.stroke();
       }
-    }
-    emitSystemLog(room.id, `Kicked ${targetName}.`);
-  });
-
-  socket.on('host_change_code', ({ newCode } = {}) => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
-    const clean = String(newCode || '').trim().toLowerCase() || generateUniqueServerCode(room.region);
-    if (isCodeInUse(clean) && room.privateCode !== clean) {
-      socket.emit('action_notice', { message: 'Code already in use.' });
-      return;
-    }
-    room.privateCode = clean;
-    room.id = `PRIV-${clean.toUpperCase()}`;
-    emitSystemLog(room.id, `Private code changed to ${clean}.`);
-  });
-
-  socket.on('party_switch_spectate', () => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room || !room.isPrivate || room.hostMode !== 'party' || room.hostSocketId !== socket.id) return;
-    const aliveList = Array.from(room.snakes.values()).filter((s) => s.alive && !s.hiddenKeepAlive);
-    if (!aliveList.length) return;
-    const idx = aliveList.findIndex((s) => s.id === room.partySpectateId);
-    room.partySpectateId = aliveList[(idx + 1) % aliveList.length].id;
-    room.partyCycleTimer = 0;
-  });
-
-  socket.on('trigger_taunt', ({ targetId, tauntType } = {}) => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room) return;
-    if (!room.mods || !room.mods.allowTaunts) {
-      socket.emit('action_notice', { message: 'Taunts are disabled in this room.' });
-      return;
-    }
-    const isTvSpectator = Boolean(room.isPrivate && room.hostMode === 'party' && room.hostSocketId === socket.id);
-    if (!isTvSpectator) {
-      const lastUsed = playerTauntCooldowns.get(socket.id) || 0;
-      const elapsed = Date.now() - lastUsed;
-      if (elapsed < PLAYER_TAUNT_COOLDOWN_MS) {
-        socket.emit('action_notice', { message: `Wait ${Math.ceil((PLAYER_TAUNT_COOLDOWN_MS - elapsed) / 1000)}s for taunt cooldown.` });
-        return;
+      for (let y = 0; y <= state.arenaSize; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(state.arenaSize, y);
+        ctx.stroke();
       }
-      playerTauntCooldowns.set(socket.id, Date.now());
-    }
-    const target = room.snakes.get(targetId);
-    if (!target || !target.alive || target.hiddenKeepAlive) return;
-    applyTauntEffect(room, target, tauntType, isTvSpectator ? 'TV Spectator' : socket.data.nickname);
-  });
 
-  socket.on('update_room_mods', ({ mods } = {}) => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room) return;
-    room.mods = {
-      noKillSnakes: Boolean(mods && mods.noKillSnakes),
-      expandBoundaries: Boolean(mods && mods.expandBoundaries),
-      unknownColour: Boolean(mods && mods.unknownColour),
-      allowTaunts: Boolean(mods && mods.allowTaunts)
-    };
-    emitSystemLog(room.id, 'Server modifiers updated.');
-  });
+      ctx.strokeStyle = state.map.border || '#00f3ff';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(0, 0, state.arenaSize, state.arenaSize);
 
-  socket.on('ban_player_public', ({ targetName } = {}) => {
-    if (!isNikoyActor(socket)) {
-      socket.emit('action_notice', { message: 'Only saved Nikoy can ban players.' });
-      return;
-    }
-    const clean = sanitizeName(targetName).toLowerCase();
-    if (!clean || clean === 'nikoy') return;
-    publicBannedNames.add(clean);
-    scheduleSaveData();
-    const targetSockId = socketByName.get(clean);
-    if (targetSockId) {
-      const targetSock = io.sockets.sockets.get(targetSockId);
-      if (targetSock) {
-        if (targetSock.data.roomId && rooms.has(targetSock.data.roomId)) {
-          rooms.get(targetSock.data.roomId).snakes.delete(targetSockId);
-          targetSock.leave(targetSock.data.roomId);
-          targetSock.data.roomId = null;
+      ctx.fillStyle = state.map.barrierColor || '#ff0055';
+      for (const b of state.map.barriers || []) {
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      }
+
+      for (const f of state.foods) {
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.radius || 6, 0, Math.PI * 2);
+        ctx.fillStyle = f.color || '#00f3ff';
+        ctx.fill();
+      }
+
+      for (const s of state.snakes) {
+        if (!s.alive || !s.segments || !s.segments.length) continue;
+        const colors = (s.skin && s.skin.colors) || RAINBOW;
+        for (let i = s.segments.length - 1; i >= 0; i--) {
+          const seg = s.segments[i];
+          const r = i === 0 ? 14 : Math.max(7, 13 - i * 0.12);
+          ctx.beginPath();
+          ctx.arc(seg.x, seg.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = colors.length === 1 ? colors[0] : colors[i % colors.length];
+          ctx.fill();
         }
-        targetSock.emit('kicked_from_server', { message: 'You were banned by Nikoy.' });
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.isBot ? 'Bot' : s.name, s.x, s.y - 20);
       }
-    }
-    emitSystemLog(socket.data.roomId, `@Nikoy banned ${targetName}.`);
-  });
 
-  socket.on('ip_ban_player', ({ targetName } = {}) => {
-    if (!isNikoyActor(socket)) {
-      socket.emit('action_notice', { message: 'Only saved Nikoy can IP-ban players.' });
-      return;
-    }
-    const clean = sanitizeName(targetName).toLowerCase();
-    if (!clean || clean === 'nikoy') return;
-    const targetSockId = socketByName.get(clean);
-    if (!targetSockId) {
-      socket.emit('action_notice', { message: 'Player is not online.' });
-      return;
-    }
-    const targetSock = io.sockets.sockets.get(targetSockId);
-    if (!targetSock) return;
-    const targetIp = getClientIp(targetSock);
-    if (nikoyIpAddresses.has(targetIp) || targetIp === ip) {
-      socket.emit('action_notice', { message: 'Cannot IP-ban Nikoy IP.' });
-      return;
-    }
-    ipBannedSet.add(targetIp);
-    scheduleSaveData();
-    targetSock.disconnect(true);
-    emitSystemLog(socket.data.roomId, `@Nikoy IP-banned ${targetName}.`);
-  });
-
-  // Chat: @User VC, @User [msg], and public chat
-  socket.on('send_chat', ({ text } = {}) => {
-    const sender = socket.data.nickname || 'Player#1234';
-    const raw = String(text || '').trim().slice(0, 220);
-    if (!raw) return;
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    const vcMatch = raw.match(/^@(.+?)\s+VC$/i);
-    if (vcMatch) {
-      const targetName = sanitizeName(vcMatch[1]);
-      const targetSockId = socketByName.get(targetName.toLowerCase());
-      if (!targetSockId) {
-        socket.emit('chat_message', {
-          privateMsg: true,
-          from: 'SYSTEM',
-          to: targetName,
-          text: `@${targetName} is not online for VC.`,
-          time: timeStr
-        });
-        return;
-      }
-      io.to(targetSockId).emit('vc_call_invite', {
-        from: sender,
-        fromSocketId: socket.id,
-        voicePartyId: socket.data.voicePartyId || null
-      });
-      socket.emit('chat_message', {
-        privateMsg: true,
-        from: sender,
-        to: targetName,
-        text: `Calling @${targetName} on VC...`,
-        time: timeStr
-      });
-      return;
+      ctx.restore();
+      requestAnimationFrame(draw);
     }
 
-    const dmMatch = raw.match(/^@(\S+)\s+([\s\S]+)$/);
-    if (dmMatch) {
-      const targetName = sanitizeName(dmMatch[1]);
-      const body = dmMatch[2].trim();
-      const targetSockId = socketByName.get(targetName.toLowerCase());
-      const payload = {
-        privateMsg: true,
-        from: sender,
-        to: targetName,
-        text: body,
-        time: timeStr
-      };
-      socket.emit('chat_message', payload);
-      if (targetSockId && targetSockId !== socket.id) {
-        io.to(targetSockId).emit('chat_message', payload);
-      } else if (!targetSockId) {
-        socket.emit('chat_message', {
-          privateMsg: true,
-          from: 'SYSTEM',
-          to: targetName,
-          text: `Could not reach @${targetName} (offline).`,
-          time: timeStr
-        });
-      }
-      return;
-    }
-
-    if (socket.data.roomId && rooms.has(socket.data.roomId)) {
-      io.to(socket.data.roomId).emit('chat_message', {
-        privateMsg: false,
-        from: sender,
-        text: raw,
-        time: timeStr
-      });
-    }
-  });
-
-  socket.on('player_input', ({ steer, boosting } = {}) => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room) return;
-    if (room.isPrivate && room.hostMode === 'party' && room.hostSocketId === socket.id) return;
-    const snake = room.snakes.get(socket.id);
-    if (!snake || !snake.alive || snake.hiddenKeepAlive) return;
-    if (typeof steer === 'number') snake.steer = Math.max(-1, Math.min(1, steer));
-    snake.boosting = Boolean(boosting);
-  });
-
-  socket.on('cast_vote', ({ mapIndex } = {}) => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room || room.phase !== 'VOTING') return;
-    if (typeof mapIndex !== 'number' || mapIndex < 0 || mapIndex >= MAPS.length) return;
-    if (room.voterIds.has(socket.id)) return;
-    room.voterIds.add(socket.id);
-    room.votes[mapIndex] += 1;
-  });
-
-  // Pure server round-trip ping without artificial distance padding
-  socket.on('ping_check', (clientTime) => {
-    socket.emit('pong_check', clientTime);
-  });
-
-  socket.on('leave_room', () => {
-    const room = rooms.get(socket.data.roomId);
-    if (room) {
-      room.snakes.delete(socket.id);
-      ensureBots(room);
-      socket.leave(room.id);
-      socket.data.roomId = null;
-    }
-  });
-
-  socket.on('disconnect', () => {
-    playerTauntCooldowns.delete(socket.id);
-    const pid = socket.data.voicePartyId;
-    if (pid && voiceParties.has(pid)) {
-      const vp = voiceParties.get(pid);
-      vp.members.delete(socket.id);
-      io.to(pid).emit('voice_peer_left', { peerId: socket.id });
-      if (vp.members.size === 0) voiceParties.delete(pid);
-      broadcastVoicePartiesList();
-    }
-    if (socket.data.nickname) {
-      const lower = socket.data.nickname.toLowerCase();
-      if (socketByName.get(lower) === socket.id) socketByName.delete(lower);
-    }
-    for (const room of rooms.values()) {
-      if (room.snakes.has(socket.id)) {
-        room.snakes.delete(socket.id);
-        ensureBots(room);
-      }
-    }
-  });
-});
-
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Snake server listening on port ${PORT}`);
-});
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
