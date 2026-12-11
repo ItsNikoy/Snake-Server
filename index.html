@@ -200,6 +200,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
 
     select, input[type="text"], input[type="number"] {
@@ -286,11 +288,12 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
       padding: 6px 8px;
       border-radius: 8px;
       background: rgba(10, 18, 36, 0.85);
       margin-bottom: 5px;
-      font-size: 12px;
+      font-size: 11.5px;
     }
 
     .modal-backdrop {
@@ -440,10 +443,10 @@
       position: absolute;
       top: 56px;
       right: 14px;
-      width: 235px;
-      max-height: 260px;
+      width: 245px;
+      max-height: 310px;
       overflow-y: auto;
-      background: rgba(8, 14, 28, 0.86);
+      background: rgba(8, 14, 28, 0.88);
       border: 1px solid rgba(0, 243, 255, 0.25);
       border-radius: 12px;
       padding: 9px 11px;
@@ -455,27 +458,54 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 2px 0;
+      padding: 3px 0;
       gap: 4px;
     }
 
+    /* Expanded chatbox: transparent until hovered or after 10s post-join fade, text stays clear */
     .chat-box {
       position: absolute;
-      bottom: 108px;
+      bottom: 112px;
       left: 14px;
-      width: 310px;
+      width: 360px;
+      max-width: calc(100vw - 28px);
       background: rgba(8, 14, 28, 0.86);
-      border: 1px solid rgba(0, 243, 255, 0.25);
+      border: 1px solid rgba(0, 243, 255, 0.28);
       border-radius: 12px;
-      padding: 8px;
+      padding: 10px;
       pointer-events: auto;
+      transition: background 0.45s ease, border-color 0.45s ease;
+    }
+
+    .chat-box.faded-transparent:not(:hover):not(:focus-within) {
+      background: transparent;
+      border-color: transparent;
+    }
+
+    .chat-box.faded-transparent:not(:hover):not(:focus-within) input,
+    .chat-box.faded-transparent:not(:hover):not(:focus-within) button {
+      opacity: 0.35;
+    }
+
+    .chat-box:hover,
+    .chat-box:focus-within {
+      background: rgba(8, 14, 28, 0.92);
+      border-color: rgba(0, 243, 255, 0.45);
+    }
+
+    .chat-box:hover input,
+    .chat-box:hover button,
+    .chat-box:focus-within input,
+    .chat-box:focus-within button {
+      opacity: 1;
     }
 
     .chat-messages {
-      max-height: 92px;
+      max-height: 145px;
       overflow-y: auto;
-      font-size: 11.5px;
-      margin-bottom: 6px;
+      font-size: 12px;
+      margin-bottom: 7px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
     }
 
     .touch-controls {
@@ -493,28 +523,32 @@
       display: flex;
     }
 
-    .steer-pad {
-      display: flex;
-      gap: 12px;
-      pointer-events: auto;
-    }
-
-    .ctrl-btn {
-      width: 68px;
-      height: 68px;
+    .joystick-base {
+      position: relative;
+      width: 110px;
+      height: 110px;
       border-radius: 50%;
-      background: rgba(0, 243, 255, 0.18);
-      border: 2px solid rgba(0, 243, 255, 0.6);
-      color: #fff;
-      font-size: 22px;
-      font-weight: 900;
+      background: rgba(0, 243, 255, 0.14);
+      border: 2px solid rgba(0, 243, 255, 0.55);
       pointer-events: auto;
       touch-action: none;
     }
 
+    .joystick-stick {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      left: 33px;
+      top: 33px;
+      border-radius: 50%;
+      background: rgba(0, 243, 255, 0.72);
+      box-shadow: 0 0 12px rgba(0, 243, 255, 0.7);
+      pointer-events: none;
+    }
+
     .boost-btn {
-      width: 80px;
-      height: 80px;
+      width: 82px;
+      height: 82px;
       border-radius: 50%;
       background: rgba(255, 0, 127, 0.25);
       border: 2px solid rgba(255, 0, 127, 0.75);
@@ -571,7 +605,7 @@
 
   <div class="top-bar-global">
     <div id="fpsBadge" class="pill-badge">⚡ FPS: --</div>
-    <div id="deviceBadge" class="pill-badge">💻 DEVICE: PC</div>
+    <div id="deviceBadge" class="pill-badge">📱 DEVICE: MOBILE</div>
     <div id="pingBadge" class="pill-badge" style="display:none;">PING: -- ms</div>
     <button id="musicToggleBtn" class="pill-badge">🎵 MUSIC: ON</button>
   </div>
@@ -588,7 +622,7 @@
           id="nicknameInput"
           class="nickname-input"
           maxlength="16"
-          placeholder="Unique Name (3-Mo Inactive Expiry)"
+          placeholder="Unique Name (e.g. Nikoy)"
         />
 
         <button id="quickPlayBtn" class="btn btn-primary">⚡ QUICK PLAY (CLOSEST SERVER)</button>
@@ -651,11 +685,15 @@
           </div>
         </div>
 
-        <!-- DEVICE LIST (MAIN DEVICE CANNOT UNSYNC SELF; CAN UNSYNC UNKNOWN DEVICES) -->
+        <!-- CONNECTED DEVICES LIST -->
         <div class="box-section" style="margin-bottom:0;">
           <div class="box-title">
-            <span>📱 DEVICES & SYNC</span>
-            <button id="setMainDeviceBtn" class="small-btn">MAKE THIS MAIN</button>
+            <span>📱 CONNECTED DEVICES</span>
+            <div style="display:flex; gap:5px;">
+              <button id="addSimulatedDeviceBtn" class="small-btn">+ LINK 2ND DEVICE</button>
+              <button id="setMainDeviceBtn" class="small-btn">SET MAIN</button>
+              <button id="removeMainBtn" class="btn-danger">REMOVE MAIN</button>
+            </div>
           </div>
           <div id="deviceListContainer"></div>
         </div>
@@ -799,11 +837,10 @@
         <div class="modal-title">📜 SNAKE RULES BOOK</div>
         <button class="close-btn" data-close="rulesModal">✕</button>
       </div>
-      <div class="rule-item"><h4>Boost Food, Plain Heads & Movement</h4><p>Boosting drops small 5-point food orbs. Snakes have plain heads with no eyes or face details and slither smoothly with WASD/Arrows.</p></div>
-      <div class="rule-item"><h4>Public & Private Servers</h4><p>Public servers have no single owner, support up to 100 players, and show bot counts (default 5). Private servers cap players at 50, allow up to 10 bots, and appear to friends when Type Code joining is active.</p></div>
-      <div class="rule-item"><h4>Rounds, Bells & @[Username] Won!</h4><p>Rounds last 5 minutes with custom start/end bells, a 15-second freeze + map vote, and @[Username] Won! for #1 at timer end.</p></div>
-      <div class="rule-item"><h4>Private Server Taunts & Host Controls</h4><p>In private servers, select a target from the private server player list and use Fling, Burn, Freeze (30s), Explode, or Scramble. Hosts can kick (1-day lock unless invited), change codes, and use Online or Party TV host mode (10s cycle).</p></div>
-      <div class="rule-item"><h4>Names, Sync & @Nikoy Powers</h4><p>Unique names expire after 3 months of inactivity. 12-char codes import stats & friends with live sync until Unsync (main device cannot unsync itself). @Nikoy can ban from public servers, toggle private mods in public rooms, and IP-ban (except if sharing @Nikoy's IP).</p></div>
+      <div class="rule-item"><h4>Slower Snakes, Full Turn-Back & Fast Sprint Poop</h4><p>Snakes move slower, go straight when no key/joystick is touched, turn cleanly without getting locked in left/right loops, and poop 5-point orbs faster while losing points faster when sprinting.</p></div>
+      <div class="rule-item"><h4>Devices & Main Lock</h4><p>Connected devices show clear device names. Remove Main is required before switching main devices unless inactive for 3 months, and main can kick/unsync other devices.</p></div>
+      <div class="rule-item"><h4>Public & Private Servers</h4><p>Public servers have no owner, allow up to 100 players, and display bot counts. Private servers allow up to 50 players, up to 10 bots, taunts from the private player list, and appear to friends when Type Code joining is active.</p></div>
+      <div class="rule-item"><h4>@Nikoy Mod Controls & Profiles</h4><p>Click any player on the leaderboard to open their profile. Naming yourself Nikoy unlocks @Nikoy Mod Controls in-game.</p></div>
     </div>
   </div>
 
@@ -814,8 +851,8 @@
         <div class="modal-title">🎮 CONTROLS & CHAT</div>
         <button class="close-btn" data-close="controlsModal">✕</button>
       </div>
-      <div class="rule-item"><h4>Keyboard & Mobile</h4><p>WASD or Arrow Keys to steer/slither, Space/Shift to boost. Mobile controls appear on touch and hide automatically on keypress.</p></div>
-      <div class="rule-item"><h4>Chat & Private Whisper</h4><p>Type in the arena chat box for room chat, or type <code>@Nikoy [message]</code> to send a private message.</p></div>
+      <div class="rule-item"><h4>Keyboard & Mobile Joystick</h4><p>Use A/D or Left/Right (or W/S/Up/Down) to steer, Space/Shift to sprint. Mobile shows a virtual joystick + Boost button and hides mobile UI on keypress.</p></div>
+      <div class="rule-item"><h4>Chat & Private Whisper</h4><p>Chatbox is expanded and fades to transparent after 10s or when not hovered (text stays visible). Type <code>@Nikoy [message]</code> for private messages.</p></div>
     </div>
   </div>
 
@@ -851,6 +888,18 @@
         <button id="switchSpecBtn" class="small-btn" style="display:none;">🎥 SWITCH SPECTATE</button>
         <button id="changePrivCodeBtn" class="small-btn" style="display:none;">🔑 CHANGE CODE</button>
       </div>
+
+      <!-- @NIKOY MOD PANEL WHEN NAMED NIKOY -->
+      <div id="nikoyModPanel" style="display:none; margin-top:8px; border-top:1px solid rgba(255,190,11,0.35); padding-top:6px;">
+        <div style="font-size:11px; font-weight:900; color:#ffbe0b; margin-bottom:4px;">🛡️ @NIKOY MOD CONTROLS</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:11px;">
+          <label><input type="checkbox" id="nikoyModNoKill" /> No Kill</label>
+          <label><input type="checkbox" id="nikoyModExpand" /> Expand</label>
+          <label><input type="checkbox" id="nikoyModUnknownColor" /> Unknown Color</label>
+          <label><input type="checkbox" id="nikoyModTaunts" checked /> Taunts</label>
+          <button id="nikoyApplyModsBtn" class="small-btn">APPLY MODS</button>
+        </div>
+      </div>
     </div>
 
     <div id="hudTimer" class="hud-timer-center">
@@ -879,18 +928,17 @@
       </div>
     </div>
 
-    <div class="chat-box">
+    <div id="chatBox" class="chat-box">
       <div id="chatMessages" class="chat-messages"></div>
       <div style="display:flex; gap:5px;">
-        <input type="text" id="chatInput" placeholder="Chat or @Nikoy [msg]..." style="flex:1; font-size:11.5px; padding:6px 8px;" />
+        <input type="text" id="chatInput" placeholder="Chat or @Nikoy [msg]..." style="flex:1; font-size:12px; padding:7px 9px;" />
         <button id="chatSendBtn" class="small-btn">SEND</button>
       </div>
     </div>
 
     <div id="touchControls" class="touch-controls">
-      <div class="steer-pad">
-        <button id="btnLeft" class="ctrl-btn">◀</button>
-        <button id="btnRight" class="ctrl-btn">▶</button>
+      <div id="joystickBase" class="joystick-base">
+        <div id="joystickStick" class="joystick-stick"></div>
       </div>
       <button id="btnBoost" class="boost-btn">BOOST</button>
     </div>
@@ -930,7 +978,6 @@
         this.step = 0;
         this.intervalId = null;
 
-        // 240 steps at 210ms per step ≈ 50.4 seconds
         this.homeBass = [];
         this.homeLead = [];
         this.arenaBass = [];
@@ -1016,9 +1063,24 @@
     });
 
     // ==========================================
-    // DEVICE DETECTION + KEYPRESS / TOUCH UI ADAPTATION
+    // DEVICE DETECTION + KEYPRESS / MOBILE JOYSTICK UI
     // ==========================================
-    let detectedDevice = 'PC';
+    const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints && navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+
+    let detectedDevice = isMobileUA ? 'MOBILE' : 'PC';
+    let manualKeyboardOverride = false;
+
+    function getFriendlyDeviceName() {
+      const ua = navigator.userAgent;
+      if (/iPhone/i.test(ua)) return 'iPhone';
+      if (/iPad/i.test(ua)) return 'iPad';
+      if (/Android/i.test(ua)) return 'Android Phone';
+      if (/Mac/i.test(ua)) return 'Mac';
+      if (/Win/i.test(ua)) return 'Windows PC';
+      return 'Browser Device';
+    }
+
     function setMobileControlsVisible(show) {
       const el = document.getElementById('touchControls');
       if (!el) return;
@@ -1027,13 +1089,17 @@
 
     function updateDeviceBadge() {
       const hasGp = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).some(Boolean);
-      const isTouch = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-      if (hasGp) detectedDevice = 'CONTROLLER';
-      else if (isTouch) detectedDevice = 'MOBILE';
-      else detectedDevice = 'PC';
+      if (hasGp) {
+        detectedDevice = 'CONTROLLER';
+      } else if (!manualKeyboardOverride && isMobileUA) {
+        detectedDevice = 'MOBILE';
+      } else if (manualKeyboardOverride) {
+        detectedDevice = 'PC';
+      }
 
       const icon = detectedDevice === 'CONTROLLER' ? '🕹️' : detectedDevice === 'MOBILE' ? '📱' : '💻';
       document.getElementById('deviceBadge').textContent = `${icon} DEVICE: ${detectedDevice}`;
+      setMobileControlsVisible(detectedDevice === 'MOBILE');
     }
     updateDeviceBadge();
 
@@ -1125,15 +1191,19 @@
     renderGradPickers();
 
     // ==========================================
-    // STATS, 12-CHAR IMPORT/EXPORT, SYNC & FRIENDS
+    // STATS, 12-CHAR IMPORT/EXPORT, SYNC & CONNECTED DEVICES
     // ==========================================
-    const STORAGE_KEY = 'snake_state_v3';
-    const DEVICE_ID_KEY = 'snake_device_id_v1';
+    const STORAGE_KEY = 'snake_state_v4';
+    const DEVICE_ID_KEY = 'snake_device_id_v2';
+    const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
+
     let thisDeviceId = localStorage.getItem(DEVICE_ID_KEY);
     if (!thisDeviceId) {
-      thisDeviceId = `DEV-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+      thisDeviceId = `DEV-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       localStorage.setItem(DEVICE_ID_KEY, thisDeviceId);
     }
+
+    const thisDeviceLabel = `${getFriendlyDeviceName()} (${thisDeviceId})`;
 
     let appData = {
       bestScore: 0,
@@ -1143,7 +1213,7 @@
       friends: [],
       synced: true,
       mainDeviceId: thisDeviceId,
-      devices: [{ id: thisDeviceId, label: 'This Device' }]
+      devices: [{ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() }]
     };
 
     try {
@@ -1151,10 +1221,27 @@
       if (saved) appData = { ...appData, ...saved };
     } catch (e) {}
 
-    if (!appData.devices.some((d) => d.id === thisDeviceId)) {
-      appData.devices.push({ id: thisDeviceId, label: 'This Device' });
+    if (!Array.isArray(appData.devices) || appData.devices.length === 0) {
+      appData.devices = [{ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() }];
+    } else {
+      const mine = appData.devices.find((d) => d.id === thisDeviceId);
+      if (!mine) {
+        appData.devices.unshift({ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() });
+      } else {
+        mine.name = thisDeviceLabel;
+        mine.lastActive = Date.now();
+      }
     }
-    if (!appData.mainDeviceId) appData.mainDeviceId = thisDeviceId;
+
+    function syncNikoyPanelVisibility() {
+      const nick = document.getElementById('nicknameInput').value.trim().toLowerCase();
+      document.getElementById('nikoyModPanel').style.display = nick === 'nikoy' ? 'block' : 'none';
+    }
+
+    document.getElementById('nicknameInput').addEventListener('input', () => {
+      syncNikoyPanelVisibility();
+      persistAndSync();
+    });
 
     function persistAndSync() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
@@ -1162,6 +1249,7 @@
       document.getElementById('statTotalKills').textContent = appData.totalKills;
       document.getElementById('statFoodCollected').textContent = appData.foodCollected;
       document.getElementById('statRoundWins').textContent = appData.roundWins;
+      syncNikoyPanelVisibility();
       renderFriendsList();
       renderDevicesList();
 
@@ -1251,7 +1339,7 @@
       }
       document.getElementById('importCodeInput').value = '';
       persistAndSync();
-      showToast('12-char stats & name imported and synced to main!');
+      showToast('12-char stats & name imported and synced!');
     });
 
     document.getElementById('resetStatsBtn').addEventListener('click', () => {
@@ -1264,42 +1352,82 @@
       showToast('Stats reset.');
     });
 
+    // Link a second device onto the connected devices list so it is visible & manageable
+    document.getElementById('addSimulatedDeviceBtn').addEventListener('click', () => {
+      const secondId = `DEV-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const secondName = `Tablet / Second Device (${secondId})`;
+      appData.devices.push({ id: secondId, name: secondName, lastActive: Date.now() });
+      persistAndSync();
+      showToast(`Added ${secondName}`);
+    });
+
+    // Main device must press Remove Main before switching main (unless inactive for 3 months)
     document.getElementById('setMainDeviceBtn').addEventListener('click', () => {
+      const currentMain = appData.devices.find((d) => d.id === appData.mainDeviceId);
+      const isMainInactive3Mo = currentMain && (Date.now() - (currentMain.lastActive || Date.now()) >= THREE_MONTHS_MS);
+      if (appData.mainDeviceId && appData.mainDeviceId !== thisDeviceId && !isMainInactive3Mo) {
+        showToast('Current Main Device must press Remove Main first (unless inactive 3 months).');
+        return;
+      }
       appData.mainDeviceId = thisDeviceId;
       persistAndSync();
-      showToast('This device is now set as Main Device.');
+      showToast(`${thisDeviceLabel} is now Main Device.`);
+    });
+
+    document.getElementById('removeMainBtn').addEventListener('click', () => {
+      if (!appData.mainDeviceId) {
+        showToast('No Main Device is currently set.');
+        return;
+      }
+      if (appData.mainDeviceId !== thisDeviceId) {
+        const currentMain = appData.devices.find((d) => d.id === appData.mainDeviceId);
+        const isMainInactive3Mo = currentMain && (Date.now() - (currentMain.lastActive || Date.now()) >= THREE_MONTHS_MS);
+        if (!isMainInactive3Mo) {
+          showToast('Only the Main Device can remove Main (unless inactive for 3 months).');
+          return;
+        }
+      }
+      appData.mainDeviceId = null;
+      persistAndSync();
+      showToast('Main Device removed. Another device can now be set as Main.');
     });
 
     function renderDevicesList() {
       const el = document.getElementById('deviceListContainer');
+      const amIMain = appData.mainDeviceId === thisDeviceId;
       el.innerHTML = appData.devices
         .map((d) => {
           const isMain = d.id === appData.mainDeviceId;
           const isSelf = d.id === thisDeviceId;
-          const canUnsync = !(isMain && isSelf);
+          const canKickOut = !isSelf && (amIMain || !appData.mainDeviceId);
           return `
             <div class="device-row">
-              <span><strong>${d.id}</strong> ${isMain ? '(MAIN)' : ''} ${isSelf ? '[You]' : ''}</span>
-              ${
-                canUnsync
-                  ? `<button class="small-btn unsync-dev-btn" data-did="${d.id}">UNSYNC</button>`
-                  : `<span style="font-size:10.5px; color:#8ea8c3;">Main Locked</span>`
-              }
+              <span>
+                <strong>${d.name || d.id}</strong>
+                ${isMain ? ' <span style="color:#ffbe0b;font-weight:900;">[MAIN]</span>' : ''}
+                ${isSelf ? ' <span style="color:#00f3ff;">(This Device)</span>' : ''}
+              </span>
+              <div style="display:flex; gap:5px;">
+                ${
+                  canKickOut
+                    ? `<button class="btn-danger kick-dev-btn" data-did="${d.id}">KICK OUT</button>`
+                    : `<span style="font-size:10.5px; color:#8ea8c3;">${isMain ? 'Main Locked' : 'Active'}</span>`
+                }
+              </div>
             </div>`;
         })
         .join('');
 
-      el.querySelectorAll('.unsync-dev-btn').forEach((btn) => {
+      el.querySelectorAll('.kick-dev-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const did = btn.getAttribute('data-did');
-          if (did === appData.mainDeviceId && did === thisDeviceId) {
-            showToast('Main device cannot unsync itself.');
+          if (did === appData.mainDeviceId) {
+            showToast('Press Remove Main before removing a Main device.');
             return;
           }
           appData.devices = appData.devices.filter((x) => x.id !== did);
-          if (did === thisDeviceId) appData.synced = false;
           persistAndSync();
-          showToast('Unsynced device.');
+          showToast(`Kicked ${did} from connected devices.`);
         });
       });
     }
@@ -1583,6 +1711,15 @@
     let inspectedPlayerName = null;
     let lastKnownFoodCount = 0;
 
+    function startChat10sFade() {
+      const box = document.getElementById('chatBox');
+      box.classList.remove('faded-transparent');
+      clearTimeout(box._fadeTimer);
+      box._fadeTimer = setTimeout(() => {
+        box.classList.add('faded-transparent');
+      }, 10000);
+    }
+
     socket.on('welcome_info', (d) => {
       if (Array.isArray(d.servers) && d.servers.length) cachedServers = d.servers;
       if (Array.isArray(d.friendServers)) renderFriendPrivateServers(d.friendServers);
@@ -1622,19 +1759,20 @@
       lastKnownFoodCount = 0;
 
       document.getElementById('nicknameInput').value = d.nickname;
+      syncNikoyPanelVisibility();
       document.getElementById('homeScreen').style.display = 'none';
       document.getElementById('gameHud').style.display = 'block';
       document.getElementById('pingBadge').style.display = 'block';
       document.getElementById('hudRoomLabel').textContent = `${d.roomId} (${d.location})`;
       document.getElementById('hudMapLabel').textContent = d.map.name;
 
-      // Public servers have no owner
       const isPrivateHost = Boolean(d.isPrivate && d.hostSocketId === socket.id);
       document.getElementById('switchSpecBtn').style.display = (isPrivateHost && d.hostMode === 'party') ? 'inline-block' : 'none';
       document.getElementById('changePrivCodeBtn').style.display = isPrivateHost ? 'inline-block' : 'none';
       document.getElementById('profileKickBtn').style.display = isPrivateHost ? 'inline-block' : 'none';
       document.getElementById('tauntBar').style.display = d.isPrivate ? 'block' : 'none';
 
+      startChat10sFade();
       audio.setMode('ARENA');
       audio.playCustomBell(true);
     });
@@ -1673,6 +1811,7 @@
       );
     });
 
+    // Player Profile Modal
     function openPlayerProfile(playerName) {
       inspectedPlayerName = playerName;
       socket.emit('view_player_profile', { targetName: playerName });
@@ -1702,6 +1841,18 @@
 
     document.getElementById('profileIpBanBtn').addEventListener('click', () => {
       if (inspectedPlayerName) socket.emit('nikoy_ip_ban', { targetName: inspectedPlayerName });
+    });
+
+    // @Nikoy Apply Mods
+    document.getElementById('nikoyApplyModsBtn').addEventListener('click', () => {
+      socket.emit('nikoy_toggle_public_mods', {
+        mods: {
+          noKillSnakes: document.getElementById('nikoyModNoKill').checked,
+          expandBoundaries: document.getElementById('nikoyModExpand').checked,
+          unknownColour: document.getElementById('nikoyModUnknownColor').checked,
+          allowTaunts: document.getElementById('nikoyModTaunts').checked
+        }
+      });
     });
 
     // Taunt selected player from private server player list
@@ -1739,7 +1890,7 @@
       const box = document.getElementById('chatMessages');
       const div = document.createElement('div');
       div.style.marginBottom = '3px';
-      div.style.color = m.privateMsg ? '#ffbe0b' : '#dbe8f8';
+      div.style.color = m.privateMsg ? '#ffbe0b' : '#ffffff';
       div.textContent = m.privateMsg
         ? `[DM ${m.from} → ${m.to}]: ${m.text}`
         : `[${m.from}]: ${m.text}`;
@@ -1857,7 +2008,6 @@
         }
       }
 
-      // Update private server player selector for taunts
       const tauntSel = document.getElementById('tauntPlayerSelect');
       if (state.isPrivate) {
         const prevVal = tauntSel.value;
@@ -1870,23 +2020,23 @@
         }
       }
 
-      // Top 500 Snakes Leaderboard
       const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 500);
       const lbEl = document.getElementById('leaderboardList');
       lbEl.innerHTML = sorted
         .map(
           (s, idx) => `
           <div class="lb-row" style="${s.id === myPlayerId ? 'color:#00f3ff;font-weight:800;' : ''}">
-            <span class="lb-name-click" data-pid="${s.id}" data-pname="${s.name}" style="cursor:pointer; text-decoration:underline;">
+            <button type="button" class="lb-name-click" data-pname="${s.name}" style="background:none;border:none;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-align:left;">
               ${idx + 1}. ${s.name}
-            </span>
+            </button>
             <span>${s.score}</span>
           </div>`
         )
         .join('');
 
       lbEl.querySelectorAll('.lb-name-click').forEach((el) => {
-        el.addEventListener('click', () => {
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
           openPlayerProfile(el.getAttribute('data-pname'));
         });
       });
@@ -1908,40 +2058,18 @@
     });
 
     // ==========================================
-    // KEYBOARD + MOBILE TOUCH INPUTS
+    // KEYBOARD + MOBILE JOYSTICK INPUTS (NO STUCK TURN LOCK)
     // ==========================================
-    const inputState = { left: false, right: false, boost: false };
-    let desiredHeading = null;
-
-    function normAngle(a) {
-      while (a > Math.PI) a -= Math.PI * 2;
-      while (a < -Math.PI) a += Math.PI * 2;
-      return a;
-    }
+    const inputState = { left: false, right: false, boost: false, joySteer: 0 };
 
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
-      setMobileControlsVisible(false);
-      detectedDevice = 'PC';
+      manualKeyboardOverride = true;
       updateDeviceBadge();
 
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
-        inputState.left = true;
-        desiredHeading = Math.PI;
-      }
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') {
-        inputState.right = true;
-        desiredHeading = 0;
-      }
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
-        desiredHeading = -Math.PI / 2;
-      }
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-        desiredHeading = Math.PI / 2;
-      }
-      if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
-        inputState.boost = true;
-      }
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') inputState.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') inputState.right = true;
+      if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) inputState.boost = true;
     });
 
     window.addEventListener('keyup', (e) => {
@@ -1950,45 +2078,67 @@
       if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) inputState.boost = false;
     });
 
-    window.addEventListener('touchstart', () => {
-      setMobileControlsVisible(true);
+    // Virtual Joystick for Mobile
+    const joyBase = document.getElementById('joystickBase');
+    const joyStick = document.getElementById('joystickStick');
+    let joyPointerId = null;
+
+    function resetJoystick() {
+      joyPointerId = null;
+      inputState.joySteer = 0;
+      joyStick.style.left = '33px';
+      joyStick.style.top = '33px';
+    }
+
+    joyBase.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      manualKeyboardOverride = false;
       detectedDevice = 'MOBILE';
       updateDeviceBadge();
-    }, { passive: true });
+      joyPointerId = ev.pointerId;
+      joyBase.setPointerCapture(ev.pointerId);
+    });
 
-    function bindHold(id, key) {
-      const el = document.getElementById(id);
-      const down = (ev) => {
-        ev.preventDefault();
-        desiredHeading = null;
-        inputState[key] = true;
-      };
-      const up = (ev) => {
-        ev.preventDefault();
-        inputState[key] = false;
-      };
-      el.addEventListener('pointerdown', down);
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointerleave', up);
-      el.addEventListener('pointercancel', up);
-    }
-    bindHold('btnLeft', 'left');
-    bindHold('btnRight', 'right');
-    bindHold('btnBoost', 'boost');
+    joyBase.addEventListener('pointermove', (ev) => {
+      if (ev.pointerId !== joyPointerId) return;
+      const rect = joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = ev.clientX - cx;
+      const dy = ev.clientY - cy;
+      const maxR = 33;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(maxR, dist);
+      const ang = Math.atan2(dy, dx);
+      const sx = Math.cos(ang) * clamped;
+      const sy = Math.sin(ang) * clamped;
+      joyStick.style.left = `${33 + sx}px`;
+      joyStick.style.top = `${33 + sy}px`;
+      inputState.joySteer = Math.max(-1, Math.min(1, sx / maxR));
+    });
+
+    joyBase.addEventListener('pointerup', resetJoystick);
+    joyBase.addEventListener('pointercancel', resetJoystick);
+
+    const btnBoost = document.getElementById('btnBoost');
+    btnBoost.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      inputState.boost = true;
+    });
+    btnBoost.addEventListener('pointerup', (ev) => {
+      ev.preventDefault();
+      inputState.boost = false;
+    });
+    btnBoost.addEventListener('pointercancel', () => {
+      inputState.boost = false;
+    });
 
     setInterval(() => {
       if (!inGame || !currentGameState) return;
       let steer = 0;
       if (inputState.left && !inputState.right) steer = -1;
       else if (inputState.right && !inputState.left) steer = 1;
-      else if (desiredHeading !== null) {
-        const me = currentGameState.snakes.find((s) => s.id === myPlayerId);
-        if (me && me.alive) {
-          const diff = normAngle(desiredHeading - me.angle);
-          if (Math.abs(diff) > 0.08) steer = diff > 0 ? 1 : -1;
-          else desiredHeading = null;
-        }
-      }
+      else if (Math.abs(inputState.joySteer) > 0.12) steer = inputState.joySteer;
       socket.emit('player_input', { steer, boosting: inputState.boost });
     }, 33);
 
