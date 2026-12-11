@@ -34,7 +34,7 @@ const MAX_PUBLIC_HUMANS = 100;
 const MAX_PRIVATE_HUMANS = 50;
 const DEFAULT_PUBLIC_BOTS = 5;
 const MAX_PRIVATE_BOTS = 10;
-const SERVER_ROTATION_MS = 2 * 60 * 60 * 1000; // 2 hours
+const SERVER_ROTATION_MS = 2 * 60 * 60 * 1000;
 const FOOD_TARGET = 280;
 const BARRIER_SAFE_MARGIN = 75;
 const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
@@ -156,10 +156,10 @@ const BOT_NAMES = [
 // ==========================================
 // NAME REGISTRY (3-MONTH EXPIRY), SOCIAL & MODERATION
 // ==========================================
-const nameRegistry = new Map(); // lowerName -> { name, lastActive, allTimeKills, allTimeFood, friends: Set }
+const nameRegistry = new Map();
 const ipBannedSet = new Set();
 const publicBannedNames = new Set();
-const socketByName = new Map(); // lowerName -> socket.id
+const socketByName = new Map();
 const nikoyIpAddresses = new Set();
 
 function getClientIp(socket) {
@@ -349,7 +349,6 @@ function createRoom(config = {}) {
   const isPrivate = Boolean(config.isPrivate);
   const initialMap = MAPS[0];
 
-  // Public servers do not have a server owner
   const hostSocketId = isPrivate ? (config.hostSocketId || null) : null;
   const hostName = isPrivate ? (config.hostName || 'Host') : 'Public Server';
   const maxHumans = isPrivate
@@ -363,8 +362,8 @@ function createRoom(config = {}) {
     id,
     isPrivate,
     privateCode: isPrivate ? (config.privateCode || null) : null,
-    joinMode: config.joinMode || 'type_code', // 'type_code' or 'invite_friends'
-    hostMode: isPrivate ? (config.hostMode || 'online') : 'online', // 'online' or 'party'
+    joinMode: config.joinMode || 'type_code',
+    hostMode: isPrivate ? (config.hostMode || 'online') : 'online',
     hostSocketId,
     hostName,
     maxHumans,
@@ -388,7 +387,7 @@ function createRoom(config = {}) {
     botVotesCast: false,
     partyCycleTimer: 0,
     partySpectateId: null,
-    kickedUntil: new Map(), // lowerName -> timestamp
+    kickedUntil: new Map(),
     mods: {
       noKillSnakes: false,
       expandBoundaries: false,
@@ -487,7 +486,6 @@ function createSnakeEntity(room, id, name, isBot = false, skinPayload = null) {
     steer: 0,
     boosting: false,
     boostDropAccumulator: 0,
-    slitherPhase: randRange(0, Math.PI * 2),
     burnTimer: 0,
     freezeTimer: 0,
     flingTimer: 0,
@@ -738,7 +736,6 @@ setInterval(() => {
 
     ensureBots(room);
 
-    // Party Host TV spectate auto-cycle every 10 seconds (private servers only)
     if (room.isPrivate && room.hostMode === 'party') {
       room.partyCycleTimer += DT;
       if (room.partyCycleTimer >= 10 || !room.partySpectateId) {
@@ -844,32 +841,30 @@ setInterval(() => {
           continue;
         }
 
+        // Smooth turning allowing full turn-back without auto-wiggle or stuck turn lock
         const effectiveSteer = snake.scrambleTimer > 0 ? -snake.steer : snake.steer;
-        const turnSpeed = 3.2;
-        snake.slitherPhase += DT * 9.5;
-        const slitherOffset = Math.sin(snake.slitherPhase) * 0.14;
+        const turnSpeed = 3.8;
         snake.angle = normalizeAngle(snake.angle + effectiveSteer * turnSpeed * DT);
 
-        let speed = 155;
+        // Slower base speed; sprint drains points faster and poops 5-pt small food faster
+        let speed = 115;
         if (snake.flingTimer > 0) {
-          speed = 540;
+          speed = 420;
         } else if (snake.boosting && snake.score > 5) {
-          speed = 250;
-          snake.score = Math.max(0, snake.score - 10 * DT);
+          speed = 195;
+          snake.score = Math.max(0, snake.score - 22 * DT);
           snake.targetLength = Math.max(14, 18 + Math.floor(snake.score / 12));
 
-          // Boosting poops out small food orbs worth 5 points
           snake.boostDropAccumulator += DT;
-          if (snake.boostDropAccumulator >= 0.28) {
+          if (snake.boostDropAccumulator >= 0.14) {
             snake.boostDropAccumulator = 0;
             const tail = snake.segments[snake.segments.length - 1] || { x: snake.x, y: snake.y };
-            spawnFood(room, tail.x, tail.y, 5, '#ffbe0b', 4.2);
+            spawnFood(room, tail.x, tail.y, 5, '#ffbe0b', 3.8);
           }
         }
 
-        const moveAngle = snake.angle + slitherOffset;
-        snake.x += Math.cos(moveAngle) * speed * DT;
-        snake.y += Math.sin(moveAngle) * speed * DT;
+        snake.x += Math.cos(snake.angle) * speed * DT;
+        snake.y += Math.sin(snake.angle) * speed * DT;
 
         snake.segments.unshift({ x: snake.x, y: snake.y });
         while (snake.segments.length > snake.targetLength) {
@@ -1049,7 +1044,6 @@ function buildFriendPrivateServers(friendsList = []) {
 
   const list = [];
   for (const room of rooms.values()) {
-    // Only visible when host has player joining active ('type_code') and host is friended
     if (!room.isPrivate || room.joinMode !== 'type_code') continue;
     if (!friendSet.has((room.hostName || '').toLowerCase())) continue;
 
@@ -1144,7 +1138,6 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
   socket.data.nickname = claimedName;
   socketByName.set(lowerClaimed, socket.id);
 
-  // Only private servers support Party Host spectate-only mode
   if (!(room.isPrivate && room.hostMode === 'party' && socket.id === room.hostSocketId)) {
     const snake = createSnakeEntity(room, socket.id, claimedName, false, skinPayload);
     room.snakes.set(socket.id, snake);
@@ -1325,7 +1318,6 @@ io.on('connection', (socket) => {
     joinPlayerToRoom(socket, room, nickname, skin, stats, friends);
   });
 
-  // Create Public or Private Server
   socket.on('create_server', ({
     nickname,
     isPrivate,
@@ -1362,7 +1354,6 @@ io.on('connection', (socket) => {
       ? `PRIV-${normalizedCode.toUpperCase()}`
       : `PUB-${chosenRegion.slice(0, 2).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
 
-    // Public servers do not have server owner privileges or private mods (unless @Nikoy toggles in room)
     const safeMods = (!isPrivate && !isNikoyOwner)
       ? { noKillSnakes: false, expandBoundaries: false, unknownColour: false, allowTaunts: true }
       : {
@@ -1480,7 +1471,6 @@ io.on('connection', (socket) => {
     socket.emit('action_notice', { message: `Invite sent to ${cleanFriend}!` });
   });
 
-  // Host kick only applies to private servers (public servers have no owner)
   socket.on('host_kick_player', ({ targetName } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
@@ -1527,7 +1517,6 @@ io.on('connection', (socket) => {
     room.partyCycleTimer = 0;
   });
 
-  // Taunts in private servers (selected player from private server player list)
   socket.on('trigger_taunt', ({ targetId, tauntType } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
