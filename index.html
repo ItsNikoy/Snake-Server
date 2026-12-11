@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>SNAKE</title>
+  <title>SNAKE — Multiplayer Arena</title>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <style>
     :root {
@@ -12,7 +12,7 @@
       --neon-green: #00ff88;
       --neon-amber: #ffbe0b;
       --bg-dark: #050811;
-      --panel-bg: rgba(10, 16, 32, 0.95);
+      --panel-bg: rgba(10, 16, 32, 0.94);
       --border-glow: rgba(0, 243, 255, 0.35);
     }
 
@@ -77,20 +77,16 @@
       overflow-y: auto;
     }
 
-    #homeScreen.hidden {
-      display: none;
-    }
-
     .home-layout {
       width: 100%;
-      max-width: 1100px;
+      max-width: 1080px;
       display: grid;
-      grid-template-columns: 1.2fr 1fr;
+      grid-template-columns: 1.3fr 0.9fr;
       gap: 16px;
       align-items: start;
     }
 
-    @media (max-width: 880px) {
+    @media (max-width: 860px) {
       .home-layout {
         grid-template-columns: 1fr;
       }
@@ -100,7 +96,7 @@
       background: var(--panel-bg);
       border: 1.5px solid var(--border-glow);
       border-radius: 18px;
-      padding: 18px;
+      padding: 20px;
       box-shadow: 0 0 32px rgba(0, 243, 255, 0.14);
     }
 
@@ -109,10 +105,18 @@
       font-weight: 900;
       letter-spacing: 6px;
       text-align: center;
-      margin-bottom: 12px;
       background: linear-gradient(90deg, #ff0000, #ff7f00, #ffff00, #00ff00, #00e5ff, #0066ff, #9400d3);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      font-size: 11.5px;
+      color: #9bb5d1;
+      letter-spacing: 1.4px;
+      text-align: center;
+      text-transform: uppercase;
+      margin-bottom: 14px;
     }
 
     .nickname-input {
@@ -126,6 +130,12 @@
       font-weight: 700;
       text-align: center;
       outline: none;
+      margin-bottom: 6px;
+    }
+
+    .saved-names-row {
+      display: flex;
+      gap: 6px;
       margin-bottom: 10px;
     }
 
@@ -134,7 +144,7 @@
       padding: 12px 14px;
       border-radius: 11px;
       border: none;
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 800;
       letter-spacing: 0.8px;
       cursor: pointer;
@@ -144,14 +154,14 @@
     .btn-primary {
       background: linear-gradient(135deg, var(--neon-cyan), #0088ff);
       color: #030914;
-      font-size: 15px;
+      font-size: 15.5px;
       margin-bottom: 8px;
       box-shadow: 0 0 20px rgba(0, 243, 255, 0.35);
     }
 
-    .btn-row-2 {
+    .btn-row-3 {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 8px;
       margin-bottom: 12px;
     }
@@ -160,12 +170,28 @@
       background: rgba(15, 25, 48, 0.92);
       color: var(--neon-cyan);
       border: 1.5px solid rgba(0, 243, 255, 0.4);
-      font-size: 12px;
+      font-size: 11.5px;
       padding: 10px 8px;
     }
 
+    .btn-green {
+      background: linear-gradient(135deg, var(--neon-green), #00a86b);
+      color: #03140c;
+    }
+
+    .btn-danger {
+      background: rgba(255, 45, 85, 0.16);
+      border: 1px solid rgba(255, 45, 85, 0.5);
+      color: #ff6b81;
+      font-size: 11px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 800;
+    }
+
     .box-section {
-      background: rgba(5, 10, 22, 0.86);
+      background: rgba(5, 10, 22, 0.84);
       border: 1px solid rgba(0, 243, 255, 0.2);
       border-radius: 12px;
       padding: 11px;
@@ -176,7 +202,7 @@
       font-size: 12px;
       font-weight: 800;
       color: var(--neon-cyan);
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -184,7 +210,7 @@
       flex-wrap: wrap;
     }
 
-    select, input[type="text"] {
+    select, input[type="text"], input[type="number"] {
       background: rgba(10, 18, 36, 0.95);
       border: 1px solid rgba(0, 243, 255, 0.35);
       border-radius: 8px;
@@ -194,55 +220,24 @@
       outline: none;
     }
 
-    .color-row {
+    .rainbow-strip {
       display: flex;
-      align-items: center;
-      gap: 7px;
-      flex-wrap: wrap;
-      margin-top: 6px;
-    }
-
-    .color-swatch {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      border: 2px solid rgba(255, 255, 255, 0.25);
-      cursor: pointer;
-      padding: 0;
-    }
-
-    .color-swatch.selected {
-      border-color: #ffffff;
-      box-shadow: 0 0 10px #ffffff;
-      transform: scale(1.1);
+      gap: 6px;
+      margin-top: 8px;
     }
 
     .rainbow-swatch {
-      background: linear-gradient(135deg, #ff0000, #ff7f00, #ffff00, #00ff00, #00e5ff, #0066ff, #9400d3);
-    }
-
-    .small-btn {
-      padding: 6px 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(0, 243, 255, 0.45);
-      background: rgba(0, 243, 255, 0.16);
-      color: var(--neon-cyan);
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .small-btn.active {
-      background: rgba(0, 255, 136, 0.24);
-      border-color: var(--neon-green);
-      color: var(--neon-green);
+      flex: 1;
+      height: 16px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
     }
 
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 6px;
+      margin-bottom: 8px;
       text-align: center;
     }
 
@@ -250,7 +245,7 @@
       background: rgba(14, 24, 46, 0.85);
       border: 1px solid rgba(0, 243, 255, 0.18);
       border-radius: 8px;
-      padding: 7px 4px;
+      padding: 6px 4px;
     }
 
     .stat-val {
@@ -265,7 +260,34 @@
       text-transform: uppercase;
     }
 
-    .list-row {
+    .small-btn {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 243, 255, 0.45);
+      background: rgba(0, 243, 255, 0.16);
+      color: var(--neon-cyan);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .revealed-code-box {
+      margin-top: 6px;
+      padding: 7px;
+      border-radius: 8px;
+      background: rgba(255, 190, 11, 0.14);
+      border: 1px dashed var(--neon-amber);
+      color: var(--neon-amber);
+      font-family: monospace;
+      font-size: 13.5px;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: 2px;
+      display: none;
+    }
+
+    .device-row, .friend-row, .alltime-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -277,22 +299,10 @@
       font-size: 11.5px;
     }
 
-    .social-chat-log {
-      height: 110px;
-      overflow-y: auto;
-      background: rgba(6, 11, 24, 0.9);
-      border: 1px solid rgba(0, 243, 255, 0.15);
-      border-radius: 8px;
-      padding: 7px;
-      font-size: 11.5px;
-      margin-top: 6px;
-      margin-bottom: 6px;
-    }
-
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 70;
+      z-index: 60;
       background: rgba(3, 6, 14, 0.86);
       backdrop-filter: blur(6px);
       display: none;
@@ -307,13 +317,13 @@
 
     .modal-box {
       width: 100%;
-      max-width: 640px;
-      max-height: 85vh;
+      max-width: 680px;
+      max-height: 88vh;
       overflow-y: auto;
       background: var(--panel-bg);
       border: 1.5px solid var(--neon-cyan);
       border-radius: 18px;
-      padding: 18px;
+      padding: 20px;
     }
 
     .modal-header {
@@ -325,29 +335,62 @@
       padding-bottom: 8px;
     }
 
+    .modal-title {
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--neon-cyan);
+    }
+
     .close-btn {
       background: rgba(255, 255, 255, 0.12);
       border: none;
       color: #fff;
-      width: 28px;
-      height: 28px;
+      width: 30px;
+      height: 30px;
       border-radius: 8px;
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 900;
       cursor: pointer;
     }
 
+    .rule-item {
+      background: rgba(8, 15, 32, 0.88);
+      border-left: 3px solid var(--neon-cyan);
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+
+    .rule-item h4 {
+      color: var(--neon-cyan);
+      font-size: 13.5px;
+      margin-bottom: 3px;
+    }
+
+    .rule-item p {
+      color: #cbd8e8;
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+
     .server-card {
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       gap: 10px;
       background: rgba(8, 15, 32, 0.92);
       border: 1px solid rgba(0, 243, 255, 0.25);
       border-radius: 11px;
-      padding: 9px 12px;
+      padding: 9px 11px;
       margin-bottom: 7px;
-      font-size: 12px;
+    }
+
+    .server-minimap {
+      width: 56px;
+      height: 56px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      flex-shrink: 0;
     }
 
     #gameHud {
@@ -358,20 +401,15 @@
       display: none;
     }
 
-    #gameHud.active {
-      display: block;
-    }
-
     .hud-top-left {
       position: absolute;
       top: 12px;
       left: 14px;
-      background: rgba(8, 14, 28, 0.88);
+      background: rgba(8, 14, 28, 0.86);
       border: 1px solid rgba(0, 243, 255, 0.28);
       border-radius: 12px;
       padding: 9px 12px;
       pointer-events: auto;
-      font-size: 12px;
     }
 
     .hud-timer-center {
@@ -384,16 +422,31 @@
       border-radius: 999px;
       padding: 7px 18px;
       font-weight: 900;
-      font-size: 13px;
+      font-size: 14px;
       text-align: center;
+    }
+
+    .winner-banner {
+      position: absolute;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, var(--neon-amber), var(--neon-pink));
+      color: #050811;
+      padding: 8px 20px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 15px;
+      display: none;
+      z-index: 30;
     }
 
     .hud-leaderboard {
       position: absolute;
       top: 56px;
       right: 14px;
-      width: 240px;
-      max-height: 260px;
+      width: 265px;
+      max-height: 360px;
       overflow-y: auto;
       background: rgba(8, 14, 28, 0.88);
       border: 1px solid rgba(0, 243, 255, 0.25);
@@ -403,66 +456,122 @@
       pointer-events: auto;
     }
 
-    .hud-social-dock {
-      position: absolute;
-      bottom: 14px;
-      right: 14px;
-      width: 310px;
-      max-width: calc(100vw - 28px);
-      background: rgba(8, 14, 28, 0.92);
-      border: 1px solid rgba(0, 243, 255, 0.3);
-      border-radius: 12px;
-      padding: 10px;
-      pointer-events: auto;
-      font-size: 11.5px;
+    .lb-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 3px 0;
+      gap: 4px;
     }
 
     .chat-box {
       position: absolute;
-      bottom: 14px;
+      bottom: 118px;
       left: 14px;
-      width: 380px;
+      width: 430px;
       max-width: calc(100vw - 28px);
-      background: rgba(8, 14, 28, 0.88);
+      background: rgba(8, 14, 28, 0.86);
       border: 1px solid rgba(0, 243, 255, 0.28);
       border-radius: 12px;
-      padding: 10px;
+      padding: 12px;
       pointer-events: auto;
+      transition: background 0.45s ease, border-color 0.45s ease;
+    }
+
+    .chat-box.faded-transparent:not(:hover):not(:focus-within) {
+      background: transparent;
+      border-color: transparent;
+    }
+
+    .chat-box.faded-transparent:not(:hover):not(:focus-within) input,
+    .chat-box.faded-transparent:not(:hover):not(:focus-within) button {
+      opacity: 0.35;
+    }
+
+    .chat-box:hover,
+    .chat-box:focus-within {
+      background: rgba(8, 14, 28, 0.92);
+      border-color: rgba(0, 243, 255, 0.45);
+    }
+
+    .chat-box:hover input,
+    .chat-box:hover button,
+    .chat-box:focus-within input,
+    .chat-box:focus-within button {
+      opacity: 1;
     }
 
     .chat-messages {
-      height: 125px;
+      height: 210px;
       overflow-y: auto;
-      font-size: 12px;
+      font-size: 12.5px;
       margin-bottom: 8px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
     }
 
-    .vote-panel {
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 360px;
-      max-width: calc(100vw - 28px);
-      background: var(--panel-bg);
-      border: 1.5px solid var(--neon-cyan);
-      border-radius: 16px;
-      padding: 16px;
-      z-index: 40;
+    .touch-controls {
+      position: absolute;
+      bottom: 18px;
+      left: 18px;
+      right: 18px;
       display: none;
-      pointer-events: auto;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 40;
     }
 
-    .vote-panel.active {
-      display: block;
+    .touch-controls.mobile-visible {
+      display: flex;
+    }
+
+    .joystick-base {
+      position: relative;
+      width: 114px;
+      height: 114px;
+      border-radius: 50%;
+      background: rgba(0, 243, 255, 0.16);
+      border: 2px solid rgba(0, 243, 255, 0.65);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .joystick-stick {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      left: 35px;
+      top: 35px;
+      border-radius: 50%;
+      background: rgba(0, 243, 255, 0.78);
+      box-shadow: 0 0 14px rgba(0, 243, 255, 0.75);
+      pointer-events: none;
+    }
+
+    .boost-btn {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      background: rgba(255, 0, 127, 0.28);
+      border: 2px solid rgba(255, 0, 127, 0.8);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .vote-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 7px;
+      margin-top: 10px;
     }
 
     .vote-option {
-      width: 100%;
       display: flex;
       justify-content: space-between;
-      padding: 10px 12px;
-      margin-top: 7px;
+      padding: 11px 13px;
       border-radius: 10px;
       background: rgba(10, 18, 36, 0.92);
       border: 1.5px solid rgba(0, 243, 255, 0.35);
@@ -471,16 +580,21 @@
       cursor: pointer;
     }
 
+    .vote-option.voted {
+      border-color: var(--neon-green);
+      background: rgba(0, 255, 136, 0.2);
+    }
+
     .toast-msg {
       position: fixed;
-      top: 54px;
+      bottom: 18px;
       left: 50%;
       transform: translateX(-50%);
       background: rgba(0, 243, 255, 0.96);
       color: #030914;
       font-weight: 800;
       font-size: 12.5px;
-      padding: 9px 16px;
+      padding: 9px 18px;
       border-radius: 999px;
       z-index: 120;
       display: none;
@@ -488,243 +602,1888 @@
   </style>
 </head>
 <body>
+
   <canvas id="gameCanvas"></canvas>
 
   <div class="top-bar-global">
-    <div class="pill-badge" id="pingBadge">Ping: -- ms</div>
-    <div class="pill-badge" id="regionBadge">Region: --</div>
+    <div id="fpsBadge" class="pill-badge">⚡ FPS: --</div>
+    <div id="deviceBadge" class="pill-badge">💻 DEVICE: PC</div>
+    <div id="pingBadge" class="pill-badge" style="display:none;">PING: -- ms</div>
+    <button id="musicToggleBtn" class="pill-badge">🎵 MUSIC: ON</button>
   </div>
 
+  <!-- HOME SCREEN -->
   <div id="homeScreen">
     <div class="home-layout">
       <div class="home-card">
         <div class="game-title">SNAKE</div>
+        <div class="subtitle">Full Rainbow Arena • Auto-Generated Server Codes</div>
 
-        <input id="nickInput" class="nickname-input" type="text" maxlength="16" placeholder="Enter your nickname..." />
+        <input
+          type="text"
+          id="nicknameInput"
+          class="nickname-input"
+          maxlength="16"
+          placeholder="Unique Name (e.g. Nikoy)"
+        />
 
-        <div class="btn-row-2">
-          <button class="btn btn-primary" id="randomBtn" style="margin-bottom:0;">Random Server</button>
-          <button class="btn btn-outline" id="openServersBtn">Servers</button>
+        <div class="saved-names-row">
+          <select id="savedNamesSelect" style="flex:1;" title="Saved names in localStorage">
+            <option value="">Saved Names (Forever)</option>
+          </select>
+          <button id="saveNameBtn" type="button" class="small-btn">💾 SAVE NAME</button>
+        </div>
+
+        <!-- NIKOY BAN PANEL ON HOME SCREEN (ONLY VISIBLE WHEN NAMED NIKOY) -->
+        <div id="homeNikoyBanBox" class="box-section" style="display:none; border-color:rgba(255,190,11,0.55);">
+          <div class="box-title" style="color:#ffbe0b;"><span>🛡️ NIKOY BAN CONTROLS</span></div>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="homeBanTargetInput" maxlength="16" placeholder="Player name to ban..." style="flex:1;" />
+            <button id="homeBanBtn" type="button" class="btn-danger">BAN</button>
+            <button id="homeIpBanBtn" type="button" class="btn-danger">IP BAN</button>
+          </div>
+        </div>
+
+        <button id="quickPlayBtn" class="btn btn-primary">⚡ QUICK PLAY (CLOSEST SERVER)</button>
+
+        <div class="btn-row-3">
+          <button id="openServersBtn" class="btn btn-outline">🌐 SERVERS</button>
+          <button id="openAddServerBtn" class="btn btn-outline">➕ ADD SERVER</button>
+          <button id="openRulesBtn" class="btn btn-outline">📜 RULES</button>
+        </div>
+        <div style="margin-bottom:10px;">
+          <button id="openControlsBtn" class="btn btn-outline">🎮 HOW TO PLAY / CONTROLS</button>
+        </div>
+
+        <!-- RAINBOW PALETTE + STANDOUT BODY EFFECT -->
+        <div class="box-section">
+          <div class="box-title">
+            <span>🌈 RAINBOW SPECTRUM & BODY EFFECT</span>
+            <span id="skinEffectTag" style="color:#ffbe0b;">EFFECT: RAINBOW</span>
+          </div>
+          <select id="effectSelect" style="width:100%;">
+            <option value="rainbow">🌈 Bold Rainbow Wave (Body Only)</option>
+            <option value="fire">🔥 Intense Fire Aura & Sparks (Body Only)</option>
+            <option value="frost">❄️ Intense Frost Aura & Shards (Body Only)</option>
+            <option value="none">✨ Solid Rainbow Spectrum (Body Only)</option>
+          </select>
+          <div class="rainbow-strip">
+            <div class="rainbow-swatch" style="background:#ff0000;"></div>
+            <div class="rainbow-swatch" style="background:#ff7f00;"></div>
+            <div class="rainbow-swatch" style="background:#ffff00;"></div>
+            <div class="rainbow-swatch" style="background:#00ff00;"></div>
+            <div class="rainbow-swatch" style="background:#00e5ff;"></div>
+            <div class="rainbow-swatch" style="background:#0066ff;"></div>
+            <div class="rainbow-swatch" style="background:#9400d3;"></div>
+          </div>
         </div>
 
         <div class="box-section">
           <div class="box-title">
-            <span>Snake Colour</span>
-            <select id="effectSelect">
-              <option value="rainbow">Rainbow Effect</option>
-              <option value="fire">Fire Effect</option>
-              <option value="frost">Frost Effect</option>
-              <option value="none">No Effect</option>
-            </select>
+            <span>📊 ACCOUNT STATS</span>
           </div>
-          <div class="color-row" id="colorSwatches">
-            <button type="button" class="color-swatch rainbow-swatch selected" data-color="rainbow" title="Rainbow"></button>
-            <button type="button" class="color-swatch" data-color="#ff2a55" style="background:#ff2a55;" title="Red"></button>
-            <button type="button" class="color-swatch" data-color="#ff7b00" style="background:#ff7b00;" title="Orange"></button>
-            <button type="button" class="color-swatch" data-color="#ffbe0b" style="background:#ffbe0b;" title="Yellow"></button>
-            <button type="button" class="color-swatch" data-color="#00ff88" style="background:#00ff88;" title="Green"></button>
-            <button type="button" class="color-swatch" data-color="#00e5ff" style="background:#00e5ff;" title="Cyan"></button>
-            <button type="button" class="color-swatch" data-color="#4d79ff" style="background:#4d79ff;" title="Blue"></button>
-            <button type="button" class="color-swatch" data-color="#b829ff" style="background:#b829ff;" title="Purple"></button>
-            <button type="button" class="color-swatch" data-color="#ff4dd2" style="background:#ff4dd2;" title="Pink"></button>
-          </div>
-        </div>
-
-        <div class="box-section">
-          <div class="box-title">
-            <span>Join Private Code</span>
-            <span style="display:flex;gap:6px;">
-              <input id="privateCodeInput" type="text" maxlength="12" placeholder="Room code..." style="width:120px;" />
-              <button class="small-btn" id="joinCodeBtn">Join</button>
-            </span>
-          </div>
-        </div>
-
-        <div class="box-section" style="margin-bottom:0;">
-          <div class="box-title"><span>Your Stats</span><span id="profileIdLabel">ACC-...</span></div>
           <div class="stats-grid">
-            <div class="stat-box"><div class="stat-val" id="statBest">0</div><div class="stat-lbl">Points</div></div>
-            <div class="stat-box"><div class="stat-val" id="statKills">0</div><div class="stat-lbl">Kills</div></div>
-            <div class="stat-box"><div class="stat-val" id="statFood">0</div><div class="stat-lbl">Food</div></div>
-            <div class="stat-box"><div class="stat-val" id="statWins">0</div><div class="stat-lbl">Wins</div></div>
+            <div class="stat-box">
+              <div id="statBestScore" class="stat-val">0</div>
+              <div class="stat-lbl">Best</div>
+            </div>
+            <div class="stat-box">
+              <div id="statTotalKills" class="stat-val">0</div>
+              <div class="stat-lbl">Kills</div>
+            </div>
+            <div class="stat-box">
+              <div id="statFoodCollected" class="stat-val">0</div>
+              <div class="stat-lbl">Food</div>
+            </div>
+            <div class="stat-box">
+              <div id="statRoundWins" class="stat-val">0</div>
+              <div class="stat-lbl">Wins</div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div class="side-card">
-        <div class="box-section">
-          <div class="box-title">
-            <span>Friends</span>
-            <span style="display:flex;gap:4px;">
-              <input id="friendAddInput" type="text" maxlength="16" placeholder="Friend name..." style="width:110px;" />
-              <button class="small-btn" id="addFriendBtn">Add</button>
-            </span>
-          </div>
-          <div id="friendsListHome" style="max-height:110px;overflow-y:auto;"></div>
-        </div>
+          <button id="revealCodeBtn" class="small-btn" style="width:100%;">
+            🔑 REVEAL 12-CHAR CODE (STATS + FRIENDS)
+          </button>
+          <div id="revealedCodeBox" class="revealed-code-box"></div>
 
-        <div class="box-section">
-          <div class="box-title">
-            <span>Party (Friends Chat & VC)</span>
-            <span style="display:flex;gap:4px;">
-              <button class="small-btn" id="createPartyBtn">Start Party</button>
-              <button class="small-btn" id="vcToggleBtn">VC</button>
-            </span>
+          <div style="display:flex; gap:6px; margin-top:7px;">
+            <input type="text" id="importCodeInput" maxlength="12" placeholder="12-CHAR CODE" style="flex:1; font-family:monospace; color:#ffbe0b;" />
+            <button id="importCodeBtn" class="small-btn">IMPORT</button>
+            <button id="resetStatsBtn" class="btn-danger">RESET</button>
           </div>
-          <div id="partyStatusHome" style="font-size:11.5px;color:#9bb5d1;">Not in a party</div>
-          <div class="social-chat-log" id="socialChatHome"></div>
-          <form id="socialChatFormHome" style="display:flex;gap:5px;">
-            <input id="socialChatInputHome" type="text" maxlength="220" placeholder="Chat with friends or party..." style="flex:1;" />
-            <button class="small-btn" type="submit">Send</button>
-          </form>
         </div>
 
         <div class="box-section" style="margin-bottom:0;">
-          <div class="box-title"><span>All-Time Leaderboard</span><span>Kills • Points • Food</span></div>
-          <div id="allTimeBoard" style="max-height:165px;overflow-y:auto;"></div>
+          <div class="box-title">
+            <span>📱 CONNECTED DEVICES</span>
+            <div style="display:flex; gap:5px;">
+              <button id="addSimulatedDeviceBtn" class="small-btn">+ LINK 2ND DEVICE</button>
+              <button id="setMainDeviceBtn" class="small-btn">SET MAIN</button>
+              <button id="removeMainBtn" class="btn-danger">REMOVE MAIN</button>
+            </div>
+          </div>
+          <div id="deviceListContainer"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="side-card" style="margin-bottom:14px;">
+          <div class="box-title"><span>👥 FRIENDS (BY UNIQUE NAME)</span></div>
+          <div style="display:flex; gap:6px; margin-bottom:8px;">
+            <input type="text" id="friendNameInput" placeholder="Unique name..." style="flex:1;" />
+            <button id="addFriendBtn" class="small-btn">+ ADD</button>
+          </div>
+          <div id="friendsListContainer"></div>
+
+          <div class="box-title" style="margin-top:10px; color:#00ff88;">
+            <span>🔒 FRIEND PRIVATE SERVERS (JOIN OPEN)</span>
+          </div>
+          <div id="friendPrivateServersList">
+            <div style="font-size:11.5px; color:#8ea8c3;">No friend private servers with player joining open.</div>
+          </div>
+        </div>
+
+        <div class="side-card">
+          <div class="box-title" style="color:#ffbe0b;"><span>🏆 TOP 500 ALL-TIME LEADERBOARD</span></div>
+          <div style="font-size:11px; color:#8ea8c3; margin-bottom:8px;">Wins • All-Time Kills • Food Collected</div>
+          <div id="outerLeaderboardList" style="max-height:300px; overflow-y:auto;"></div>
         </div>
       </div>
     </div>
   </div>
 
-  <div id="gameHud">
-    <div class="hud-top-left">
-      <div id="hudRoomInfo">Room: --</div>
-      <div id="hudPlayerStats" style="margin-top:4px;color:#00f3ff;font-weight:800;">Points: 0 | Kills: 0</div>
-      <button class="small-btn" id="leaveRoomBtn" style="margin-top:6px;">Leave</button>
-    </div>
-
-    <div class="hud-timer-center" id="hudTimer">PLAYING • 05:00</div>
-
-    <div class="hud-leaderboard">
-      <div style="font-weight:800;color:#00f3ff;margin-bottom:6px;">Arena Standings</div>
-      <div id="liveLeaderboard"></div>
-    </div>
-
-    <div class="chat-box">
-      <div style="font-size:11px;font-weight:800;color:#00f3ff;margin-bottom:4px;">Room Chat</div>
-      <div class="chat-messages" id="chatMessages"></div>
-      <form id="chatForm" style="display:flex;gap:6px;">
-        <input id="chatInput" type="text" maxlength="220" placeholder="Room chat or @name msg..." style="flex:1;" />
-        <button class="small-btn" type="submit">Send</button>
-      </form>
-    </div>
-
-    <div class="hud-social-dock">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-        <b style="color:#00ff88;">Friends & Party</b>
-        <span style="display:flex;gap:4px;">
-          <button class="small-btn" id="inGamePartyBtn">Start Party</button>
-          <button class="small-btn" id="inGameVcBtn">VC</button>
-        </span>
-      </div>
-      <div id="partyStatusGame" style="color:#9bb5d1;margin-bottom:4px;">Not in a party</div>
-      <div class="social-chat-log" id="socialChatGame" style="height:82px;margin-top:0;"></div>
-      <form id="socialChatFormGame" style="display:flex;gap:5px;">
-        <input id="socialChatInputGame" type="text" maxlength="220" placeholder="Message friends/party..." style="flex:1;" />
-        <button class="small-btn" type="submit">Send</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Servers List Modal -->
-  <div class="modal-backdrop" id="serversModal">
+  <!-- SERVERS MODAL -->
+  <div id="serverModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-header">
-        <div style="font-weight:900;color:#00f3ff;font-size:16px;">Servers</div>
-        <button class="close-btn" id="closeServersBtn">&times;</button>
+        <div class="modal-title">🌐 WORLDWIDE & DUPLICATE SERVERS</div>
+        <button class="close-btn" data-close="serverModal">✕</button>
       </div>
-      <div id="serversModalList"></div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <button id="joinRandomBtn" class="btn btn-primary" style="margin:0; font-size:12px;">🎲 RANDOM SERVER</button>
+        <button id="autoLowPingBtn" class="btn btn-green" style="font-size:12px;">🚀 CLOSEST IP SERVER</button>
+      </div>
+
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+        <button class="small-btn reg-btn" data-reg="ALL">ALL</button>
+        <button class="small-btn reg-btn" data-reg="Canada">CANADA (TORONTO)</button>
+        <button class="small-btn reg-btn" data-reg="United States">US (VIRGINIA, TX, CA...)</button>
+        <button class="small-btn reg-btn" data-reg="Asia">ASIA (JAPAN)</button>
+        <button class="small-btn reg-btn" data-reg="Europe">EUROPE</button>
+        <button class="small-btn reg-btn" data-reg="South America">SOUTH AMERICA</button>
+        <button class="small-btn reg-btn" data-reg="Oceania">OCEANIA</button>
+      </div>
+
+      <div style="display:flex; gap:6px; margin-bottom:10px;">
+        <input type="text" id="privateCodeJoinInput" maxlength="8" placeholder="8-char private code (e.g. ca7x9m2p)" style="flex:1;" />
+        <button id="joinPrivateCodeBtn" class="small-btn">JOIN PRIVATE</button>
+      </div>
+
+      <div id="serverListContainer"></div>
     </div>
   </div>
 
-  <!-- 13+ VC Confirmation Modal (shown only on the 1st of the month) -->
-  <div class="modal-backdrop" id="ageGateModal">
-    <div class="modal-box" style="max-width:400px;">
+  <!-- ADD SERVER MODAL -->
+  <div id="addServerModal" class="modal-backdrop">
+    <div class="modal-box">
       <div class="modal-header">
-        <div style="font-weight:900;color:#00ff88;font-size:16px;">Voice Chat</div>
-        <button class="close-btn" id="closeAgeGateBtn">&times;</button>
+        <div class="modal-title">➕ CREATE SERVER</div>
+        <button class="close-btn" data-close="addServerModal">✕</button>
       </div>
-      <p style="font-size:13.5px;margin-bottom:14px;line-height:1.45;">Are you 13+?</p>
-      <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button class="small-btn" id="declineAgeBtn">No</button>
-        <button class="small-btn active" id="confirmAgeBtn">Yes, I am 13+</button>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <div>
+          <label style="font-size:11px; color:#9bb5d1;">Visibility</label>
+          <select id="newSrvVisibility" style="width:100%;">
+            <option value="public">Public Server (Shows on List, Up to 100 Players)</option>
+            <option value="private">Private Server (Auto-Generated Code, Up to 50 Players)</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px; color:#9bb5d1;">Region</label>
+          <select id="newSrvRegion" style="width:100%;">
+            <option value="Canada">Canada (Toronto)</option>
+            <option value="United States">United States (Virginia)</option>
+            <option value="Asia">Asia (Japan)</option>
+            <option value="Europe">Europe</option>
+            <option value="South America">South America</option>
+            <option value="Oceania">Oceania</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="privateServerOptions" style="display:none; margin-bottom:10px;" class="box-section">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+          <label style="font-size:11px; color:#ffbe0b;">Unique Server Code (Auto-generated by selected region)</label>
+          <button id="genCodeBtn" type="button" class="small-btn">🎲 NEW CODE</button>
+        </div>
+        <input type="text" id="newSrvCode" maxlength="8" placeholder="Auto-generated on launch" style="width:100%; margin:4px 0 8px; font-family:monospace;" />
+        <label style="font-size:11px; color:#9bb5d1;">Private Join Mode</label>
+        <select id="newSrvJoinMode" style="width:100%; margin-top:4px; margin-bottom:8px;">
+          <option value="type_code">Type Code (Player joining active; visible to friended players)</option>
+          <option value="invite_friends">Invite Friends Only (Player joining off)</option>
+        </select>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div>
+            <label style="font-size:11px; color:#9bb5d1;">Bot Amount (0 to 10; 2+ for TV mode)</label>
+            <input type="number" id="newSrvBots" min="0" max="10" value="5" style="width:100%; margin-top:4px;" />
+          </div>
+          <div>
+            <label style="font-size:11px; color:#9bb5d1;">Max Players (2 to 50)</label>
+            <input type="number" id="newSrvMaxPlayers" min="2" max="50" value="50" style="width:100%; margin-top:4px;" />
+          </div>
+        </div>
+      </div>
+
+      <div id="hostModeBox" style="display:none; margin-bottom:10px;">
+        <label style="font-size:11px; color:#9bb5d1;">Private Host Mode</label>
+        <select id="newSrvHostMode" style="width:100%;">
+          <option value="online">Online Host (Everyone plays on their device)</option>
+          <option value="party">Party Host / TV Spectator (Requires at least 2 bots or 1 player)</option>
+        </select>
+      </div>
+
+      <div class="box-section">
+        <div class="box-title"><span>⚙️ SERVER MODIFICATIONS</span></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px;">
+          <label><input type="checkbox" id="modNoKill" /> Cannot Kill Other Snakes</label>
+          <label><input type="checkbox" id="modExpand" /> Expand Boundaries (No Inner Barriers)</label>
+          <label><input type="checkbox" id="modUnknownColor" /> Unknown Colour (Own Colors Only)</label>
+          <label><input type="checkbox" id="modAllowTaunts" checked /> Allow Taunts</label>
+        </div>
+      </div>
+
+      <button id="createServerSubmitBtn" class="btn btn-green">🚀 LAUNCH SERVER</button>
+    </div>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div id="rulesModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title">📜 SNAKE RULES BOOK</div>
+        <button class="close-btn" data-close="rulesModal">✕</button>
+      </div>
+      <div class="rule-item"><h4>TV Spectator Rule</h4><p>TV Spectator requires at least 2 bots or 1 player in the server, and has infinite taunts with no cooldown.</p></div>
+      <div class="rule-item"><h4>Taunts & 1-Minute Cooldown</h4><p>Taunts work in both public and private servers when enabled. Players have a 1-minute cooldown; bots can also trigger random taunts.</p></div>
+      <div class="rule-item"><h4>Nikoy Bans</h4><p>Only players named Nikoy can ban or IP-ban players.</p></div>
+    </div>
+  </div>
+
+  <!-- CONTROLS MODAL -->
+  <div id="controlsModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title">🎮 CONTROLS & CHAT</div>
+        <button class="close-btn" data-close="controlsModal">✕</button>
+      </div>
+      <div class="rule-item"><h4>Touch, Controller & Keyboard</h4><p>Touch input immediately activates MOBILE mode with joystick + Boost. Controllers and keyboards are detected automatically.</p></div>
+      <div class="rule-item"><h4>Chat & Private Whisper</h4><p>Chatbox stays large even when empty and fades to transparent after 10s or when unhovered. Type <code>@Player [msg]</code> for whispers.</p></div>
+    </div>
+  </div>
+
+  <!-- PROFILE MODAL -->
+  <div id="profileModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-header">
+        <div id="profileModalTitle" class="modal-title">👤 PROFILE</div>
+        <button class="close-btn" data-close="profileModal">✕</button>
+      </div>
+      <div id="profileModalBody" style="font-size:13px; margin-bottom:12px;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="profileAddFriendBtn" class="small-btn">➕ ADD FRIEND</button>
+        <button id="profileKickBtn" class="btn-danger" style="display:none;">KICK PLAYER</button>
+        <button id="profilePubBanBtn" class="btn-danger" style="display:none;">NIKOY BAN</button>
+        <button id="profileIpBanBtn" class="btn-danger" style="display:none;">NIKOY IP BAN</button>
       </div>
     </div>
   </div>
 
-  <!-- Map Voting Panel -->
-  <div class="vote-panel" id="votePanel">
-    <div style="font-weight:900;color:#00f3ff;font-size:15px;">Vote Next Map</div>
-    <div id="voteOptions"></div>
+  <!-- IN-GAME HUD -->
+  <div id="gameHud">
+    <div class="hud-top-left">
+      <div style="font-size:11.5px; color:#8ea8c3;">
+        <span id="hudRoomLabel">PUBLIC-1</span> • <span id="hudMapLabel">Cyber Laser Core</span>
+      </div>
+      <div style="font-size:14px; font-weight:900; color:#00f3ff; margin-top:2px;">
+        SCORE: <span id="hudScore">0</span> | KILLS: <span id="hudKills">0</span> | FOOD: <span id="hudFood">0</span>
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+        <button id="leaveMatchBtn" class="small-btn">← LEAVE</button>
+        <button id="viewSrvProfileBtn" class="small-btn">🖥️ SERVER PROFILE</button>
+        <button id="switchSpecBtn" class="small-btn" style="display:none;">🎥 SWITCH SPECTATE</button>
+        <button id="changePrivCodeBtn" class="small-btn" style="display:none;">🔑 NEW CODE</button>
+      </div>
+
+      <!-- IN-GAME SERVER MOD CONTROLS -->
+      <div id="roomModPanel" style="margin-top:8px; border-top:1px solid rgba(255,190,11,0.35); padding-top:6px;">
+        <div style="font-size:11px; font-weight:900; color:#ffbe0b; margin-bottom:4px;">⚙️ SERVER MOD CONTROLS</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:11px;">
+          <label><input type="checkbox" id="roomModNoKill" /> No Kill</label>
+          <label><input type="checkbox" id="roomModExpand" /> Expand</label>
+          <label><input type="checkbox" id="roomModUnknownColor" /> Unknown Color</label>
+          <label><input type="checkbox" id="roomModTaunts" checked /> Taunts</label>
+          <button id="roomApplyModsBtn" class="small-btn">APPLY MODS</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="hudTimer" class="hud-timer-center">
+      <div id="hudRoundClock">05:00</div>
+      <div id="hudRealTimeClock" style="font-size:10.5px; color:#9bb5d1;">--:--:--</div>
+    </div>
+
+    <div id="winnerBanner" class="winner-banner"></div>
+
+    <div class="hud-leaderboard">
+      <h4>TOP 500 SNAKES (WINS • SCORE)</h4>
+      <div id="leaderboardList"></div>
+
+      <!-- TAUNTS IN BOTH PUBLIC & PRIVATE SERVERS -->
+      <div id="tauntBar" style="margin-top:8px; border-top:1px solid rgba(255,255,255,0.12); padding-top:6px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span style="font-size:10.5px; color:#ffbe0b; font-weight:800;">TAUNT TARGET:</span>
+          <span id="tauntCooldownTag" style="font-size:10px; color:#00ff88; font-weight:800;">READY</span>
+        </div>
+        <select id="tauntPlayerSelect" style="width:100%; margin-bottom:6px; font-size:11px;">
+          <option value="">Select player or bot...</option>
+        </select>
+        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+          <button class="small-btn taunt-btn" data-taunt="fling">Fling</button>
+          <button class="small-btn taunt-btn" data-taunt="burn">Burn</button>
+          <button class="small-btn taunt-btn" data-taunt="freeze">Freeze</button>
+          <button class="small-btn taunt-btn" data-taunt="explode">Explode</button>
+          <button class="small-btn taunt-btn" data-taunt="scramble">Scramble</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="chatBox" class="chat-box">
+      <div id="chatMessages" class="chat-messages"></div>
+      <div style="display:flex; gap:5px;">
+        <input type="text" id="chatInput" placeholder="Chat or @Player [msg]..." style="flex:1; font-size:12px; padding:7px 9px;" />
+        <button id="chatSendBtn" class="small-btn">SEND</button>
+      </div>
+    </div>
+
+    <div id="touchControls" class="touch-controls">
+      <div id="joystickBase" class="joystick-base">
+        <div id="joystickStick" class="joystick-stick"></div>
+      </div>
+      <button id="btnBoost" class="boost-btn">BOOST</button>
+    </div>
   </div>
 
-  <div class="toast-msg" id="toastMsg"></div>
+  <!-- MAP VOTE MODAL -->
+  <div id="voteModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="modal-header">
+        <div class="modal-title">🗳️ VOTE NEXT MAP</div>
+        <div id="voteTimerBadge" style="color:#ffbe0b; font-weight:900;">15s</div>
+      </div>
+      <div id="voteWinnerNote" style="font-size:13px; color:#ffbe0b; font-weight:800; margin-bottom:6px;"></div>
+      <div id="voteOptionsContainer" class="vote-grid"></div>
+    </div>
+  </div>
+
+  <div id="toastMsg" class="toast-msg"></div>
 
   <script>
-    // Connect to current origin (works on https://snake-server-wf2i.onrender.com and localhost)
-    const socket = io(window.location.origin);
+    const RENDER_SERVER_URL = window.location.origin.includes('onrender.com')
+      ? window.location.origin
+      : 'https://snake-server-wf2i.onrender.com';
+    const socket = io(RENDER_SERVER_URL, {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000
+    });
+
+    // ==========================================
+    // LOUDER PREMIUM SYNTHWAVE AUDIO ENGINE
+    // ==========================================
+    class PremiumAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.filter = null;
+        this.delayNode = null;
+        this.delayFeedback = null;
+        this.enabled = true;
+        this.mode = 'HOME';
+        this.step = 0;
+        this.intervalId = null;
+
+        this.homeChords = [
+          [130.81, 196.0, 246.94, 293.66],
+          [110.0, 164.81, 196.0, 246.94],
+          [146.83, 220.0, 261.63, 329.63],
+          [196.0, 246.94, 293.66, 392.0]
+        ];
+        this.arenaChords = [
+          [110.0, 164.81, 220.0, 277.18],
+          [98.0, 146.83, 196.0, 246.94],
+          [82.41, 123.47, 164.81, 220.0],
+          [123.47, 185.0, 246.94, 311.13]
+        ];
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.setValueAtTime(0.45, this.ctx.currentTime);
+
+          this.filter = this.ctx.createBiquadFilter();
+          this.filter.type = 'lowpass';
+          this.filter.frequency.setValueAtTime(1350, this.ctx.currentTime);
+          this.filter.Q.setValueAtTime(1.8, this.ctx.currentTime);
+
+          this.delayNode = this.ctx.createDelay(1.0);
+          this.delayNode.delayTime.setValueAtTime(0.28, this.ctx.currentTime);
+
+          this.delayFeedback = this.ctx.createGain();
+          this.delayFeedback.gain.setValueAtTime(0.26, this.ctx.currentTime);
+
+          this.filter.connect(this.masterGain);
+          this.filter.connect(this.delayNode);
+          this.delayNode.connect(this.delayFeedback);
+          this.delayFeedback.connect(this.delayNode);
+          this.delayNode.connect(this.masterGain);
+          this.masterGain.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.intervalId) {
+          this.intervalId = setInterval(() => this.tick(), 260);
+        }
+      }
+
+      setMode(m) {
+        this.mode = m;
+        this.step = 0;
+        if (this.filter && this.ctx) {
+          this.filter.frequency.setTargetAtTime(m === 'ARENA' ? 1650 : 1150, this.ctx.currentTime, 0.25);
+        }
+      }
+
+      toggle() {
+        this.init();
+        this.enabled = !this.enabled;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.enabled ? 0.45 : 0.0001, this.ctx.currentTime, 0.08);
+        }
+        return this.enabled;
+      }
+
+      playPadVoice(freq, dur, vol) {
+        if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+        const oscA = this.ctx.createOscillator();
+        const oscB = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+
+        oscA.type = 'triangle';
+        oscB.type = 'sine';
+        oscA.frequency.setValueAtTime(freq, now);
+        oscB.frequency.setValueAtTime(freq * 1.003, now);
+
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(vol, now + 0.05);
+        env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+        oscA.connect(env);
+        oscB.connect(env);
+        env.connect(this.filter);
+
+        oscA.start(now);
+        oscB.start(now);
+        oscA.stop(now + dur + 0.02);
+        oscB.stop(now + dur + 0.02);
+      }
+
+      playCustomBell(isStart = true) {
+        this.init();
+        const freqs = isStart ? [523.25, 659.25, 783.99, 1046.5] : [783.99, 659.25, 523.25, 392.0];
+        freqs.forEach((f, i) => {
+          setTimeout(() => {
+            this.playPadVoice(f, 0.75, 0.22);
+          }, i * 120);
+        });
+      }
+
+      tick() {
+        if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+        const chords = this.mode === 'ARENA' ? this.arenaChords : this.homeChords;
+        const chordIdx = Math.floor(this.step / 8) % chords.length;
+        const chord = chords[chordIdx];
+
+        if (this.step % 8 === 0) {
+          this.playPadVoice(chord[0] * 0.5, 1.9, 0.24);
+          this.playPadVoice(chord[1], 1.7, 0.13);
+          this.playPadVoice(chord[2], 1.7, 0.13);
+        }
+
+        const arpNote = chord[(this.step % 3) + 1] * (this.step % 4 === 3 ? 2 : 1);
+        this.playPadVoice(arpNote, 0.34, this.mode === 'ARENA' ? 0.16 : 0.13);
+        this.step++;
+      }
+    }
+
+    const audio = new PremiumAudioEngine();
+    document.addEventListener('pointerdown', () => audio.init(), { once: true });
+    document.getElementById('musicToggleBtn').addEventListener('click', () => {
+      const on = audio.toggle();
+      document.getElementById('musicToggleBtn').textContent = on ? '🎵 MUSIC: ON' : '🔇 MUSIC: OFF';
+    });
+
+    // ==========================================
+    // TOUCH -> MOBILE + CONTROLLER + KEYBOARD DETECTION
+    // ==========================================
+    let touchDetected = false;
+    let controllerDetected = false;
+    let detectedDevice = 'PC';
+
+    function hasActiveGamepad() {
+      if (!navigator.getGamepads) return false;
+      const pads = navigator.getGamepads();
+      for (let i = 0; i < pads.length; i++) {
+        const gp = pads[i];
+        if (!gp) continue;
+        const anyBtn = gp.buttons && gp.buttons.some((b) => b && (b.pressed || b.value > 0.2));
+        const anyAxis = gp.axes && gp.axes.some((ax) => Math.abs(ax) > 0.25);
+        if (anyBtn || anyAxis || gp.connected) return true;
+      }
+      return false;
+    }
+
+    function getFriendlyDeviceName() {
+      const ua = navigator.userAgent;
+      if (/iPhone/i.test(ua)) return 'iPhone';
+      if (/iPad/i.test(ua)) return 'iPad';
+      if (/Android/i.test(ua)) return 'Android Phone';
+      if (/Mac/i.test(ua)) return 'Mac';
+      if (/Win/i.test(ua)) return 'Windows PC';
+      return 'Browser Device';
+    }
+
+    function setMobileControlsVisible(show) {
+      const el = document.getElementById('touchControls');
+      if (!el) return;
+      el.classList.toggle('mobile-visible', Boolean(show));
+    }
+
+    function updateDeviceBadge() {
+      if (touchDetected) {
+        detectedDevice = 'MOBILE';
+      } else if (controllerDetected || hasActiveGamepad()) {
+        detectedDevice = 'CONTROLLER';
+      } else {
+        detectedDevice = 'PC';
+      }
+
+      const icon = detectedDevice === 'CONTROLLER' ? '🕹️' : detectedDevice === 'MOBILE' ? '📱' : '💻';
+      document.getElementById('deviceBadge').textContent = `${icon} DEVICE: ${detectedDevice}`;
+      setMobileControlsVisible(detectedDevice === 'MOBILE');
+    }
+
+    window.addEventListener('touchstart', () => {
+      touchDetected = true;
+      controllerDetected = false;
+      updateDeviceBadge();
+    }, { passive: true });
+
+    window.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'touch') {
+        touchDetected = true;
+        controllerDetected = false;
+        updateDeviceBadge();
+      }
+    }, { passive: true });
+
+    window.addEventListener('gamepadconnected', () => {
+      controllerDetected = true;
+      updateDeviceBadge();
+    });
+    window.addEventListener('gamepaddisconnected', () => {
+      controllerDetected = hasActiveGamepad();
+      updateDeviceBadge();
+    });
+    setInterval(updateDeviceBadge, 800);
+
+    // ==========================================
+    // FULL RAINBOW SPECTRUM + STANDOUT BODY EFFECTS
+    // ==========================================
+    const RAINBOW_7 = ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#00e5ff', '#0066ff', '#9400d3'];
+
+    let activeSkin = {
+      id: 'rainbow_full',
+      name: 'Full Rainbow Spectrum',
+      colors: [...RAINBOW_7],
+      effect: 'rainbow'
+    };
+
+    const effectSelect = document.getElementById('effectSelect');
+    effectSelect.addEventListener('change', (e) => {
+      activeSkin.effect = e.target.value;
+      activeSkin.colors = [...RAINBOW_7];
+      document.getElementById('skinEffectTag').textContent = `EFFECT: ${activeSkin.effect.toUpperCase()}`;
+    });
+
+    // ==========================================
+    // PERMANENT LOCALSTORAGE NAMES + STATS + DEVICES
+    // ==========================================
+    const STORAGE_KEY = 'snake_state_v4';
+    const DEVICE_ID_KEY = 'snake_device_id_v2';
+    const NICK_STORAGE_KEY = 'snake_nickname_v1';
+    const CLAIMED_NAMES_KEY = 'snake_claimed_names_v1';
+    const SERVER_PROFILE_ID_KEY = 'snake_server_profile_id_v1';
+    const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
+
+    const nickInputEl = document.getElementById('nicknameInput');
+    const savedNamesSelectEl = document.getElementById('savedNamesSelect');
+
+    function isNikoyName() {
+      return (nickInputEl.value || '').trim().toLowerCase() === 'nikoy';
+    }
+
+    function syncNikoyBanVisibility() {
+      const isNikoy = isNikoyName();
+      document.getElementById('homeNikoyBanBox').style.display = isNikoy ? 'block' : 'none';
+      document.getElementById('profilePubBanBtn').style.display = isNikoy ? 'inline-block' : 'none';
+      document.getElementById('profileIpBanBtn').style.display = isNikoy ? 'inline-block' : 'none';
+    }
+
+    function loadPermanentNames() {
+      try {
+        const list = JSON.parse(localStorage.getItem(CLAIMED_NAMES_KEY));
+        return Array.isArray(list) ? list : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    let permanentNames = loadPermanentNames();
+
+    function renderSavedNamesDropdown() {
+      const currentVal = nickInputEl.value.trim();
+      savedNamesSelectEl.innerHTML = `<option value="">Saved Names (Forever)</option>`;
+      permanentNames.forEach((n) => {
+        const opt = document.createElement('option');
+        opt.value = n;
+        opt.textContent = `★ ${n}`;
+        if (n.toLowerCase() === currentVal.toLowerCase()) opt.selected = true;
+        savedNamesSelectEl.appendChild(opt);
+      });
+    }
+
+    function saveNameForever(name) {
+      const clean = (name || '').trim().slice(0, 16);
+      if (!clean) return;
+      localStorage.setItem(NICK_STORAGE_KEY, clean);
+      if (!permanentNames.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        permanentNames.push(clean);
+        localStorage.setItem(CLAIMED_NAMES_KEY, JSON.stringify(permanentNames));
+      }
+      renderSavedNamesDropdown();
+    }
+
+    let thisDeviceId = localStorage.getItem(DEVICE_ID_KEY);
+    if (!thisDeviceId) {
+      thisDeviceId = `DEV-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      localStorage.setItem(DEVICE_ID_KEY, thisDeviceId);
+    }
+
+    const thisDeviceLabel = `${getFriendlyDeviceName()} (${thisDeviceId})`;
+
+    let appData = {
+      bestScore: 0,
+      totalKills: 0,
+      foodCollected: 0,
+      roundWins: 0,
+      friends: [],
+      synced: true,
+      mainDeviceId: thisDeviceId,
+      devices: [{ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() }]
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved) appData = { ...appData, ...saved };
+    } catch (e) {}
+
+    const initialSavedNick = localStorage.getItem(NICK_STORAGE_KEY) || permanentNames[permanentNames.length - 1] || '';
+    if (initialSavedNick) {
+      nickInputEl.value = initialSavedNick;
+      saveNameForever(initialSavedNick);
+    } else {
+      renderSavedNamesDropdown();
+    }
+
+    if (!Array.isArray(appData.devices) || appData.devices.length === 0) {
+      appData.devices = [{ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() }];
+    } else {
+      const mine = appData.devices.find((d) => d.id === thisDeviceId);
+      if (!mine) {
+        appData.devices.unshift({ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() });
+      } else {
+        mine.name = thisDeviceLabel;
+        mine.lastActive = Date.now();
+      }
+    }
+
+    nickInputEl.addEventListener('input', () => {
+      const val = nickInputEl.value;
+      if (val.trim()) {
+        localStorage.setItem(NICK_STORAGE_KEY, val.trim().slice(0, 16));
+      }
+      syncNikoyBanVisibility();
+      persistAndSync();
+    });
+
+    nickInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const clean = nickInputEl.value.trim();
+        if (clean) {
+          saveNameForever(clean);
+          persistAndSync();
+          showToast(`Saved "${clean}" forever!`);
+        }
+      }
+    });
+
+    savedNamesSelectEl.addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      nickInputEl.value = e.target.value;
+      saveNameForever(e.target.value);
+      syncNikoyBanVisibility();
+      persistAndSync();
+    });
+
+    document.getElementById('saveNameBtn').addEventListener('click', () => {
+      const clean = nickInputEl.value.trim();
+      if (!clean) {
+        showToast('Type a name first to save it forever.');
+        return;
+      }
+      saveNameForever(clean);
+      syncNikoyBanVisibility();
+      persistAndSync();
+      showToast(`Saved "${clean}" forever in localStorage!`);
+    });
+
+    function persistAndSync() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      document.getElementById('statBestScore').textContent = appData.bestScore;
+      document.getElementById('statTotalKills').textContent = appData.totalKills;
+      document.getElementById('statFoodCollected').textContent = appData.foodCollected;
+      document.getElementById('statRoundWins').textContent = appData.roundWins;
+      syncNikoyBanVisibility();
+      renderFriendsList();
+      renderDevicesList();
+
+      if (appData.synced) {
+        socket.emit('sync_profile', {
+          profileId: localStorage.getItem(SERVER_PROFILE_ID_KEY) || '',
+          nickname: nickInputEl.value.trim(),
+          stats: {
+            bestScore: appData.bestScore,
+            totalKills: appData.totalKills,
+            foodCollected: appData.foodCollected,
+            roundWins: appData.roundWins
+          },
+          friends: appData.friends
+        });
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toastMsg');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.display = 'none'; }, 3200);
+    }
+
+    document.getElementById('homeBanBtn').addEventListener('click', () => {
+      if (!isNikoyName()) {
+        showToast('Only Nikoy can ban.');
+        return;
+      }
+      const target = document.getElementById('homeBanTargetInput').value.trim();
+      if (!target) return;
+      socket.emit('ban_player_public', { targetName: target, nickname: nickInputEl.value.trim() });
+      document.getElementById('homeBanTargetInput').value = '';
+    });
+
+    document.getElementById('homeIpBanBtn').addEventListener('click', () => {
+      if (!isNikoyName()) {
+        showToast('Only Nikoy can IP-ban.');
+        return;
+      }
+      const target = document.getElementById('homeBanTargetInput').value.trim();
+      if (!target) return;
+      socket.emit('ip_ban_player', { targetName: target, nickname: nickInputEl.value.trim() });
+      document.getElementById('homeBanTargetInput').value = '';
+    });
+
+    function generate12CharCode() {
+      const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const salt = Math.floor(Math.random() * 512);
+      const packed =
+        BigInt(salt) * 100000000000000n +
+        BigInt(Math.min(99999, appData.bestScore)) * 1000000000n +
+        BigInt(Math.min(9999, appData.totalKills)) * 1000000n +
+        BigInt(Math.min(99999, appData.foodCollected)) * 100n +
+        BigInt(Math.min(99, appData.roundWins));
+
+      let val = packed;
+      let code = '';
+      for (let i = 0; i < 12; i++) {
+        code = charset[Number(val % 32n)] + code;
+        val = val / 32n;
+      }
+      return code;
+    }
+
+    function decode12CharCode(code) {
+      const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const clean = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (clean.length !== 12) return null;
+      let val = 0n;
+      for (let i = 0; i < 12; i++) {
+        const idx = charset.indexOf(clean[i]);
+        if (idx === -1) return null;
+        val = val * 32n + BigInt(idx);
+      }
+      const roundWins = Number(val % 100n);
+      val /= 100n;
+      const foodCollected = Number(val % 100000n);
+      val /= 100000n;
+      const totalKills = Number(val % 10000n);
+      val /= 10000n;
+      const bestScore = Number(val % 100000n);
+      return { bestScore, totalKills, foodCollected, roundWins };
+    }
+
+    document.getElementById('revealCodeBtn').addEventListener('click', () => {
+      const code = generate12CharCode();
+      const box = document.getElementById('revealedCodeBox');
+      box.textContent = code;
+      box.style.display = 'block';
+      if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
+      showToast('Fresh 12-char code generated!');
+    });
+
+    document.getElementById('importCodeBtn').addEventListener('click', () => {
+      const raw = document.getElementById('importCodeInput').value;
+      const decoded = decode12CharCode(raw);
+      if (!decoded) {
+        showToast('Invalid 12-character code.');
+        return;
+      }
+      appData.bestScore = decoded.bestScore;
+      appData.totalKills = decoded.totalKills;
+      appData.foodCollected = decoded.foodCollected;
+      appData.roundWins = decoded.roundWins;
+      appData.synced = true;
+      if (!nickInputEl.value.trim()) {
+        const fallbackName = permanentNames[permanentNames.length - 1] || `Synced-${Math.floor(100 + Math.random() * 899)}`;
+        nickInputEl.value = fallbackName;
+        saveNameForever(fallbackName);
+      }
+      document.getElementById('importCodeInput').value = '';
+      persistAndSync();
+      showToast('12-char stats & name imported and synced!');
+    });
+
+    document.getElementById('resetStatsBtn').addEventListener('click', () => {
+      appData.bestScore = 0;
+      appData.totalKills = 0;
+      appData.foodCollected = 0;
+      appData.roundWins = 0;
+      document.getElementById('revealedCodeBox').style.display = 'none';
+      persistAndSync();
+      showToast('Stats reset (your saved names stay forever).');
+    });
+
+    document.getElementById('addSimulatedDeviceBtn').addEventListener('click', () => {
+      const secondId = `DEV-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const secondName = `Tablet / Second Device (${secondId})`;
+      appData.devices.push({ id: secondId, name: secondName, lastActive: Date.now() });
+      persistAndSync();
+      showToast(`Added ${secondName}`);
+    });
+
+    document.getElementById('setMainDeviceBtn').addEventListener('click', () => {
+      const currentMain = appData.devices.find((d) => d.id === appData.mainDeviceId);
+      const isMainInactive3Mo = currentMain && (Date.now() - (currentMain.lastActive || Date.now()) >= THREE_MONTHS_MS);
+      if (appData.mainDeviceId && appData.mainDeviceId !== thisDeviceId && !isMainInactive3Mo) {
+        showToast('Current Main Device must press Remove Main first (unless inactive 3 months).');
+        return;
+      }
+      appData.mainDeviceId = thisDeviceId;
+      persistAndSync();
+      showToast(`${thisDeviceLabel} is now Main Device.`);
+    });
+
+    document.getElementById('removeMainBtn').addEventListener('click', () => {
+      if (!appData.mainDeviceId) {
+        showToast('No Main Device is currently set.');
+        return;
+      }
+      if (appData.mainDeviceId !== thisDeviceId) {
+        const currentMain = appData.devices.find((d) => d.id === appData.mainDeviceId);
+        const isMainInactive3Mo = currentMain && (Date.now() - (currentMain.lastActive || Date.now()) >= THREE_MONTHS_MS);
+        if (!isMainInactive3Mo) {
+          showToast('Only the Main Device can remove Main (unless inactive for 3 months).');
+          return;
+        }
+      }
+      appData.mainDeviceId = null;
+      persistAndSync();
+      showToast('Main Device removed. Another device can now be set as Main.');
+    });
+
+    function renderDevicesList() {
+      const el = document.getElementById('deviceListContainer');
+      const amIMain = appData.mainDeviceId === thisDeviceId;
+      el.innerHTML = appData.devices
+        .map((d) => {
+          const isMain = d.id === appData.mainDeviceId;
+          const isSelf = d.id === thisDeviceId;
+          const canKickOut = !isSelf && (amIMain || !appData.mainDeviceId);
+          return `
+            <div class="device-row">
+              <span>
+                <strong>${d.name || d.id}</strong>
+                ${isMain ? ' <span style="color:#ffbe0b;font-weight:900;">[MAIN]</span>' : ''}
+                ${isSelf ? ' <span style="color:#00f3ff;">(This Device)</span>' : ''}
+              </span>
+              <div style="display:flex; gap:5px;">
+                ${
+                  canKickOut
+                    ? `<button class="btn-danger kick-dev-btn" data-did="${d.id}">KICK OUT</button>`
+                    : `<span style="font-size:10.5px; color:#8ea8c3;">${isMain ? 'Main Locked' : 'Active'}</span>`
+                }
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      el.querySelectorAll('.kick-dev-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const did = btn.getAttribute('data-did');
+          if (did === appData.mainDeviceId) {
+            showToast('Press Remove Main before removing a Main device.');
+            return;
+          }
+          appData.devices = appData.devices.filter((x) => x.id !== did);
+          persistAndSync();
+          showToast(`Kicked ${did} from connected devices.`);
+        });
+      });
+    }
+
+    function addFriendByName(name) {
+      const clean = (name || '').trim().slice(0, 16);
+      if (!clean) return;
+      if (!appData.friends.includes(clean)) {
+        appData.friends.push(clean);
+        persistAndSync();
+      }
+      socket.emit('add_friend_by_name', { targetName: clean, friends: appData.friends });
+    }
+
+    document.getElementById('addFriendBtn').addEventListener('click', () => {
+      const inp = document.getElementById('friendNameInput');
+      addFriendByName(inp.value);
+      inp.value = '';
+    });
+
+    function renderFriendsList() {
+      const el = document.getElementById('friendsListContainer');
+      if (!appData.friends.length) {
+        el.innerHTML = `<div style="font-size:11.5px; color:#8ea8c3;">No friends added yet.</div>`;
+        return;
+      }
+      el.innerHTML = appData.friends
+        .map(
+          (f) => `
+          <div class="friend-row">
+            <span>👤 ${f}</span>
+            <button class="small-btn inv-friend-btn" data-fname="${f}">INVITE</button>
+          </div>`
+        )
+        .join('');
+
+      el.querySelectorAll('.inv-friend-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          socket.emit('invite_friend_to_room', { friendName: btn.getAttribute('data-fname') });
+        });
+      });
+    }
+
+    function renderFriendPrivateServers(list = []) {
+      const el = document.getElementById('friendPrivateServersList');
+      if (!Array.isArray(list) || list.length === 0) {
+        el.innerHTML = `<div style="font-size:11.5px; color:#8ea8c3;">No friend private servers with player joining open.</div>`;
+        return;
+      }
+      el.innerHTML = list
+        .map(
+          (fs) => `
+          <div class="friend-row">
+            <span>🔒 <strong>${fs.id}</strong> (Host: ${fs.hostName}) • ${fs.humans}/${fs.maxHumans} • 🤖 ${fs.botCount}</span>
+            <button class="small-btn join-friend-srv-btn" data-sid="${fs.id}">JOIN</button>
+          </div>`
+        )
+        .join('');
+
+      el.querySelectorAll('.join-friend-srv-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          socket.emit('join_specific_room', {
+            roomId: btn.getAttribute('data-sid'),
+            nickname: getNick(),
+            skin: activeSkin,
+            stats: appData,
+            friends: appData.friends
+          });
+        });
+      });
+    }
+
+    function renderOuterLeaderboard(rows = []) {
+      const el = document.getElementById('outerLeaderboardList');
+      if (!rows || rows.length === 0) {
+        el.innerHTML = `<div style="font-size:11.5px; color:#8ea8c3;">No all-time records yet.</div>`;
+        return;
+      }
+      el.innerHTML = rows
+        .map(
+          (r, i) => `
+          <div class="alltime-row">
+            <span><strong>#${i + 1}</strong> ${r.name}</span>
+            <span style="color:#00f3ff; font-weight:800;">🏆 ${r.roundWins || 0}W • ⚔️ ${r.allTimeKills} • 🍎 ${r.allTimeFood}</span>
+          </div>`
+        )
+        .join('');
+    }
+
+    persistAndSync();
+
+    socket.on('connect', () => {
+      socket.emit('init_server_profile', {
+        profileId: localStorage.getItem(SERVER_PROFILE_ID_KEY) || '',
+        deviceLabel: thisDeviceLabel
+      });
+      socket.emit('get_servers', { friends: appData.friends });
+    });
+
+    socket.on('server_profile_loaded', (acc) => {
+      if (acc && acc.profileId) {
+        localStorage.setItem(SERVER_PROFILE_ID_KEY, acc.profileId);
+      }
+    });
+
+    // ==========================================
+    // RANDOM SERVER CODE GENERATOR BY REGION
+    // ==========================================
+    const REGION_PREFIXES = {
+      Canada: 'ca',
+      'United States': 'us',
+      Asia: 'jp',
+      Europe: 'de',
+      'South America': 'br',
+      Oceania: 'au'
+    };
+    const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+    function generateClientServerCode(region) {
+      const prefix = REGION_PREFIXES[region] || 'ca';
+      let rand = '';
+      for (let i = 0; i < 6; i++) {
+        rand += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+      }
+      return `${prefix}${rand}`;
+    }
+
+    function refreshPrivateCodeField() {
+      const reg = document.getElementById('newSrvRegion').value;
+      document.getElementById('newSrvCode').value = generateClientServerCode(reg);
+    }
+
+    document.getElementById('newSrvRegion').addEventListener('change', refreshPrivateCodeField);
+    document.getElementById('genCodeBtn').addEventListener('click', refreshPrivateCodeField);
+
+    // ==========================================
+    // MODALS, SERVERS & ADD SERVER
+    // ==========================================
+    function openModal(id) { document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close')));
+    });
+
+    document.getElementById('openServersBtn').addEventListener('click', () => {
+      openModal('serverModal');
+      renderServerList();
+      if (socket.connected) socket.emit('get_servers', { friends: appData.friends });
+    });
+
+    document.getElementById('openAddServerBtn').addEventListener('click', () => {
+      refreshPrivateCodeField();
+      openModal('addServerModal');
+    });
+    document.getElementById('openRulesBtn').addEventListener('click', () => openModal('rulesModal'));
+    document.getElementById('openControlsBtn').addEventListener('click', () => openModal('controlsModal'));
+
+    document.getElementById('newSrvVisibility').addEventListener('change', (e) => {
+      const isPriv = e.target.value === 'private';
+      document.getElementById('privateServerOptions').style.display = isPriv ? 'block' : 'none';
+      document.getElementById('hostModeBox').style.display = isPriv ? 'block' : 'none';
+      if (isPriv) refreshPrivateCodeField();
+    });
+
+    function getNick() {
+      let v = (nickInputEl.value || '').trim();
+      if (!v) {
+        v = permanentNames[permanentNames.length - 1] || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+        nickInputEl.value = v;
+      }
+      saveNameForever(v);
+      return v;
+    }
+
+    let selectedRegion = 'ALL';
+    let cachedServers = [
+      { id: 'PUBLIC-1', region: 'Canada', location: 'Toronto, Canada', lat: 43.65, lon: -79.38, mapName: 'Cyber Laser Core', humans: 0, maxHumans: 100, botCount: 5, previewSnakes: [] },
+      { id: 'US-VA-1', region: 'United States', location: 'Virginia, United States', lat: 37.43, lon: -78.65, mapName: 'Cyber Laser Core', humans: 0, maxHumans: 100, botCount: 5, previewSnakes: [] },
+      { id: 'JP-TYO-1', region: 'Asia', location: 'Japan', lat: 35.67, lon: 139.65, mapName: 'Cyber Laser Core', humans: 0, maxHumans: 100, botCount: 5, previewSnakes: [] }
+    ];
+
+    let clientGeo = { lat: 43.65, lon: -79.38 };
+
+    // Roblox-style server distance latency (based strictly on geographic distance to server)
+    function computeServerDistancePingMs(userLat, userLon, srvLat, srvLon) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad((srvLat || userLat) - userLat);
+      const dLon = toRad((srvLon || userLon) - userLon);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(userLat)) * Math.cos(toRad(srvLat || userLat)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const km = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.max(14, Math.round(14 + km * 0.018));
+    }
+
+    function estimateServerPingMs(srv) {
+      return computeServerDistancePingMs(clientGeo.lat, clientGeo.lon, srv.lat, srv.lon);
+    }
+
+    document.querySelectorAll('.reg-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        selectedRegion = b.getAttribute('data-reg');
+        renderServerList();
+      });
+    });
+
+    function drawMiniMap(canvas, srv) {
+      const mctx = canvas.getContext('2d');
+      const th = srv.mapTheme || { bg: '#070b14', border: '#00f3ff', barrierColor: '#ff0055', barriers: [] };
+      const sc = 56 / 3200;
+      mctx.fillStyle = th.bg;
+      mctx.fillRect(0, 0, 56, 56);
+      mctx.strokeStyle = th.border;
+      mctx.lineWidth = 2;
+      mctx.strokeRect(1, 1, 54, 54);
+      mctx.fillStyle = th.barrierColor;
+      (th.barriers || []).forEach((b) => {
+        mctx.fillRect(b.x * sc, b.y * sc, Math.max(2, b.w * sc), Math.max(2, b.h * sc));
+      });
+      (srv.previewSnakes || []).forEach((s) => {
+        mctx.fillStyle = s.color || '#00f3ff';
+        mctx.beginPath();
+        mctx.arc(s.x * sc, s.y * sc, 2, 0, Math.PI * 2);
+        mctx.fill();
+      });
+    }
+
+    function renderServerList() {
+      const wrap = document.getElementById('serverListContainer');
+      wrap.innerHTML = '';
+      const list = cachedServers.filter((s) => selectedRegion === 'ALL' ? true : s.region === selectedRegion);
+      list.forEach((srv) => {
+        const card = document.createElement('div');
+        card.className = 'server-card';
+
+        const mini = document.createElement('canvas');
+        mini.width = 56;
+        mini.height = 56;
+        mini.className = 'server-minimap';
+        drawMiniMap(mini, srv);
+
+        const botsVal = typeof srv.botCount === 'number' ? srv.botCount : 5;
+        const estPing = estimateServerPingMs(srv);
+        const info = document.createElement('div');
+        info.style.flex = '1';
+        info.innerHTML = `
+          <div style="font-weight:800; font-size:13px;">${srv.id} • ${srv.location} <span style="color:#00ff88;font-size:11px;">(${estPing} ms)</span></div>
+          <div style="font-size:11.5px; color:#8ea8c3;">${srv.region} | ${srv.mapName} | 👥 ${srv.humans}/${srv.maxHumans} | 🤖 Bots: ${botsVal}</div>
+        `;
+
+        const joinBtn = document.createElement('button');
+        joinBtn.className = 'small-btn';
+        joinBtn.textContent = 'JOIN';
+        joinBtn.addEventListener('click', () => {
+          closeModal('serverModal');
+          socket.emit('join_specific_room', {
+            roomId: srv.id,
+            nickname: getNick(),
+            skin: activeSkin,
+            stats: appData,
+            friends: appData.friends
+          });
+        });
+
+        card.appendChild(mini);
+        card.appendChild(info);
+        card.appendChild(joinBtn);
+        wrap.appendChild(card);
+      });
+    }
+
+    document.getElementById('quickPlayBtn').addEventListener('click', () => {
+      socket.emit('quick_play_closest', {
+        nickname: getNick(),
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      });
+    });
+
+    document.getElementById('joinRandomBtn').addEventListener('click', () => {
+      closeModal('serverModal');
+      socket.emit('join_random', {
+        nickname: getNick(),
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      });
+    });
+
+    document.getElementById('autoLowPingBtn').addEventListener('click', () => {
+      closeModal('serverModal');
+      socket.emit('join_low_ping', {
+        nickname: getNick(),
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      });
+    });
+
+    document.getElementById('joinPrivateCodeBtn').addEventListener('click', () => {
+      const code = document.getElementById('privateCodeJoinInput').value.trim();
+      closeModal('serverModal');
+      socket.emit('join_private_by_code', {
+        code,
+        nickname: getNick(),
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      });
+    });
+
+    document.getElementById('createServerSubmitBtn').addEventListener('click', () => {
+      const isPrivate = document.getElementById('newSrvVisibility').value === 'private';
+      const chosenReg = document.getElementById('newSrvRegion').value;
+      const codeVal = isPrivate
+        ? (document.getElementById('newSrvCode').value.trim() || generateClientServerCode(chosenReg))
+        : '';
+
+      const payload = {
+        nickname: getNick(),
+        isPrivate,
+        privateCode: codeVal,
+        joinMode: document.getElementById('newSrvJoinMode').value,
+        hostMode: document.getElementById('newSrvHostMode').value,
+        region: chosenReg,
+        botCount: isPrivate ? Math.max(0, Math.min(10, Number(document.getElementById('newSrvBots').value) || 0)) : 5,
+        maxPlayers: isPrivate ? Math.max(2, Math.min(50, Number(document.getElementById('newSrvMaxPlayers').value) || 50)) : 100,
+        mods: {
+          noKillSnakes: document.getElementById('modNoKill').checked,
+          expandBoundaries: document.getElementById('modExpand').checked,
+          unknownColour: document.getElementById('modUnknownColor').checked,
+          allowTaunts: document.getElementById('modAllowTaunts').checked
+        },
+        skin: activeSkin,
+        stats: appData,
+        friends: appData.friends
+      };
+      closeModal('addServerModal');
+      socket.emit('create_server', payload);
+    });
+
+    // ==========================================
+    // GAMEPLAY, PROFILES, CHAT, TAUNTS & MAP VOTE
+    // ==========================================
+    let inGame = false;
+    let myPlayerId = null;
+    let arenaSize = 3200;
+    let allMaps = [];
+    let currentGameState = null;
+    let votedMapIndex = null;
+    let inspectedPlayerName = null;
+    let lastKnownFoodCount = 0;
+    let isTvSpectatorMode = false;
+    let lastPlayerTauntSentAt = 0;
+    let lastSyncedModsKey = '';
+
+    function startChat10sFade() {
+      const box = document.getElementById('chatBox');
+      box.classList.remove('faded-transparent');
+      clearTimeout(box._fadeTimer);
+      box._fadeTimer = setTimeout(() => {
+        box.classList.add('faded-transparent');
+      }, 10000);
+    }
+
+    socket.on('welcome_info', (d) => {
+      if (typeof d.lat === 'number' && typeof d.lon === 'number') clientGeo = { lat: d.lat, lon: d.lon };
+      if (Array.isArray(d.servers) && d.servers.length) cachedServers = d.servers;
+      if (Array.isArray(d.friendServers)) renderFriendPrivateServers(d.friendServers);
+      if (Array.isArray(d.leaderboard)) renderOuterLeaderboard(d.leaderboard);
+      renderServerList();
+    });
+
+    socket.on('server_list', (d) => {
+      if (typeof d.lat === 'number' && typeof d.lon === 'number') clientGeo = { lat: d.lat, lon: d.lon };
+      if (Array.isArray(d.servers) && d.servers.length) cachedServers = d.servers;
+      if (Array.isArray(d.friendServers)) renderFriendPrivateServers(d.friendServers);
+      if (Array.isArray(d.leaderboard)) renderOuterLeaderboard(d.leaderboard);
+      renderServerList();
+    });
+
+    socket.on('friend_servers_update', (list) => renderFriendPrivateServers(list));
+    socket.on('leaderboard_update', (rows) => renderOuterLeaderboard(rows));
+
+    socket.on('action_notice', (d) => {
+      if (d && d.message) showToast(d.message);
+    });
+
+    socket.on('kicked_from_server', (d) => {
+      showToast(d.message || 'Kicked from server.');
+      document.getElementById('leaveMatchBtn').click();
+    });
+
+    socket.on('joined_room', (d) => {
+      inGame = true;
+      myPlayerId = d.playerId;
+      arenaSize = d.arenaSize || 3200;
+      allMaps = d.maps || [];
+      votedMapIndex = null;
+      lastKnownFoodCount = 0;
+
+      nickInputEl.value = d.nickname;
+      saveNameForever(d.nickname);
+      syncNikoyBanVisibility();
+      document.getElementById('homeScreen').style.display = 'none';
+      document.getElementById('gameHud').style.display = 'block';
+      document.getElementById('pingBadge').style.display = 'block';
+
+      const distPing = computeServerDistancePingMs(clientGeo.lat, clientGeo.lon, d.lat, d.lon);
+      const pb = document.getElementById('pingBadge');
+      pb.textContent = `PING: ${distPing} ms`;
+      pb.style.color = distPing > 180 ? '#ff007f' : '#00f3ff';
+
+      const codeTag = d.privateCode ? ` [Code: ${d.privateCode}]` : '';
+      document.getElementById('hudRoomLabel').textContent = `${d.roomId}${codeTag} (${d.location})`;
+      document.getElementById('hudMapLabel').textContent = d.map.name;
+
+      const isPrivateHost = Boolean(d.isPrivate && d.hostSocketId === socket.id);
+      isTvSpectatorMode = Boolean(isPrivateHost && d.hostMode === 'party');
+      document.getElementById('switchSpecBtn').style.display = isTvSpectatorMode ? 'inline-block' : 'none';
+      document.getElementById('changePrivCodeBtn').style.display = isPrivateHost ? 'inline-block' : 'none';
+      document.getElementById('profileKickBtn').style.display = isPrivateHost ? 'inline-block' : 'none';
+      document.getElementById('tauntCooldownTag').textContent = isTvSpectatorMode ? 'INFINITE (NO CD)' : 'READY (1m CD)';
+
+      if (d.mods) {
+        lastSyncedModsKey = JSON.stringify(d.mods);
+        document.getElementById('roomModNoKill').checked = Boolean(d.mods.noKillSnakes);
+        document.getElementById('roomModExpand').checked = Boolean(d.mods.expandBoundaries);
+        document.getElementById('roomModUnknownColor').checked = Boolean(d.mods.unknownColour);
+        document.getElementById('roomModTaunts').checked = Boolean(d.mods.allowTaunts);
+      }
+
+      startChat10sFade();
+      audio.setMode('ARENA');
+      audio.playCustomBell(true);
+    });
+
+    document.getElementById('leaveMatchBtn').addEventListener('click', () => {
+      socket.emit('leave_room');
+      inGame = false;
+      isTvSpectatorMode = false;
+      currentGameState = null;
+      document.getElementById('gameHud').style.display = 'none';
+      document.getElementById('pingBadge').style.display = 'none';
+      document.getElementById('winnerBanner').style.display = 'none';
+      closeModal('voteModal');
+      document.getElementById('homeScreen').style.display = 'flex';
+      audio.setMode('HOME');
+      socket.emit('get_servers', { friends: appData.friends });
+    });
+
+    document.getElementById('switchSpecBtn').addEventListener('click', () => {
+      socket.emit('party_switch_spectate');
+    });
+
+    document.getElementById('changePrivCodeBtn').addEventListener('click', () => {
+      const reg = (currentGameState && currentGameState.region) || 'Canada';
+      const nextCode = generateClientServerCode(reg);
+      socket.emit('host_change_code', { newCode: nextCode });
+    });
+
+    document.getElementById('viewSrvProfileBtn').addEventListener('click', () => {
+      if (!currentGameState) return;
+      socket.emit('view_server_profile', { roomId: currentGameState.roomId });
+    });
+
+    socket.on('server_profile_data', (sp) => {
+      const ownerLine = sp.isPrivate ? `Code: ${sp.privateCode || 'N/A'}\nMode: ${sp.hostMode}\n` : 'Owner: None (Public Server)\n';
+      alert(
+        `Server: ${sp.id}\nLocation: ${sp.location} (${sp.region})\n${ownerLine}Map: ${sp.mapName}\nHumans: ${sp.humans}/${sp.maxHumans} | Bots: ${sp.bots}\nMods: NoKill=${sp.mods.noKillSnakes}, Expand=${sp.mods.expandBoundaries}, UnknownColor=${sp.mods.unknownColour}, Taunts=${sp.mods.allowTaunts}`
+      );
+    });
+
+    function openPlayerProfile(playerName) {
+      inspectedPlayerName = playerName;
+      syncNikoyBanVisibility();
+      socket.emit('view_player_profile', { targetName: playerName });
+    }
+
+    socket.on('player_profile_data', (p) => {
+      document.getElementById('profileModalTitle').textContent = `👤 ${p.name}`;
+      document.getElementById('profileModalBody').innerHTML = `
+        <div>Status: <strong>${p.isOnline ? 'Online' : 'Offline'}</strong></div>
+        <div>All-Time Wins: <strong>${p.roundWins || 0}</strong></div>
+        <div>All-Time Kills: <strong>${p.allTimeKills}</strong></div>
+        <div>All-Time Food: <strong>${p.allTimeFood}</strong></div>
+      `;
+      syncNikoyBanVisibility();
+      openModal('profileModal');
+    });
+
+    document.getElementById('profileAddFriendBtn').addEventListener('click', () => {
+      if (inspectedPlayerName) addFriendByName(inspectedPlayerName);
+    });
+
+    document.getElementById('profileKickBtn').addEventListener('click', () => {
+      if (inspectedPlayerName) socket.emit('host_kick_player', { targetName: inspectedPlayerName });
+    });
+
+    document.getElementById('profilePubBanBtn').addEventListener('click', () => {
+      if (!isNikoyName()) {
+        showToast('Only Nikoy can ban.');
+        return;
+      }
+      if (inspectedPlayerName) {
+        socket.emit('ban_player_public', { targetName: inspectedPlayerName, nickname: nickInputEl.value.trim() });
+      }
+    });
+
+    document.getElementById('profileIpBanBtn').addEventListener('click', () => {
+      if (!isNikoyName()) {
+        showToast('Only Nikoy can IP-ban.');
+        return;
+      }
+      if (inspectedPlayerName) {
+        socket.emit('ip_ban_player', { targetName: inspectedPlayerName, nickname: nickInputEl.value.trim() });
+      }
+    });
+
+    document.getElementById('roomApplyModsBtn').addEventListener('click', () => {
+      const nextMods = {
+        noKillSnakes: document.getElementById('roomModNoKill').checked,
+        expandBoundaries: document.getElementById('roomModExpand').checked,
+        unknownColour: document.getElementById('roomModUnknownColor').checked,
+        allowTaunts: document.getElementById('roomModTaunts').checked
+      };
+      lastSyncedModsKey = JSON.stringify(nextMods);
+      socket.emit('update_room_mods', { mods: nextMods });
+    });
+
+    document.querySelectorAll('.taunt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!currentGameState) return;
+        if (!currentGameState.mods || !currentGameState.mods.allowTaunts) {
+          showToast('Taunts are turned OFF in this server.');
+          return;
+        }
+        const targetId = document.getElementById('tauntPlayerSelect').value;
+        if (!targetId) {
+          showToast('Select a player or bot from the taunt list first.');
+          return;
+        }
+        if (!isTvSpectatorMode) {
+          const elapsed = Date.now() - lastPlayerTauntSentAt;
+          if (elapsed < 60000) {
+            showToast(`Wait ${Math.ceil((60000 - elapsed) / 1000)}s before using another taunt.`);
+            return;
+          }
+          lastPlayerTauntSentAt = Date.now();
+        }
+        socket.emit('trigger_taunt', {
+          targetId,
+          tauntType: btn.getAttribute('data-taunt')
+        });
+      });
+    });
+
+    setInterval(() => {
+      if (!inGame) return;
+      const tag = document.getElementById('tauntCooldownTag');
+      if (currentGameState && currentGameState.mods && !currentGameState.mods.allowTaunts) {
+        tag.textContent = 'TAUNTS OFF';
+        tag.style.color = '#ff6b81';
+        return;
+      }
+      if (isTvSpectatorMode) {
+        tag.textContent = 'INFINITE (NO CD)';
+        tag.style.color = '#00ff88';
+      } else {
+        const rem = Math.max(0, Math.ceil((60000 - (Date.now() - lastPlayerTauntSentAt)) / 1000));
+        tag.textContent = rem > 0 ? `CD: ${rem}s` : 'READY (1m CD)';
+        tag.style.color = rem > 0 ? '#ffbe0b' : '#00ff88';
+      }
+    }, 500);
+
+    function sendChatMessage() {
+      const inp = document.getElementById('chatInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      socket.emit('send_chat', { text: txt });
+      inp.value = '';
+    }
+    document.getElementById('chatSendBtn').addEventListener('click', sendChatMessage);
+    document.getElementById('chatInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendChatMessage();
+    });
+
+    socket.on('chat_message', (m) => {
+      const box = document.getElementById('chatMessages');
+      const div = document.createElement('div');
+      div.style.marginBottom = '3px';
+      div.style.color = m.privateMsg ? '#ffbe0b' : '#ffffff';
+      div.textContent = m.privateMsg
+        ? `[DM ${m.from} → ${m.to}]: ${m.text}`
+        : `[${m.from}]: ${m.text}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    });
+
+    setInterval(() => {
+      if (socket.connected) socket.emit('ping_check', Date.now());
+    }, 3000);
+
+    socket.on('pong_check', (payload) => {
+      const uLat = typeof payload === 'object' && typeof payload.userLat === 'number' ? payload.userLat : clientGeo.lat;
+      const uLon = typeof payload === 'object' && typeof payload.userLon === 'number' ? payload.userLon : clientGeo.lon;
+      const rLat = typeof payload === 'object' && typeof payload.roomLat === 'number' ? payload.roomLat : uLat;
+      const rLon = typeof payload === 'object' && typeof payload.roomLon === 'number' ? payload.roomLon : uLon;
+      const ping = computeServerDistancePingMs(uLat, uLon, rLat, rLon);
+      const b = document.getElementById('pingBadge');
+      b.textContent = `PING: ${ping} ms`;
+      b.style.color = ping > 180 ? '#ff007f' : '#00f3ff';
+    });
+
+    socket.on('kill_credit', (d) => {
+      appData.totalKills += 1;
+      if (d.score > appData.bestScore) appData.bestScore = d.score;
+      persistAndSync();
+      if (d.leaderboard) renderOuterLeaderboard(d.leaderboard);
+      showToast(`Eliminated ${d.victim}! (+100)`);
+    });
+
+    socket.on('round_win', (d) => {
+      appData.roundWins += 1;
+      if (d.score > appData.bestScore) appData.bestScore = d.score;
+      persistAndSync();
+      if (d.leaderboard) renderOuterLeaderboard(d.leaderboard);
+    });
+
+    socket.on('round_started', (d) => {
+      votedMapIndex = null;
+      document.getElementById('winnerBanner').style.display = 'none';
+      closeModal('voteModal');
+      document.getElementById('hudMapLabel').textContent = d.map.name;
+      audio.playCustomBell(true);
+      showToast(`Round Started: ${d.map.name}`);
+    });
+
+    function syncVoteModal(state) {
+      const container = document.getElementById('voteOptionsContainer');
+      const mapsToShow = allMaps.length > 0 ? allMaps : MAPS_FALLBACK;
+      if (container.children.length !== mapsToShow.length) {
+        container.innerHTML = '';
+        mapsToShow.forEach((m, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'vote-option';
+          btn.innerHTML = `<span class="v-name">${m.name}</span><span class="v-count">0 VOTES</span>`;
+          btn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (votedMapIndex !== null) return;
+            votedMapIndex = idx;
+            socket.emit('cast_vote', { mapIndex: idx });
+            showToast(`Voted for ${m.name}!`);
+          });
+          container.appendChild(btn);
+        });
+      }
+      Array.from(container.children).forEach((btn, idx) => {
+        const cEl = btn.querySelector('.v-count');
+        if (cEl) cEl.textContent = `${state.votes[idx] || 0} VOTES`;
+        btn.classList.toggle('voted', votedMapIndex === idx);
+      });
+    }
+
+    const MAPS_FALLBACK = [
+      { name: 'Cyber Laser Core' },
+      { name: 'Plasma Reactor' },
+      { name: 'Emerald Temple' },
+      { name: 'Nebula Void' },
+      { name: 'Solar Foundry' }
+    ];
+
+    let lastPhase = 'PLAYING';
+
+    socket.on('game_state', (state) => {
+      currentGameState = state;
+      arenaSize = state.arenaSize || 3200;
+      if (!inGame) return;
+
+      if (state.mods) {
+        const key = JSON.stringify(state.mods);
+        if (key !== lastSyncedModsKey) {
+          lastSyncedModsKey = key;
+          document.getElementById('roomModNoKill').checked = Boolean(state.mods.noKillSnakes);
+          document.getElementById('roomModExpand').checked = Boolean(state.mods.expandBoundaries);
+          document.getElementById('roomModUnknownColor').checked = Boolean(state.mods.unknownColour);
+          document.getElementById('roomModTaunts').checked = Boolean(state.mods.allowTaunts);
+        }
+      }
+
+      if (lastPhase === 'PLAYING' && state.phase === 'VOTING') {
+        audio.playCustomBell(false);
+      }
+      lastPhase = state.phase;
+
+      const mins = String(Math.floor(state.timer / 60)).padStart(2, '0');
+      const secs = String(state.timer % 60).padStart(2, '0');
+      document.getElementById('hudRoundClock').textContent = `${mins}:${secs}`;
+      const nowObj = new Date();
+      document.getElementById('hudRealTimeClock').textContent =
+        `${nowObj.toLocaleDateString()} • ${nowObj.toLocaleTimeString()}`;
+      document.getElementById('hudMapLabel').textContent = state.map.name;
+
+      const me = state.snakes.find((s) => s.id === myPlayerId);
+      if (me) {
+        if (me.foodEaten > lastKnownFoodCount) {
+          const diff = me.foodEaten - lastKnownFoodCount;
+          lastKnownFoodCount = me.foodEaten;
+          appData.foodCollected += diff;
+          persistAndSync();
+        } else if (me.foodEaten === 0) {
+          lastKnownFoodCount = 0;
+        }
+        document.getElementById('hudScore').textContent = me.score;
+        document.getElementById('hudKills').textContent = me.kills;
+        document.getElementById('hudFood').textContent = me.foodEaten;
+        if (me.score > appData.bestScore) {
+          appData.bestScore = me.score;
+          persistAndSync();
+        }
+      }
+
+      const tauntSel = document.getElementById('tauntPlayerSelect');
+      const prevVal = tauntSel.value;
+      const tauntTargets = state.snakes.filter((s) => s.alive && s.id !== myPlayerId);
+      tauntSel.innerHTML =
+        `<option value="">Select player or bot...</option>` +
+        tauntTargets.map((p) => `<option value="${p.id}">${p.name}${p.isBot ? ' (Bot)' : ''}</option>`).join('');
+      if (prevVal && tauntTargets.some((p) => p.id === prevVal)) {
+        tauntSel.value = prevVal;
+      }
+
+      const uniqueSnakesMap = new Map();
+      for (const s of state.snakes) {
+        const key = s.id || s.name.toLowerCase();
+        if (!uniqueSnakesMap.has(key)) {
+          uniqueSnakesMap.set(key, s);
+        }
+      }
+      const sorted = Array.from(uniqueSnakesMap.values()).sort((a, b) => b.score - a.score).slice(0, 500);
+      const lbEl = document.getElementById('leaderboardList');
+      lbEl.innerHTML = sorted
+        .map(
+          (s, idx) => `
+          <div class="lb-row" style="${s.id === myPlayerId ? 'color:#00f3ff;font-weight:800;' : ''}">
+            <button type="button" class="lb-name-click" data-pname="${s.name}" style="background:none;border:none;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-align:left;">
+              ${idx + 1}. ${s.name}
+            </button>
+            <span>🏆 ${s.wins || 0}W • ${s.score}</span>
+          </div>`
+        )
+        .join('');
+
+      lbEl.querySelectorAll('.lb-name-click').forEach((el) => {
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          openPlayerProfile(el.getAttribute('data-pname'));
+        });
+      });
+
+      if (state.phase === 'VOTING') {
+        const winBanner = document.getElementById('winnerBanner');
+        if (state.roundWinnerBanner) {
+          winBanner.textContent = state.roundWinnerBanner;
+          winBanner.style.display = 'block';
+          document.getElementById('voteWinnerNote').textContent = state.roundWinnerBanner;
+        }
+        openModal('voteModal');
+        document.getElementById('voteTimerBadge').textContent = `${state.timer}s`;
+        syncVoteModal(state);
+      } else {
+        document.getElementById('winnerBanner').style.display = 'none';
+        closeModal('voteModal');
+      }
+    });
+
+    // ==========================================
+    // KEYBOARD + CONTROLLER + MOBILE JOYSTICK INPUTS
+    // ==========================================
+    const inputState = { left: false, right: false, boost: false, joySteer: 0, padSteer: 0, padBoost: false };
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') inputState.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') inputState.right = true;
+      if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) inputState.boost = true;
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (['ArrowLeft', 'KeyA'].includes(e.code)) inputState.left = false;
+      if (['ArrowRight', 'KeyD'].includes(e.code)) inputState.right = false;
+      if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) inputState.boost = false;
+    });
+
+    function pollGamepadInput() {
+      inputState.padSteer = 0;
+      inputState.padBoost = false;
+      if (!navigator.getGamepads) return;
+      const pads = navigator.getGamepads();
+      for (let i = 0; i < pads.length; i++) {
+        const gp = pads[i];
+        if (!gp) continue;
+        controllerDetected = true;
+        const axisX = gp.axes && typeof gp.axes[0] === 'number' ? gp.axes[0] : 0;
+        const dpadLeft = gp.buttons && gp.buttons[14] && gp.buttons[14].pressed;
+        const dpadRight = gp.buttons && gp.buttons[15] && gp.buttons[15].pressed;
+        const boostBtn = gp.buttons && ((gp.buttons[0] && gp.buttons[0].pressed) || (gp.buttons[7] && gp.buttons[7].pressed));
+
+        if (Math.abs(axisX) > 0.2) inputState.padSteer = Math.max(-1, Math.min(1, axisX));
+        else if (dpadLeft && !dpadRight) inputState.padSteer = -1;
+        else if (dpadRight && !dpadLeft) inputState.padSteer = 1;
+
+        if (boostBtn) inputState.padBoost = true;
+      }
+    }
+
+    const joyBase = document.getElementById('joystickBase');
+    const joyStick = document.getElementById('joystickStick');
+    let joyPointerId = null;
+
+    function resetJoystick() {
+      joyPointerId = null;
+      inputState.joySteer = 0;
+      joyStick.style.left = '35px';
+      joyStick.style.top = '35px';
+    }
+
+    joyBase.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      if (ev.pointerType === 'touch') touchDetected = true;
+      updateDeviceBadge();
+      joyPointerId = ev.pointerId;
+      joyBase.setPointerCapture(ev.pointerId);
+    });
+
+    joyBase.addEventListener('pointermove', (ev) => {
+      if (ev.pointerId !== joyPointerId) return;
+      const rect = joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = ev.clientX - cx;
+      const dy = ev.clientY - cy;
+      const maxR = 35;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(maxR, dist);
+      const ang = Math.atan2(dy, dx);
+      const sx = Math.cos(ang) * clamped;
+      const sy = Math.sin(ang) * clamped;
+      joyStick.style.left = `${35 + sx}px`;
+      joyStick.style.top = `${35 + sy}px`;
+      inputState.joySteer = Math.max(-1, Math.min(1, sx / maxR));
+    });
+
+    joyBase.addEventListener('pointerup', resetJoystick);
+    joyBase.addEventListener('pointercancel', resetJoystick);
+
+    const btnBoost = document.getElementById('btnBoost');
+    btnBoost.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      if (ev.pointerType === 'touch') touchDetected = true;
+      updateDeviceBadge();
+      inputState.boost = true;
+    });
+    btnBoost.addEventListener('pointerup', (ev) => {
+      ev.preventDefault();
+      inputState.boost = false;
+    });
+    btnBoost.addEventListener('pointercancel', () => {
+      inputState.boost = false;
+    });
+
+    setInterval(() => {
+      pollGamepadInput();
+      updateDeviceBadge();
+      if (!inGame || !currentGameState) return;
+      let steer = 0;
+      if (inputState.left && !inputState.right) steer = -1;
+      else if (inputState.right && !inputState.left) steer = 1;
+      else if (Math.abs(inputState.padSteer) > 0.12) steer = inputState.padSteer;
+      else if (Math.abs(inputState.joySteer) > 0.12) steer = inputState.joySteer;
+
+      socket.emit('player_input', {
+        steer,
+        boosting: Boolean(inputState.boost || inputState.padBoost)
+      });
+    }, 33);
+
+    // ==========================================
+    // FAIR-VIEW RENDERER (FURTHER CAMERA + NO FACE EFFECTS + BOLD BODY EFFECTS)
+    // ==========================================
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
-
-    const RAINBOW = ['#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#00e5ff', '#0066ff', '#9400d3'];
-
-    const homeScreen = document.getElementById('homeScreen');
-    const gameHud = document.getElementById('gameHud');
-    const nickInput = document.getElementById('nickInput');
-    const effectSelect = document.getElementById('effectSelect');
-    const privateCodeInput = document.getElementById('privateCodeInput');
-    const pingBadge = document.getElementById('pingBadge');
-    const regionBadge = document.getElementById('regionBadge');
-    const toastMsg = document.getElementById('toastMsg');
-    const votePanel = document.getElementById('votePanel');
-    const voteOptions = document.getElementById('voteOptions');
-    const chatMessages = document.getElementById('chatMessages');
-    const chatForm = document.getElementById('chatForm');
-    const chatInput = document.getElementById('chatInput');
-    const serversModal = document.getElementById('serversModal');
-    const serversModalList = document.getElementById('serversModalList');
-    const ageGateModal = document.getElementById('ageGateModal');
-
-    const STORAGE_KEYS = {
-      profileId: 'snake_profile_id_v1',
-      nick: 'snake_nick_v1',
-      color: 'snake_color_v1',
-      effect: 'snake_effect_v1',
-      friends: 'snake_friends_v1',
-      vcConfirmedMonth: 'snake_vc_13plus_month_v1'
-    };
-
-    let state = {
-      inGame: false,
-      playerId: null,
-      roomId: null,
-      arenaSize: 3200,
-      phase: 'PLAYING',
-      timer: 300,
-      map: { bg: '#070b14', grid: '#10203a', border: '#00f3ff', barrierColor: '#ff0055', barriers: [] },
-      maps: [],
-      votes: [0, 0, 0, 0, 0],
-      snakes: [],
-      foods: [],
-      servers: [],
-      friends: [],
-      partyId: null,
-      vcActive: false,
-      localStream: null,
-      peers: new Map(),
-      steer: 0,
-      boosting: false
-    };
-
-    function showToast(text) {
-      toastMsg.textContent = text;
-      toastMsg.style.display = 'block';
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => {
-        toastMsg.style.display = 'none';
-      }, 3000);
-    }
+    const VIRTUAL_W = 1480;
+    const VIRTUAL_H = 840;
 
     function resizeCanvas() {
       canvas.width = window.innerWidth;
@@ -733,715 +2492,171 @@
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
 
-    // Load saved preferences
-    const savedNick = localStorage.getItem(STORAGE_KEYS.nick) || '';
-    const savedColor = localStorage.getItem(STORAGE_KEYS.color) || 'rainbow';
-    const savedEffect = localStorage.getItem(STORAGE_KEYS.effect) || 'rainbow';
-    const savedProfileId = localStorage.getItem(STORAGE_KEYS.profileId) || '';
-    let localFriends = [];
-    try {
-      localFriends = JSON.parse(localStorage.getItem(STORAGE_KEYS.friends) || '[]');
-    } catch (_) {
-      localFriends = [];
-    }
-    state.friends = Array.isArray(localFriends) ? localFriends : [];
+    let camX = 1600;
+    let camY = 1600;
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
 
-    if (savedNick) nickInput.value = savedNick;
-    effectSelect.value = savedEffect;
-
-    // Snake color swatch selection
-    const swatchButtons = Array.from(document.querySelectorAll('.color-swatch'));
-    function setSelectedColor(colorVal) {
-      localStorage.setItem(STORAGE_KEYS.color, colorVal);
-      swatchButtons.forEach((btn) => {
-        btn.classList.toggle('selected', btn.dataset.color === colorVal);
-      });
-    }
-    setSelectedColor(savedColor);
-
-    swatchButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        setSelectedColor(btn.dataset.color);
-        syncProfileToServer();
-      });
-    });
-
-    effectSelect.addEventListener('change', () => {
-      localStorage.setItem(STORAGE_KEYS.effect, effectSelect.value);
-      syncProfileToServer();
-    });
-
-    function getSelectedColors() {
-      const col = localStorage.getItem(STORAGE_KEYS.color) || 'rainbow';
-      if (col === 'rainbow') return [...RAINBOW];
-      return [col];
-    }
-
-    function syncProfileToServer() {
-      const nickname = (nickInput.value || '').trim();
-      const effect = effectSelect.value || 'rainbow';
-      if (nickname) localStorage.setItem(STORAGE_KEYS.nick, nickname);
-      localStorage.setItem(STORAGE_KEYS.effect, effect);
-      socket.emit('sync_profile', {
-        profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
-        nickname,
-        skinEffect: effect,
-        friends: state.friends
-      });
-    }
-
-    function getJoinPayload() {
-      const nickname = (nickInput.value || '').trim() || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
-      const effect = effectSelect.value || 'rainbow';
-      localStorage.setItem(STORAGE_KEYS.nick, nickname);
-      localStorage.setItem(STORAGE_KEYS.effect, effect);
-      syncProfileToServer();
-      return {
-        nickname,
-        skin: {
-          colors: getSelectedColors(),
-          effect
-        }
-      };
-    }
-
-    socket.on('connect', () => {
-      socket.emit('init_server_profile', { profileId: savedProfileId, deviceLabel: 'Web' });
-      socket.emit('get_servers', { friends: state.friends });
-    });
-
-    socket.on('server_profile_loaded', (acc) => {
-      if (!acc) return;
-      localStorage.setItem(STORAGE_KEYS.profileId, acc.profileId);
-      document.getElementById('profileIdLabel').textContent = acc.profileId;
-      document.getElementById('statBest').textContent = acc.bestScore || 0;
-      document.getElementById('statKills').textContent = acc.totalKills || 0;
-      document.getElementById('statFood').textContent = acc.foodCollected || 0;
-      document.getElementById('statWins').textContent = acc.roundWins || 0;
-      if (acc.nickname && !nickInput.value) nickInput.value = acc.nickname;
-      if (acc.skinEffect) {
-        effectSelect.value = acc.skinEffect;
-        localStorage.setItem(STORAGE_KEYS.effect, acc.skinEffect);
+    function renderLoop(timestamp) {
+      fpsFrames++;
+      if (timestamp - fpsLastSample >= 500) {
+        const fpsVal = Math.round((fpsFrames * 1000) / (timestamp - fpsLastSample));
+        document.getElementById('fpsBadge').textContent = `⚡ FPS: ${fpsVal}`;
+        fpsFrames = 0;
+        fpsLastSample = timestamp;
       }
-      if (Array.isArray(acc.friends) && acc.friends.length) {
-        state.friends = Array.from(new Set([...state.friends, ...acc.friends]));
-        localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
-      }
-      renderFriends();
-    });
-
-    function renderAllTime(list = []) {
-      const box = document.getElementById('allTimeBoard');
-      box.innerHTML = '';
-      if (!list.length) {
-        box.innerHTML = '<div style="color:#8ea8c3;font-size:12px;">No records yet.</div>';
-        return;
-      }
-      list.slice(0, 20).forEach((row, idx) => {
-        const div = document.createElement('div');
-        div.className = 'list-row';
-        div.innerHTML = `
-          <span>#${idx + 1} <b>${row.name}</b></span>
-          <span>Kills: <b>${row.allTimeKills || 0}</b> • Points: <b>${row.bestScore || 0}</b> • Food: <b>${row.allTimeFood || 0}</b></span>
-        `;
-        box.appendChild(div);
-      });
-    }
-
-    function renderServersModal() {
-      serversModalList.innerHTML = '';
-      if (!state.servers.length) {
-        serversModalList.innerHTML = '<div style="color:#8ea8c3;font-size:12px;">No public servers found.</div>';
-        return;
-      }
-      state.servers.forEach((srv) => {
-        const isFull = srv.humans >= srv.maxHumans;
-        const card = document.createElement('div');
-        card.className = 'server-card';
-        card.innerHTML = `
-          <div>
-            <div><b>${srv.id}</b> • ${srv.location || srv.region}</div>
-            <div style="color:#9bb5d1;font-size:11px;">Map: ${srv.mapName} • Players: ${srv.humans}/${srv.maxHumans}</div>
-          </div>
-          <button class="small-btn" ${isFull ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : ''}>
-            ${isFull ? 'Full' : 'Join'}
-          </button>
-        `;
-        const btn = card.querySelector('button');
-        if (!isFull) {
-          btn.onclick = () => {
-            serversModal.classList.remove('active');
-            socket.emit('join_specific_room', { roomId: srv.id, ...getJoinPayload() });
-          };
-        }
-        serversModalList.appendChild(card);
-      });
-    }
-
-    socket.on('welcome_info', (info) => {
-      regionBadge.textContent = `Region: ${info.region || 'Canada'}`;
-      if (info.maps) state.maps = info.maps;
-      if (info.servers) {
-        state.servers = info.servers;
-        renderServersModal();
-      }
-      renderAllTime(info.leaderboard || []);
-    });
-
-    socket.on('server_list', (data) => {
-      if (data.region) regionBadge.textContent = `Region: ${data.region}`;
-      if (data.servers) {
-        state.servers = data.servers;
-        renderServersModal();
-      }
-      renderAllTime(data.leaderboard || []);
-    });
-
-    socket.on('leaderboard_update', renderAllTime);
-    socket.on('action_notice', (n) => n && n.message && showToast(n.message));
-    socket.on('kicked_from_server', (d) => {
-      showToast((d && d.message) || 'Disconnected from server');
-      leaveToLobby();
-    });
-
-    // Lobby buttons: Random Server & Servers
-    document.getElementById('randomBtn').addEventListener('click', () => {
-      socket.emit('join_random', getJoinPayload());
-    });
-
-    document.getElementById('openServersBtn').addEventListener('click', () => {
-      socket.emit('get_servers', { friends: state.friends });
-      renderServersModal();
-      serversModal.classList.add('active');
-    });
-
-    document.getElementById('closeServersBtn').addEventListener('click', () => {
-      serversModal.classList.remove('active');
-    });
-
-    document.getElementById('joinCodeBtn').addEventListener('click', () => {
-      const code = (privateCodeInput.value || '').trim();
-      if (!code) return showToast('Enter a room code first');
-      socket.emit('join_private_by_code', { code, ...getJoinPayload() });
-    });
-
-    // Friends UI
-    function renderFriends() {
-      const container = document.getElementById('friendsListHome');
-      container.innerHTML = '';
-      if (!state.friends.length) {
-        container.innerHTML = '<div style="color:#8ea8c3;font-size:11px;">No friends added yet.</div>';
-        return;
-      }
-      state.friends.forEach((fname) => {
-        const row = document.createElement('div');
-        row.className = 'list-row';
-        row.innerHTML = `
-          <span><b>${fname}</b></span>
-          <span style="display:flex;gap:4px;">
-            <button class="small-btn" data-dm="${fname}">Chat</button>
-            <button class="small-btn" data-vc="${fname}">VC</button>
-          </span>
-        `;
-        row.querySelector('[data-dm]').onclick = () => {
-          const inp = state.inGame ? document.getElementById('socialChatInputGame') : document.getElementById('socialChatInputHome');
-          inp.value = `@${fname} `;
-          inp.focus();
-        };
-        row.querySelector('[data-vc]').onclick = () => {
-          triggerVcWithAgeCheck(() => {
-            socket.emit('request_private_vc', { targetName: fname });
-            showToast(`Calling ${fname}...`);
-          });
-        };
-        container.appendChild(row);
-      });
-    }
-    renderFriends();
-
-    document.getElementById('addFriendBtn').addEventListener('click', () => {
-      const inp = document.getElementById('friendAddInput');
-      const name = (inp.value || '').trim();
-      if (!name) return;
-      if (!state.friends.includes(name)) {
-        state.friends.push(name);
-        localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
-      }
-      socket.emit('add_friend_by_name', { targetName: name });
-      syncProfileToServer();
-      renderFriends();
-      inp.value = '';
-    });
-
-    // Party (Friend Group Chat & Voice Party)
-    function updatePartyStatusText() {
-      const label = state.partyId
-        ? `Party: ${state.partyId} (${state.vcActive ? 'VC On' : 'Chat'})`
-        : 'Not in a party';
-      document.getElementById('partyStatusHome').textContent = label;
-      document.getElementById('partyStatusGame').textContent = label;
-      document.querySelectorAll('#vcToggleBtn, #inGameVcBtn').forEach((b) => b.classList.toggle('active', state.vcActive));
-    }
-
-    function startOrJoinParty() {
-      if (!state.partyId) {
-        socket.emit('create_voice_party', { partySize: 30 });
-      } else {
-        socket.emit('leave_voice_party');
-      }
-    }
-
-    document.getElementById('createPartyBtn').addEventListener('click', startOrJoinParty);
-    document.getElementById('inGamePartyBtn').addEventListener('click', startOrJoinParty);
-
-    socket.on('voice_party_joined', ({ partyId }) => {
-      state.partyId = partyId;
-      updatePartyStatusText();
-      showToast(`Joined party ${partyId}`);
-    });
-
-    socket.on('voice_party_left', () => {
-      state.partyId = null;
-      stopLocalVc();
-      updatePartyStatusText();
-    });
-
-    // "Are you 13+?" only appears once every 1st of the month when pressing VC
-    let pendingVcAction = null;
-    function getCurrentMonthKey() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      return `${y}-${m}`;
-    }
-
-    function isFirstDayOfMonth() {
-      return new Date().getDate() === 1;
-    }
-
-    function triggerVcWithAgeCheck(actionFn) {
-      const monthKey = getCurrentMonthKey();
-      const confirmedMonth = localStorage.getItem(STORAGE_KEYS.vcConfirmedMonth);
-      if (isFirstDayOfMonth() && confirmedMonth !== monthKey) {
-        pendingVcAction = actionFn;
-        ageGateModal.classList.add('active');
-        return;
-      }
-      actionFn();
-    }
-
-    document.getElementById('confirmAgeBtn').addEventListener('click', () => {
-      localStorage.setItem(STORAGE_KEYS.vcConfirmedMonth, getCurrentMonthKey());
-      ageGateModal.classList.remove('active');
-      if (typeof pendingVcAction === 'function') {
-        const fn = pendingVcAction;
-        pendingVcAction = null;
-        fn();
-      }
-    });
-
-    document.getElementById('declineAgeBtn').addEventListener('click', () => {
-      pendingVcAction = null;
-      ageGateModal.classList.remove('active');
-      showToast('Voice chat requires 13+');
-    });
-
-    document.getElementById('closeAgeGateBtn').addEventListener('click', () => {
-      pendingVcAction = null;
-      ageGateModal.classList.remove('active');
-    });
-
-    async function enableMicAndPeer(peerId, initiator) {
-      try {
-        if (!state.localStream && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        }
-        const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-        if (state.localStream) {
-          state.localStream.getTracks().forEach((track) => pc.addTrack(track, state.localStream));
-        }
-        pc.onicecandidate = (ev) => {
-          if (ev.candidate) {
-            socket.emit('voice_signal', { to: peerId, signal: { candidate: ev.candidate }, channel: 'party' });
-          }
-        };
-        pc.ontrack = (ev) => {
-          let audio = document.getElementById(`audio_${peerId}`);
-          if (!audio) {
-            audio = document.createElement('audio');
-            audio.id = `audio_${peerId}`;
-            audio.autoplay = true;
-            document.body.appendChild(audio);
-          }
-          audio.srcObject = ev.streams[0];
-        };
-        state.peers.set(peerId, pc);
-
-        if (initiator) {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socket.emit('voice_signal', { to: peerId, signal: { sdp: pc.localDescription }, channel: 'party' });
-        }
-      } catch (_) {
-        showToast('Microphone access denied or unavailable');
-      }
-    }
-
-    function stopLocalVc() {
-      state.vcActive = false;
-      for (const pc of state.peers.values()) {
-        try { pc.close(); } catch (_) {}
-      }
-      state.peers.clear();
-      document.querySelectorAll('audio[id^="audio_"]').forEach((el) => el.remove());
-      if (state.localStream) {
-        state.localStream.getTracks().forEach((t) => t.stop());
-        state.localStream = null;
-      }
-      updatePartyStatusText();
-    }
-
-    function handleVcButtonPress() {
-      if (state.vcActive) {
-        stopLocalVc();
-        showToast('Voice chat off');
-        return;
-      }
-      triggerVcWithAgeCheck(async () => {
-        if (!state.partyId) {
-          socket.emit('create_voice_party', { partySize: 30 });
-        }
-        state.vcActive = true;
-        updatePartyStatusText();
-        try {
-          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-            state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-          }
-        } catch (_) {}
-        showToast('Voice chat on');
-      });
-    }
-
-    document.getElementById('vcToggleBtn').addEventListener('click', handleVcButtonPress);
-    document.getElementById('inGameVcBtn').addEventListener('click', handleVcButtonPress);
-
-    socket.on('voice_peer_joined', async ({ peerId }) => {
-      if (state.vcActive) {
-        await enableMicAndPeer(peerId, true);
-      }
-    });
-
-    socket.on('voice_signal', async ({ from, signal }) => {
-      let pc = state.peers.get(from);
-      if (!pc) {
-        await enableMicAndPeer(from, false);
-        pc = state.peers.get(from);
-      }
-      if (!pc) return;
-      if (signal.sdp) {
-        await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
-        if (signal.sdp.type === 'offer') {
-          const ans = await pc.createAnswer();
-          await pc.setLocalDescription(ans);
-          socket.emit('voice_signal', { to: from, signal: { sdp: pc.localDescription }, channel: 'party' });
-        }
-      } else if (signal.candidate) {
-        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
-      }
-    });
-
-    socket.on('voice_peer_left', ({ peerId }) => {
-      const pc = state.peers.get(peerId);
-      if (pc) {
-        try { pc.close(); } catch (_) {}
-        state.peers.delete(peerId);
-      }
-      const el = document.getElementById(`audio_${peerId}`);
-      if (el) el.remove();
-    });
-
-    socket.on('private_vc_invite', ({ fromId, fromName }) => {
-      const accept = window.confirm(`${fromName} wants to start a private voice call. Accept?`);
-      socket.emit('respond_private_vc', { fromId, accepted: accept });
-      if (accept) {
-        state.vcActive = true;
-        enableMicAndPeer(fromId, false);
-        updatePartyStatusText();
-      }
-    });
-
-    socket.on('private_vc_accepted', ({ peerId, initiator }) => {
-      state.vcActive = true;
-      enableMicAndPeer(peerId, Boolean(initiator));
-      updatePartyStatusText();
-      showToast('Private VC connected');
-    });
-
-    // Social chat (home & in-game)
-    function appendSocialMessage(msg) {
-      const html = `<div><span style="color:#8ea8c3">[${msg.time || ''}]</span> <b>${msg.from}:</b> ${msg.text}</div>`;
-      ['socialChatHome', 'socialChatGame'].forEach((id) => {
-        const box = document.getElementById(id);
-        if (!box) return;
-        const div = document.createElement('div');
-        div.innerHTML = html;
-        div.style.marginBottom = '3px';
-        box.appendChild(div);
-        box.scrollTop = box.scrollHeight;
-      });
-    }
-
-    function sendSocialChatText(rawText) {
-      const text = (rawText || '').trim();
-      if (!text) return;
-      if (text.startsWith('@')) {
-        socket.emit('send_chat', { text });
-      } else if (state.partyId) {
-        socket.emit('send_chat', { text, partyOnly: true });
-      } else {
-        socket.emit('send_chat', { text, friendsOnly: true });
-      }
-    }
-
-    document.getElementById('socialChatFormHome').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const inp = document.getElementById('socialChatInputHome');
-      sendSocialChatText(inp.value);
-      inp.value = '';
-    });
-
-    document.getElementById('socialChatFormGame').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const inp = document.getElementById('socialChatInputGame');
-      sendSocialChatText(inp.value);
-      inp.value = '';
-    });
-
-    // Room lifecycle & game state
-    function leaveToLobby() {
-      state.inGame = false;
-      state.steer = 0;
-      state.boosting = false;
-      votePanel.classList.remove('active');
-      gameHud.classList.remove('active');
-      homeScreen.classList.remove('hidden');
-      socket.emit('leave_room');
-    }
-
-    document.getElementById('leaveRoomBtn').addEventListener('click', leaveToLobby);
-
-    socket.on('joined_room', (info) => {
-      state.inGame = true;
-      state.playerId = info.playerId;
-      state.roomId = info.roomId;
-      state.arenaSize = info.arenaSize || 3200;
-      if (info.maps) state.maps = info.maps;
-      if (info.map) state.map = info.map;
-      homeScreen.classList.add('hidden');
-      gameHud.classList.add('active');
-      document.getElementById('hudRoomInfo').textContent = `Room: ${info.roomId} (${info.location || info.region})`;
-    });
-
-    socket.on('round_started', (d) => {
-      votePanel.classList.remove('active');
-      if (d && d.map) state.map = d.map;
-      showToast(`Round: ${d && d.map ? d.map.name : 'Arena'}`);
-    });
-
-    socket.on('vote_confirmed', () => showToast('Vote recorded'));
-
-    function renderVotePanel() {
-      if (state.phase !== 'VOTING' || !state.maps.length) {
-        votePanel.classList.remove('active');
-        return;
-      }
-      votePanel.classList.add('active');
-      voteOptions.innerHTML = '';
-      state.maps.forEach((m, idx) => {
-        const btn = document.createElement('button');
-        btn.className = 'vote-option';
-        btn.innerHTML = `<span>${m.name}</span><span>${state.votes[idx] || 0}</span>`;
-        btn.onclick = () => socket.emit('cast_vote', { mapIndex: idx });
-        voteOptions.appendChild(btn);
-      });
-    }
-
-    socket.on('game_state', (gs) => {
-      state.arenaSize = gs.arenaSize || 3200;
-      state.phase = gs.phase || 'PLAYING';
-      state.timer = gs.timer ?? 0;
-      state.votes = gs.votes || [0, 0, 0, 0, 0];
-      if (gs.map) state.map = gs.map;
-
-      const chosenColors = getSelectedColors();
-      const chosenEffect = effectSelect.value || 'rainbow';
-      state.snakes = (gs.snakes || []).map((s) => {
-        if (s.id === state.playerId) {
-          return { ...s, skin: { ...s.skin, colors: chosenColors, effect: chosenEffect } };
-        }
-        return s;
-      });
-      state.foods = gs.foods || [];
-
-      const mins = String(Math.floor(state.timer / 60)).padStart(2, '0');
-      const secs = String(state.timer % 60).padStart(2, '0');
-      document.getElementById('hudTimer').textContent = `${state.phase} • ${mins}:${secs}`;
-
-      const me = state.snakes.find((s) => s.id === state.playerId);
-      if (me) {
-        document.getElementById('hudPlayerStats').textContent =
-          `Points: ${me.score} | Kills: ${me.kills} | ${me.alive ? 'Alive' : `Respawn ${me.respawnTimer}s`}`;
-      }
-
-      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 10);
-      document.getElementById('liveLeaderboard').innerHTML = sorted
-        .map((s, i) => `<div class="lb-row"><span>#${i + 1} ${s.name}</span><b>${s.score}</b></div>`)
-        .join('');
-
-      renderVotePanel();
-    });
-
-    chatForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = chatInput.value.trim();
-      if (!text) return;
-      socket.emit('send_chat', { text });
-      chatInput.value = '';
-    });
-
-    socket.on('chat_message', (msg) => {
-      if (msg.privateMsg || msg.friendMsg || msg.partyMsg) {
-        appendSocialMessage(msg);
-        return;
-      }
-      const line = document.createElement('div');
-      line.style.marginBottom = '4px';
-      line.innerHTML = `<span style="color:#8ea8c3">[${msg.time || ''}]</span> <b>${msg.from}:</b> ${msg.text}`;
-      chatMessages.appendChild(line);
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-    });
-
-    // Movement controls
-    const keysDown = new Set();
-    function updateInputs() {
-      if (!state.inGame) return;
-      let steer = 0;
-      if (keysDown.has('ArrowLeft') || keysDown.has('KeyA')) steer -= 1;
-      if (keysDown.has('ArrowRight') || keysDown.has('KeyD')) steer += 1;
-      const boosting = keysDown.has('Space') || keysDown.has('ShiftLeft');
-      if (steer !== state.steer || boosting !== state.boosting) {
-        state.steer = steer;
-        state.boosting = boosting;
-        socket.emit('player_input', { steer, boosting });
-      }
-    }
-
-    window.addEventListener('keydown', (e) => {
-      if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-      keysDown.add(e.code);
-      updateInputs();
-    });
-
-    window.addEventListener('keyup', (e) => {
-      keysDown.delete(e.code);
-      updateInputs();
-    });
-
-    window.addEventListener('mousedown', (e) => {
-      if (!state.inGame || e.button !== 0) return;
-      state.boosting = true;
-      socket.emit('player_input', { steer: state.steer, boosting: true });
-    });
-
-    window.addEventListener('mouseup', () => {
-      if (!state.inGame) return;
-      state.boosting = false;
-      socket.emit('player_input', { steer: state.steer, boosting: false });
-    });
-
-    // Ping monitor
-    setInterval(() => {
-      socket.emit('ping_check', Date.now());
-    }, 3000);
-
-    socket.on('pong_check', ({ clientTime }) => {
-      if (typeof clientTime === 'number') {
-        pingBadge.textContent = `Ping: ${Math.max(1, Date.now() - clientTime)} ms`;
-      }
-    });
-
-    // Canvas renderer
-    function draw() {
-      ctx.fillStyle = state.map.bg || '#070b14';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const me = state.snakes.find((s) => s.id === state.playerId);
-      const spectated = me && !me.alive ? state.snakes.find((s) => s.id === me.spectateTargetId) : null;
-      const focus = (me && me.alive ? me : spectated) || state.snakes.find((s) => s.alive) || {
-        x: state.arenaSize / 2,
-        y: state.arenaSize / 2
-      };
-
-      const camX = canvas.width / 2 - focus.x;
-      const camY = canvas.height / 2 - focus.y;
 
       ctx.save();
-      ctx.translate(camX, camY);
+      const fairScale = Math.max(canvas.width / VIRTUAL_W, canvas.height / VIRTUAL_H);
+      ctx.scale(fairScale, fairScale);
+      const viewW = canvas.width / fairScale;
+      const viewH = canvas.height / fairScale;
 
-      const gridSize = 80;
-      ctx.strokeStyle = state.map.grid || '#10203a';
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= state.arenaSize; x += gridSize) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, state.arenaSize);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= state.arenaSize; y += gridSize) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(state.arenaSize, y);
-        ctx.stroke();
+      if (!inGame || !currentGameState) {
+        ctx.fillStyle = '#050811';
+        ctx.fillRect(0, 0, viewW, viewH);
+        ctx.restore();
+        requestAnimationFrame(renderLoop);
+        return;
       }
 
-      ctx.strokeStyle = state.map.border || '#00f3ff';
-      ctx.lineWidth = 5;
-      ctx.strokeRect(0, 0, state.arenaSize, state.arenaSize);
+      const st = currentGameState;
+      const map = st.map;
+      const me = st.snakes.find((s) => s.id === myPlayerId);
 
-      ctx.fillStyle = state.map.barrierColor || '#ff0055';
-      for (const b of state.map.barriers || []) {
+      let focus = null;
+      if (st.isPrivate && st.hostMode === 'party' && st.hostSocketId === socket.id) {
+        focus = st.snakes.find((s) => s.id === st.partySpectateId && s.alive) || st.snakes.find((s) => s.alive);
+      } else if (me && me.alive) {
+        focus = me;
+      } else if (me && me.spectateTargetId) {
+        focus = st.snakes.find((s) => s.id === me.spectateTargetId && s.alive);
+      }
+      if (!focus) focus = st.snakes.find((s) => s.alive);
+
+      if (focus) {
+        camX += (focus.x - camX) * 0.18;
+        camY += (focus.y - camY) * 0.18;
+      }
+
+      ctx.fillStyle = map.bg;
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.translate(viewW / 2 - camX, viewH / 2 - camY);
+
+      ctx.strokeStyle = map.grid;
+      ctx.lineWidth = 1.5;
+      const gridStep = 100;
+      const sx = Math.max(0, Math.floor((camX - viewW / 2) / gridStep) * gridStep);
+      const ex = Math.min(arenaSize, camX + viewW / 2 + gridStep);
+      const sy = Math.max(0, Math.floor((camY - viewH / 2) / gridStep) * gridStep);
+      const ey = Math.min(arenaSize, camY + viewH / 2 + gridStep);
+      for (let x = sx; x <= ex; x += gridStep) {
+        ctx.beginPath(); ctx.moveTo(x, sy); ctx.lineTo(x, ey); ctx.stroke();
+      }
+      for (let y = sy; y <= ey; y += gridStep) {
+        ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(ex, y); ctx.stroke();
+      }
+
+      ctx.strokeStyle = map.border;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(0, 0, arenaSize, arenaSize);
+
+      for (const b of map.barriers || []) {
+        ctx.fillStyle = map.barrierColor;
         ctx.fillRect(b.x, b.y, b.w, b.h);
       }
 
-      for (const f of state.foods) {
+      for (const f of st.foods) {
+        if (Math.abs(f.x - camX) > viewW * 0.65 || Math.abs(f.y - camY) > viewH * 0.65) continue;
+        ctx.fillStyle = f.color;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.radius || 6, 0, Math.PI * 2);
-        ctx.fillStyle = f.color || '#00f3ff';
+        ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      for (const s of state.snakes) {
+      for (const s of st.snakes) {
+        if (!s.alive && s.explosionAnimTimer > 0 && s.segments && s.segments[0]) {
+          const head = s.segments[0];
+          ctx.fillStyle = 'rgba(255, 110, 0, 0.85)';
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, (1.3 - s.explosionAnimTimer) * 75, 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
         if (!s.alive || !s.segments || !s.segments.length) continue;
-        const colors = (s.skin && s.skin.colors) || RAINBOW;
+
+        const hideOtherColors = Boolean(st.mods && st.mods.unknownColour && s.id !== myPlayerId);
+        const palette = hideOtherColors ? ['#475569', '#334155'] : RAINBOW_7;
+        const effect = hideOtherColors ? 'none' : ((s.skin && s.skin.effect) || 'rainbow');
+
         for (let i = s.segments.length - 1; i >= 0; i--) {
           const seg = s.segments[i];
-          const r = i === 0 ? 14 : Math.max(7, 13 - i * 0.12);
+          const isHead = i === 0;
+          const segRadius = isHead ? 14 : 11;
+
+          let c = palette[i % palette.length];
+          if (!isHead && effect === 'rainbow') {
+            const hue = ((i * 26) - (timestamp * 0.22)) % 360;
+            c = `hsl(${(hue + 360) % 360}, 100%, 58%)`;
+          }
+
+          if (!isHead && (effect === 'fire' || s.burning)) {
+            const grad = ctx.createRadialGradient(seg.x, seg.y, segRadius * 0.2, seg.x, seg.y, segRadius * 2.8);
+            grad.addColorStop(0, 'rgba(255, 210, 60, 0.85)');
+            grad.addColorStop(0.5, 'rgba(255, 70, 0, 0.52)');
+            grad.addColorStop(1, 'rgba(255, 20, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(seg.x, seg.y, segRadius * 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (!isHead && (effect === 'frost' || s.frozen)) {
+            const grad = ctx.createRadialGradient(seg.x, seg.y, segRadius * 0.2, seg.x, seg.y, segRadius * 2.6);
+            grad.addColorStop(0, 'rgba(210, 250, 255, 0.8)');
+            grad.addColorStop(0.55, 'rgba(0, 195, 255, 0.42)');
+            grad.addColorStop(1, 'rgba(0, 140, 255, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(seg.x, seg.y, segRadius * 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = c;
           ctx.beginPath();
-          ctx.arc(seg.x, seg.y, r, 0, Math.PI * 2);
-          ctx.fillStyle = colors.length === 1 ? colors[0] : colors[i % colors.length];
+          ctx.arc(seg.x, seg.y, segRadius, 0, Math.PI * 2);
           ctx.fill();
+
+          if (!isHead && (effect === 'fire' || s.burning)) {
+            const flicker = Math.sin(timestamp * 0.018 + i * 1.9) * 7;
+            const rise = ((timestamp * 0.06 + i * 11) % 24);
+            ctx.fillStyle = i % 2 === 0 ? '#fff078' : '#ff5500';
+            ctx.beginPath();
+            ctx.arc(seg.x + flicker, seg.y - rise, Math.max(2, 4.5 - rise * 0.12), 0, Math.PI * 2);
+            ctx.fill();
+          } else if (!isHead && (effect === 'frost' || s.frozen)) {
+            const shimmer = Math.cos(timestamp * 0.01 + i * 2.3) * 9;
+            ctx.strokeStyle = '#e0fbfc';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(seg.x + shimmer - 4.5, seg.y - 6);
+            ctx.lineTo(seg.x + shimmer + 4.5, seg.y + 6);
+            ctx.moveTo(seg.x + shimmer + 4.5, seg.y - 6);
+            ctx.lineTo(seg.x + shimmer - 4.5, seg.y + 6);
+            ctx.stroke();
+          }
         }
+
+        const head = s.segments[0];
         ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 12px sans-serif';
+        ctx.font = 'bold 13px Segoe UI, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(s.name, s.x, s.y - 20);
+        ctx.fillText(s.name, head.x, head.y - 22);
       }
 
       ctx.restore();
-      requestAnimationFrame(draw);
+      requestAnimationFrame(renderLoop);
     }
 
-    requestAnimationFrame(draw);
+    requestAnimationFrame(renderLoop);
   </script>
 </body>
 </html>
