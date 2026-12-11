@@ -37,6 +37,7 @@ const MAX_PRIVATE_BOTS = 10;
 const SERVER_ROTATION_MS = 2 * 60 * 60 * 1000;
 const FOOD_TARGET = 280;
 const BARRIER_SAFE_MARGIN = 75;
+const ONE_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -154,7 +155,7 @@ const BOT_NAMES = [
 ];
 
 // ==========================================
-// NAME REGISTRY (3-MONTH EXPIRY), SOCIAL & MODERATION
+// NAME REGISTRY (1-MONTH HOLD), SOCIAL & MODERATION
 // ==========================================
 const nameRegistry = new Map();
 const ipBannedSet = new Set();
@@ -170,13 +171,18 @@ function getClientIp(socket) {
   return socket.handshake.address || 'unknown-ip';
 }
 
-function claimOrTouchUniqueName(rawName, stats = {}, friends = []) {
-  const now = Date.now();
+function pruneExpiredNames(now = Date.now()) {
   for (const [key, entry] of nameRegistry.entries()) {
-    if (now - entry.lastActive >= THREE_MONTHS_MS) {
+    const lastUsed = entry.lastUsed || entry.lastActive || 0;
+    if (now - lastUsed >= ONE_MONTH_MS) {
       nameRegistry.delete(key);
     }
   }
+}
+
+function claimOrTouchUniqueName(rawName, stats = {}, friends = [], clientIp = '') {
+  const now = Date.now();
+  pruneExpiredNames(now);
 
   let candidate = (rawName || '').trim().slice(0, 16);
   if (!candidate) {
@@ -185,60 +191,68 @@ function claimOrTouchUniqueName(rawName, stats = {}, friends = []) {
 
   const key = candidate.toLowerCase();
   const existing = nameRegistry.get(key);
+  const activeSockId = socketByName.get(key);
+  const activeSock = activeSockId ? io.sockets.sockets.get(activeSockId) : null;
 
-  if (!existing) {
+  if (!existing || !activeSock || (key === 'nikoy' && nikoyIpAddresses.has(clientIp)) || existing.ownerIp === clientIp) {
     nameRegistry.set(key, {
-      name: candidate,
+      name: existing ? existing.name : candidate,
+      ownerIp: existing && existing.ownerIp ? existing.ownerIp : clientIp,
+      claimedAt: existing && existing.claimedAt ? existing.claimedAt : now,
+      lastUsed: now,
       lastActive: now,
-      allTimeKills: stats.totalKills || 0,
-      allTimeFood: stats.foodCollected || 0,
-      friends: new Set(Array.isArray(friends) ? friends : [])
+      allTimeKills: Math.max(existing ? existing.allTimeKills : 0, stats.totalKills || 0),
+      allTimeFood: Math.max(existing ? existing.allTimeFood : 0, stats.foodCollected || 0),
+      friends: new Set([
+        ...(existing ? Array.from(existing.friends) : []),
+        ...(Array.isArray(friends) ? friends : [])
+      ])
     });
-    return candidate;
+    return existing ? existing.name : candidate;
   }
 
-  existing.lastActive = now;
-  if (Array.isArray(friends)) {
-    friends.forEach((f) => existing.friends.add(f));
-  }
   const disambiguated = `${candidate.slice(0, 12)}#${Math.floor(100 + Math.random() * 900)}`;
   nameRegistry.set(disambiguated.toLowerCase(), {
     name: disambiguated,
+    ownerIp: clientIp,
+    claimedAt: now,
+    lastUsed: now,
     lastActive: now,
     allTimeKills: stats.totalKills || 0,
     allTimeFood: stats.foodCollected || 0,
-    friends: new Set(existing.friends)
+    friends: new Set(Array.isArray(friends) ? friends : [])
   });
   return disambiguated;
 }
 
 function recordPlayerProgress(name, killsDelta = 0, foodDelta = 0) {
   if (!name) return;
+  const now = Date.now();
   const key = name.toLowerCase();
   let entry = nameRegistry.get(key);
   if (!entry) {
     entry = {
       name,
-      lastActive: Date.now(),
+      claimedAt: now,
+      lastUsed: now,
+      lastActive: now,
       allTimeKills: 0,
       allTimeFood: 0,
       friends: new Set()
     };
     nameRegistry.set(key, entry);
   }
-  entry.lastActive = Date.now();
+  entry.lastUsed = now;
+  entry.lastActive = now;
   entry.allTimeKills += Math.max(0, killsDelta);
   entry.allTimeFood += Math.max(0, foodDelta);
 }
 
 function getAllTimeLeaderboard() {
   const now = Date.now();
+  pruneExpiredNames(now);
   const list = [];
-  for (const [key, entry] of nameRegistry.entries()) {
-    if (now - entry.lastActive >= THREE_MONTHS_MS) {
-      nameRegistry.delete(key);
-      continue;
-    }
+  for (const entry of nameRegistry.values()) {
     list.push({
       name: entry.name,
       allTimeKills: entry.allTimeKills,
@@ -614,7 +628,6 @@ function respawnSnake(room, snake) {
   snake.segments = segments;
 }
 
-// Seed initial servers + duplicate rooms
 for (const srv of INITIAL_SERVERS) {
   createRoom(srv);
 }
@@ -841,12 +854,10 @@ setInterval(() => {
           continue;
         }
 
-        // Smooth turning allowing full turn-back without auto-wiggle or stuck turn lock
         const effectiveSteer = snake.scrambleTimer > 0 ? -snake.steer : snake.steer;
         const turnSpeed = 3.8;
         snake.angle = normalizeAngle(snake.angle + effectiveSteer * turnSpeed * DT);
 
-        // Slower base speed; sprint drains points faster and poops 5-pt small food faster
         let speed = 115;
         if (snake.flingTimer > 0) {
           speed = 420;
@@ -932,8 +943,12 @@ setInterval(() => {
       }
     }
 
+    // Deduplicate by snake.id so a player never appears twice on the leaderboard
+    const seenIds = new Set();
     const serializedSnakes = [];
     for (const s of room.snakes.values()) {
+      if (seenIds.has(s.id)) continue;
+      seenIds.add(s.id);
       serializedSnakes.push({
         id: s.id,
         name: s.name,
@@ -1096,6 +1111,12 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
     return;
   }
 
+  // Remove any previous snake entry for this socket ID across rooms before joining
+  for (const r of rooms.values()) {
+    r.snakes.delete(socket.id);
+    ensureBots(r);
+  }
+
   let currentHumans = 0;
   for (const s of room.snakes.values()) {
     if (!s.isBot) currentHumans++;
@@ -1106,7 +1127,7 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
     return;
   }
 
-  const claimedName = claimOrTouchUniqueName(rawName, stats, friends);
+  const claimedName = claimOrTouchUniqueName(rawName, stats, friends, ip);
   const lowerClaimed = claimedName.toLowerCase();
 
   if (!room.isPrivate && publicBannedNames.has(lowerClaimed)) {
@@ -1131,6 +1152,13 @@ function joinPlayerToRoom(socket, room, rawName, skinPayload = null, stats = {},
     oldRoom.snakes.delete(socket.id);
     ensureBots(oldRoom);
     socket.leave(oldRoom.id);
+  }
+
+  if (socket.data.nickname) {
+    const prevSockId = socketByName.get(socket.data.nickname.toLowerCase());
+    if (prevSockId === socket.id) {
+      socketByName.delete(socket.data.nickname.toLowerCase());
+    }
   }
 
   socket.join(room.id);
@@ -1200,21 +1228,45 @@ io.on('connection', (socket) => {
   });
 
   socket.on('sync_profile', ({ nickname, stats, friends } = {}) => {
-    if (nickname) {
-      const key = nickname.trim().toLowerCase();
+    const cleanNick = (nickname || '').trim().slice(0, 16);
+    const prevNick = (socket.data.nickname || '').trim();
+
+    if (prevNick && cleanNick && prevNick.toLowerCase() !== cleanNick.toLowerCase()) {
+      const prevSocketOwner = socketByName.get(prevNick.toLowerCase());
+      if (prevSocketOwner === socket.id) {
+        socketByName.delete(prevNick.toLowerCase());
+      }
+      // Remove stale old name entry if it belonged to this socket/IP
+      const oldEntry = nameRegistry.get(prevNick.toLowerCase());
+      if (oldEntry && oldEntry.ownerIp === ip) {
+        nameRegistry.delete(prevNick.toLowerCase());
+      }
+    }
+
+    if (cleanNick) {
+      const key = cleanNick.toLowerCase();
       if (key === 'nikoy') nikoyIpAddresses.add(ip);
+      socket.data.nickname = cleanNick;
+      socketByName.set(key, socket.id);
+
       let entry = nameRegistry.get(key);
       if (!entry) {
         entry = {
-          name: nickname.trim().slice(0, 16),
+          name: cleanNick,
+          ownerIp: ip,
+          claimedAt: Date.now(),
+          lastUsed: Date.now(),
           lastActive: Date.now(),
           allTimeKills: 0,
           allTimeFood: 0,
           friends: new Set()
         };
         nameRegistry.set(key, entry);
+      } else {
+        entry.name = cleanNick;
+        entry.lastUsed = Date.now();
+        entry.lastActive = Date.now();
       }
-      entry.lastActive = Date.now();
       if (stats) {
         entry.allTimeKills = Math.max(entry.allTimeKills, stats.totalKills || 0);
         entry.allTimeFood = Math.max(entry.allTimeFood, stats.foodCollected || 0);
@@ -1222,7 +1274,17 @@ io.on('connection', (socket) => {
       if (Array.isArray(friends)) {
         friends.forEach((f) => entry.friends.add(f));
       }
+
+      // Update live snake name in place so only one bar appears on the leaderboard
+      if (socket.data.roomId && rooms.has(socket.data.roomId)) {
+        const curRoom = rooms.get(socket.data.roomId);
+        const liveSnake = curRoom.snakes.get(socket.id);
+        if (liveSnake) {
+          liveSnake.name = cleanNick;
+        }
+      }
     }
+
     socket.emit('friend_servers_update', buildFriendPrivateServers(friends));
     socket.emit('leaderboard_update', getAllTimeLeaderboard());
   });
@@ -1411,7 +1473,7 @@ io.on('connection', (socket) => {
       return;
     }
 
-    const claimedName = claimOrTouchUniqueName(nickname, stats, friends);
+    const claimedName = claimOrTouchUniqueName(nickname, stats, friends, ip);
     const kickedExpiry = target.kickedUntil.get(claimedName.toLowerCase());
     if (kickedExpiry && Date.now() < kickedExpiry) {
       socket.emit('action_notice', {
@@ -1449,6 +1511,9 @@ io.on('connection', (socket) => {
     if (!entry) {
       entry = {
         name: cleanFriend,
+        ownerIp: '',
+        claimedAt: Date.now(),
+        lastUsed: Date.now(),
         lastActive: Date.now(),
         allTimeKills: 0,
         allTimeFood: 0,
@@ -1686,12 +1751,16 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     if (socket.data.nickname) {
-      socketByName.delete(socket.data.nickname.toLowerCase());
+      const lower = socket.data.nickname.toLowerCase();
+      if (socketByName.get(lower) === socket.id) {
+        socketByName.delete(lower);
+      }
     }
-    const room = rooms.get(socket.data.roomId);
-    if (room) {
-      room.snakes.delete(socket.id);
-      ensureBots(room);
+    for (const room of rooms.values()) {
+      if (room.snakes.has(socket.id)) {
+        room.snakes.delete(socket.id);
+        ensureBots(room);
+      }
     }
   });
 });
