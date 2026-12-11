@@ -168,6 +168,11 @@ const socketByName = new Map();
 const nikoyIpAddresses = new Set();
 const playerTauntCooldowns = new Map();
 
+function isNikoyActor(socket, claimedNick = '') {
+  const nick = ((socket && socket.data && socket.data.nickname) || claimedNick || '').trim().toLowerCase();
+  return nick === 'nikoy';
+}
+
 function getClientIp(socket) {
   const fwd = socket.handshake.headers['x-forwarded-for'];
   if (typeof fwd === 'string' && fwd.length > 0) {
@@ -567,6 +572,7 @@ function ensureBots(room) {
 }
 
 function applyTauntEffect(room, target, tauntType, actorLabel = 'Someone') {
+  if (!room.mods || !room.mods.allowTaunts) return;
   if (!target || !target.alive) return;
   if (tauntType === 'fling') {
     target.flingTimer = 2.0;
@@ -682,7 +688,7 @@ createRoom({ id: 'US-VA-1-DUP-1', region: 'United States', countryCode: 'US', lo
 createRoom({ id: 'JP-TYO-1-DUP-1', region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 });
 
 // ==========================================
-// BOT AI (INCLUDING OCCASIONAL RANDOM TAUNTS)
+// BOT AI (RESPECTS room.mods.allowTaunts)
 // ==========================================
 const TAUNT_TYPES = ['fling', 'burn', 'freeze', 'explode', 'scramble'];
 
@@ -690,13 +696,15 @@ function updateBotAI(room, bot) {
   bot.botTurnTimer -= DT;
   bot.botTauntTimer -= DT;
 
-  if (bot.botTauntTimer <= 0 && room.mods.allowTaunts) {
+  if (bot.botTauntTimer <= 0) {
     bot.botTauntTimer = randRange(14, 28);
-    const candidates = Array.from(room.snakes.values()).filter((s) => s.alive && s.id !== bot.id);
-    if (candidates.length > 0 && Math.random() < 0.55) {
-      const victim = candidates[Math.floor(Math.random() * candidates.length)];
-      const chosenTaunt = TAUNT_TYPES[Math.floor(Math.random() * TAUNT_TYPES.length)];
-      applyTauntEffect(room, victim, chosenTaunt, `Bot ${bot.name}`);
+    if (room.mods && room.mods.allowTaunts) {
+      const candidates = Array.from(room.snakes.values()).filter((s) => s.alive && s.id !== bot.id);
+      if (candidates.length > 0 && Math.random() < 0.55) {
+        const victim = candidates[Math.floor(Math.random() * candidates.length)];
+        const chosenTaunt = TAUNT_TYPES[Math.floor(Math.random() * TAUNT_TYPES.length)];
+        applyTauntEffect(room, victim, chosenTaunt, `Bot ${bot.name}`);
+      }
     }
   }
 
@@ -917,7 +925,6 @@ setInterval(() => {
         const turnSpeed = 3.5;
         snake.angle = normalizeAngle(snake.angle + effectiveSteer * turnSpeed * DT);
 
-        // Slightly slower speed for smoother control
         let speed = 98;
         if (snake.flingTimer > 0) {
           speed = 360;
@@ -1315,10 +1322,6 @@ io.on('connection', (socket) => {
       if (prevSocketOwner === socket.id) {
         socketByName.delete(prevNick.toLowerCase());
       }
-      const oldEntry = nameRegistry.get(prevNick.toLowerCase());
-      if (oldEntry && oldEntry.ownerIp === ip) {
-        nameRegistry.delete(prevNick.toLowerCase());
-      }
     }
 
     if (cleanNick) {
@@ -1660,13 +1663,13 @@ io.on('connection', (socket) => {
     room.partyCycleTimer = 0;
   });
 
-  // Taunts work in both public and private servers:
+  // Taunts respect room.mods.allowTaunts strictly for both players and bots.
   // TV Spectator has no cooldown; regular players have a 60s cooldown.
   socket.on('trigger_taunt', ({ targetId, tauntType } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
-    if (!room.mods.allowTaunts) {
-      socket.emit('action_notice', { message: 'Taunts are currently disabled in this server.' });
+    if (!room.mods || !room.mods.allowTaunts) {
+      socket.emit('action_notice', { message: 'Taunts are turned OFF in this server.' });
       return;
     }
 
@@ -1689,7 +1692,6 @@ io.on('connection', (socket) => {
     applyTauntEffect(room, target, tauntType, actorName);
   });
 
-  // Update mods in public OR private servers without needing @Nikoy
   socket.on('update_room_mods', ({ mods } = {}) => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
@@ -1697,35 +1699,48 @@ io.on('connection', (socket) => {
       noKillSnakes: Boolean(mods && mods.noKillSnakes),
       expandBoundaries: Boolean(mods && mods.expandBoundaries),
       unknownColour: Boolean(mods && mods.unknownColour),
-      allowTaunts: mods && typeof mods.allowTaunts === 'boolean' ? mods.allowTaunts : true
+      allowTaunts: Boolean(mods && mods.allowTaunts)
     };
-    io.to(room.id).emit('action_notice', { message: 'Server modifications updated!' });
+    const tauntStatus = room.mods.allowTaunts ? 'ON' : 'OFF';
+    io.to(room.id).emit('action_notice', {
+      message: `Server mods updated! Taunts: ${tauntStatus}`
+    });
   });
 
-  // Anyone can ban without needing @Nikoy
-  socket.on('ban_player_public', ({ targetName } = {}) => {
+  // ONLY players named Nikoy can ban or IP-ban
+  socket.on('ban_player_public', ({ targetName, nickname } = {}) => {
+    if (!isNikoyActor(socket, nickname)) {
+      socket.emit('action_notice', { message: 'Only the Nikoy account can ban players.' });
+      return;
+    }
     const clean = (targetName || '').trim().toLowerCase();
-    if (!clean) return;
+    if (!clean || clean === 'nikoy') return;
     publicBannedNames.add(clean);
     const targetSockId = socketByName.get(clean);
     if (targetSockId) {
       const targetSock = io.sockets.sockets.get(targetSockId);
-      if (targetSock && targetSock.data.roomId) {
-        const r = rooms.get(targetSock.data.roomId);
-        if (r) {
-          r.snakes.delete(targetSockId);
-          targetSock.leave(r.id);
-          targetSock.data.roomId = null;
-          targetSock.emit('action_notice', { message: 'You were banned from the server.' });
+      if (targetSock) {
+        if (targetSock.data.roomId) {
+          const r = rooms.get(targetSock.data.roomId);
+          if (r) {
+            r.snakes.delete(targetSockId);
+            targetSock.leave(r.id);
+            targetSock.data.roomId = null;
+          }
         }
+        targetSock.emit('action_notice', { message: 'You were banned by Nikoy.' });
       }
     }
     socket.emit('action_notice', { message: `Banned ${targetName}.` });
   });
 
-  socket.on('ip_ban_player', ({ targetName } = {}) => {
+  socket.on('ip_ban_player', ({ targetName, nickname } = {}) => {
+    if (!isNikoyActor(socket, nickname)) {
+      socket.emit('action_notice', { message: 'Only the Nikoy account can IP-ban players.' });
+      return;
+    }
     const clean = (targetName || '').trim().toLowerCase();
-    if (!clean) return;
+    if (!clean || clean === 'nikoy') return;
 
     const targetSockId = socketByName.get(clean);
     if (!targetSockId) {
@@ -1736,13 +1751,13 @@ io.on('connection', (socket) => {
     if (!targetSock) return;
 
     const targetIp = getClientIp(targetSock);
-    if (targetIp === ip) {
-      socket.emit('action_notice', { message: 'Cannot IP-ban your own IP.' });
+    if (nikoyIpAddresses.has(targetIp) || targetIp === ip) {
+      socket.emit('action_notice', { message: 'Cannot IP-ban Nikoy IP.' });
       return;
     }
 
     ipBannedSet.add(targetIp);
-    targetSock.emit('action_notice', { message: 'Your IP has been banned.' });
+    targetSock.emit('action_notice', { message: 'Your IP has been banned by Nikoy.' });
     targetSock.disconnect(true);
     socket.emit('action_notice', { message: `IP-banned ${targetName}.` });
   });
