@@ -306,6 +306,7 @@ function emitSystemLog(roomId, text) {
   const payload = {
     privateMsg: false,
     friendMsg: false,
+    partyMsg: false,
     systemLog: true,
     from: 'SYSTEM',
     text,
@@ -359,9 +360,6 @@ function createUniqueFallbackName(baseCandidate) {
   return `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
-// ==========================================
-// STRICT USERNAME OWNERSHIP LOCK BY PROFILE ID
-// ==========================================
 function claimOrTouchUniqueName(rawName, stats = {}, friends = [], clientIp = '', requestedEffect = null, profileId = null) {
   const now = Date.now();
   pruneExpiredNames(now);
@@ -378,7 +376,6 @@ function claimOrTouchUniqueName(rawName, stats = {}, friends = [], clientIp = ''
     requestedEffect || (acc && acc.skinEffect) || (existing && existing.skinEffect) || 'rainbow'
   );
 
-  // If the name is unclaimed, OR owned by this exact profileId, grant ownership
   const isOwner =
     !existing ||
     (profileId && existing.ownerProfileId === profileId) ||
@@ -392,7 +389,6 @@ function claimOrTouchUniqueName(rawName, stats = {}, friends = [], clientIp = ''
       stats.bestScore || 0
     );
 
-    // If this profile previously owned a different username, release the old one so names stay 1-to-1
     if (acc && acc.nickname && acc.nickname.toLowerCase() !== key) {
       const oldEntry = nameRegistry.get(acc.nickname.toLowerCase());
       if (oldEntry && oldEntry.ownerProfileId === profileId) {
@@ -430,7 +426,6 @@ function claimOrTouchUniqueName(rawName, stats = {}, friends = [], clientIp = ''
     };
   }
 
-  // Name is strictly owned by another Server Profile ID -> assign a non-impersonating fallback name
   const disambiguated = createUniqueFallbackName(candidate);
   const dKey = disambiguated.toLowerCase();
   nameRegistry.set(dKey, {
@@ -638,9 +633,6 @@ function detectRegionFromSocket(socket) {
   return { region: 'Canada', countryCode: 'CA', location: 'Toronto, Canada', lat: 43.65, lon: -79.38 };
 }
 
-// ==========================================
-// RANDOM CONFLICT-FREE SERVER CODE GENERATOR
-// ==========================================
 const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 function isCodeInUse(code) {
@@ -973,7 +965,7 @@ createRoom({ id: 'US-VA-1-DUP-1', region: 'United States', countryCode: 'US', lo
 createRoom({ id: 'JP-TYO-1-DUP-1', region: 'Asia', countryCode: 'JP', location: 'Japan', lat: 35.67, lon: 139.65 });
 
 // ==========================================
-// BOT AI
+// BOT AI & MAIN GAME LOOP
 // ==========================================
 const TAUNT_TYPES = ['fling', 'burn', 'freeze', 'explode', 'scramble'];
 
@@ -1046,9 +1038,6 @@ function updateBotAI(room, bot) {
   bot.boosting = bot.score > 60 && Math.abs(diff) < 0.15 && Math.random() < 0.04;
 }
 
-// ==========================================
-// MAIN GAME LOOP
-// ==========================================
 function startNextRound(room) {
   let winningIdx = 0;
   let maxVotes = -1;
@@ -1604,9 +1593,6 @@ io.on('connection', (socket) => {
   });
   broadcastVoicePartiesList();
 
-  // ==========================================
-  // SERVER-SAVED ACCOUNT INIT, SYNC & ROTATABLE PROFILE ID
-  // ==========================================
   socket.on('init_server_profile', ({ profileId, deviceLabel } = {}) => {
     const acc = getOrCreateAccountProfile(profileId, deviceLabel || 'Browser Device');
     socket.data.profileId = acc.profileId;
@@ -1618,43 +1604,6 @@ io.on('connection', (socket) => {
     socket.emit('server_profile_loaded', serializeAccountProfile(acc));
     socket.emit('friend_servers_update', buildFriendPrivateServers(acc.friends));
     socket.emit('leaderboard_update', getAllTimeLeaderboard());
-  });
-
-  socket.on('rotate_server_profile_id', () => {
-    const oldId = socket.data.profileId;
-    const existing = oldId ? accountProfiles.get(oldId) : null;
-    if (!existing) {
-      const fresh = getOrCreateAccountProfile(null, 'Browser Device');
-      socket.data.profileId = fresh.profileId;
-      socket.emit('server_profile_id_rotated', serializeAccountProfile(fresh));
-      return;
-    }
-
-    const newId = generateServerProfileId();
-    const migrated = {
-      ...existing,
-      profileId: newId,
-      updatedAt: Date.now()
-    };
-
-    accountProfiles.delete(oldId);
-    accountProfiles.set(newId, migrated);
-    socket.data.profileId = newId;
-
-    // Transfer strict username ownership to the rotated profile ID
-    for (const entry of nameRegistry.values()) {
-      if (entry.ownerProfileId === oldId) {
-        entry.ownerProfileId = newId;
-      }
-    }
-    for (const room of rooms.values()) {
-      const s = room.snakes.get(socket.id);
-      if (s) s.profileId = newId;
-    }
-
-    scheduleSaveData();
-    socket.emit('server_profile_id_rotated', serializeAccountProfile(migrated));
-    emitSystemLog(socket.data.roomId, `Account Server ID changed to ${newId} (all progress & username ownership preserved).`);
   });
 
   socket.on('get_servers', ({ friends } = {}) => {
@@ -1798,7 +1747,7 @@ io.on('connection', (socket) => {
   });
 
   // ==========================================
-  // VOICE PARTY (2 TO 30 PEOPLE MAX) & WEBRTC SIGNALING
+  // VOICE PARTY (2 TO 30 PEOPLE MAX), PRIVATE VC ACCEPT FLOW & WEBRTC SIGNALING
   // ==========================================
   socket.on('create_voice_party', ({ partySize } = {}) => {
     const desiredCap = Math.max(MIN_VOICE_PARTY_SIZE, Math.min(MAX_VOICE_PARTY_SIZE, Number(partySize) || MAX_VOICE_PARTY_SIZE));
@@ -1818,22 +1767,6 @@ io.on('connection', (socket) => {
     socket.emit('voice_party_joined', { partyId, hostName, maxSize: desiredCap, peers: [] });
     broadcastVoicePartiesList();
     emitSystemLog(socket.data.roomId, `${hostName} started Voice Party ${partyId} (max ${desiredCap} players).`);
-
-    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
-    const friends = acc ? acc.friends : [];
-    friends.forEach((f) => {
-      const fid = socketByName.get(String(f).toLowerCase());
-      if (fid) {
-        io.to(fid).emit('chat_message', {
-          privateMsg: false,
-          friendMsg: true,
-          systemLog: true,
-          from: 'VOICE PARTY',
-          text: `${hostName} started Voice Party ${partyId} (${desiredCap} max).`,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        });
-      }
-    });
   });
 
   socket.on('join_voice_party', ({ partyId } = {}) => {
@@ -1868,21 +1801,53 @@ io.on('connection', (socket) => {
 
   socket.on('leave_voice_party', () => {
     const pid = socket.data.voicePartyId;
-    if (!pid) return;
-    const vp = voiceParties.get(pid);
-    if (vp) {
+    if (pid && voiceParties.has(pid)) {
+      const vp = voiceParties.get(pid);
       vp.members.delete(socket.id);
       socket.leave(pid);
       io.to(pid).emit('voice_peer_left', { peerId: socket.id });
       if (vp.members.size === 0) voiceParties.delete(pid);
     }
     socket.data.voicePartyId = null;
+    socket.emit('voice_party_left');
     broadcastVoicePartiesList();
   });
 
-  socket.on('voice_signal', ({ to, signal } = {}) => {
+  socket.on('request_private_vc', ({ targetName } = {}) => {
+    const cleanTarget = (targetName || '').trim();
+    if (!cleanTarget) return;
+    const targetSockId = socketByName.get(cleanTarget.toLowerCase());
+    if (!targetSockId || targetSockId === socket.id) {
+      socket.emit('action_notice', { message: `Player "${cleanTarget}" is not online right now.` });
+      return;
+    }
+    const callerName = socket.data.nickname || 'Player';
+    socket.emit('private_vc_pending', { targetId: targetSockId, targetName: cleanTarget });
+    io.to(targetSockId).emit('private_vc_invite', {
+      fromId: socket.id,
+      fromName: callerName
+    });
+  });
+
+  socket.on('respond_private_vc', ({ fromId, accepted } = {}) => {
+    if (!fromId) return;
+    const responderName = socket.data.nickname || 'Player';
+    if (accepted) {
+      socket.emit('private_vc_accepted', { peerId: fromId, peerName: 'Caller', initiator: false });
+      io.to(fromId).emit('private_vc_accepted', { peerId: socket.id, peerName: responderName, initiator: true });
+    } else {
+      io.to(fromId).emit('private_vc_declined', { byId: socket.id, byName: responderName });
+    }
+  });
+
+  socket.on('end_private_vc', ({ peerId } = {}) => {
+    if (!peerId) return;
+    io.to(peerId).emit('private_vc_ended', { peerId: socket.id });
+  });
+
+  socket.on('voice_signal', ({ to, signal, channel } = {}) => {
     if (!to || !signal) return;
-    io.to(to).emit('voice_signal', { from: socket.id, signal });
+    io.to(to).emit('voice_signal', { from: socket.id, signal, channel: channel || 'private_vc' });
   });
 
   socket.on('quick_play_closest', ({ nickname, skin } = {}) => {
@@ -2093,6 +2058,7 @@ io.on('connection', (socket) => {
       io.to(targetSocketId).emit('chat_message', {
         privateMsg: false,
         friendMsg: true,
+        partyMsg: false,
         systemLog: true,
         from: 'INVITE',
         text: `Invited by ${socket.data.nickname || 'Host'} to ${room.id} (Code: ${room.privateCode || 'N/A'})`,
@@ -2104,7 +2070,7 @@ io.on('connection', (socket) => {
 
   socket.on('host_kick_player', ({ targetName } = {}) => {
     const room = rooms.get(socket.data.roomId);
-    if (!room) return;
+    if (!room || !room.isPrivate || room.hostSocketId !== socket.id) return;
     const cleanTarget = (targetName || '').trim().toLowerCase();
     if (!cleanTarget) return;
 
@@ -2255,7 +2221,7 @@ io.on('connection', (socket) => {
     emitSystemLog(socket.data.roomId, `@Nikoy IP-banned ${targetName}.`);
   });
 
-  socket.on('send_chat', ({ text, friendsOnly } = {}) => {
+  socket.on('send_chat', ({ text, friendsOnly, partyOnly } = {}) => {
     const sender = socket.data.nickname || 'Guest';
     const raw = (text || '').trim().slice(0, 220);
     if (!raw) return;
@@ -2263,6 +2229,33 @@ io.on('connection', (socket) => {
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
 
+    // "@Player vc" opens private VC invite (recipient must press Accept)
+    const vcCommandMatch = raw.match(/^@(\S+)\s+vc$/i);
+    if (vcCommandMatch) {
+      const targetName = vcCommandMatch[1];
+      const targetSockId = socketByName.get(targetName.toLowerCase());
+      socket.emit('chat_message', {
+        privateMsg: true,
+        friendMsg: false,
+        partyMsg: false,
+        from: sender,
+        to: targetName,
+        text: 'Requested private VC (waiting for Accept)...',
+        time: timeStr
+      });
+      if (!targetSockId || targetSockId === socket.id) {
+        socket.emit('action_notice', { message: `Player "${targetName}" is not online for VC.` });
+        return;
+      }
+      socket.emit('private_vc_pending', { targetId: targetSockId, targetName });
+      io.to(targetSockId).emit('private_vc_invite', {
+        fromId: socket.id,
+        fromName: sender
+      });
+      return;
+    }
+
+    // "@Player [msg]" sends private message
     const whisperMatch = raw.match(/^@(\S+)\s+([\s\S]+)$/);
     if (whisperMatch) {
       const targetLower = whisperMatch[1].toLowerCase();
@@ -2270,7 +2263,8 @@ io.on('connection', (socket) => {
       const targetSockId = socketByName.get(targetLower);
       const payload = {
         privateMsg: true,
-        friendMsg: true,
+        friendMsg: false,
+        partyMsg: false,
         from: sender,
         to: whisperMatch[1],
         text: msgBody,
@@ -2283,6 +2277,23 @@ io.on('connection', (socket) => {
       return;
     }
 
+    if (partyOnly) {
+      const pid = socket.data.voicePartyId;
+      if (!pid || !voiceParties.has(pid)) {
+        socket.emit('action_notice', { message: 'Join or start a Party first to use Party chat.' });
+        return;
+      }
+      io.to(pid).emit('chat_message', {
+        privateMsg: false,
+        friendMsg: false,
+        partyMsg: true,
+        from: sender,
+        text: raw,
+        time: timeStr
+      });
+      return;
+    }
+
     if (friendsOnly) {
       const friendSet = new Set(
         ((acc && acc.friends) || []).map((f) => String(f).toLowerCase())
@@ -2290,6 +2301,7 @@ io.on('connection', (socket) => {
       const payload = {
         privateMsg: false,
         friendMsg: true,
+        partyMsg: false,
         from: sender,
         text: raw,
         time: timeStr
@@ -2307,6 +2319,7 @@ io.on('connection', (socket) => {
       io.to(room.id).emit('chat_message', {
         privateMsg: false,
         friendMsg: false,
+        partyMsg: false,
         from: sender,
         text: raw,
         time: timeStr
@@ -2329,12 +2342,22 @@ io.on('connection', (socket) => {
 
   socket.on('cast_vote', ({ mapIndex } = {}) => {
     const room = rooms.get(socket.data.roomId);
-    if (!room || room.phase !== 'VOTING') return;
-    if (typeof mapIndex !== 'number' || mapIndex < 0 || mapIndex >= MAPS.length) return;
-    if (room.voterIds.has(socket.id)) return;
+    if (!room || room.phase !== 'VOTING') {
+      socket.emit('vote_rejected', { reason: 'Voting is not active right now.' });
+      return;
+    }
+    if (typeof mapIndex !== 'number' || mapIndex < 0 || mapIndex >= MAPS.length) {
+      socket.emit('vote_rejected', { reason: 'Invalid map selection.' });
+      return;
+    }
+    if (room.voterIds.has(socket.id)) {
+      socket.emit('vote_rejected', { reason: 'You already voted this round.' });
+      return;
+    }
 
     room.voterIds.add(socket.id);
     room.votes[mapIndex] += 1;
+    socket.emit('vote_confirmed', { mapIndex });
   });
 
   socket.on('ping_check', (clientTime) => {
