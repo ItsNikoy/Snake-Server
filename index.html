@@ -130,6 +130,12 @@
       font-weight: 700;
       text-align: center;
       outline: none;
+      margin-bottom: 6px;
+    }
+
+    .saved-names-row {
+      display: flex;
+      gap: 6px;
       margin-bottom: 10px;
     }
 
@@ -390,7 +396,6 @@
       flex-shrink: 0;
     }
 
-    /* IN-GAME HUD */
     #gameHud {
       position: fixed;
       inset: 0;
@@ -462,17 +467,17 @@
       gap: 4px;
     }
 
-    /* Expanded chatbox: transparent until hovered or after 10s post-join fade, text stays clear */
+    /* Spacious chatbox even when empty; background fades after 10s or when unhovered */
     .chat-box {
       position: absolute;
-      bottom: 112px;
+      bottom: 118px;
       left: 14px;
-      width: 360px;
+      width: 430px;
       max-width: calc(100vw - 28px);
       background: rgba(8, 14, 28, 0.86);
       border: 1px solid rgba(0, 243, 255, 0.28);
       border-radius: 12px;
-      padding: 10px;
+      padding: 12px;
       pointer-events: auto;
       transition: background 0.45s ease, border-color 0.45s ease;
     }
@@ -501,10 +506,10 @@
     }
 
     .chat-messages {
-      max-height: 145px;
+      height: 210px;
       overflow-y: auto;
-      font-size: 12px;
-      margin-bottom: 7px;
+      font-size: 12.5px;
+      margin-bottom: 8px;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
     }
 
@@ -625,6 +630,13 @@
           placeholder="Unique Name (e.g. Nikoy)"
         />
 
+        <div class="saved-names-row">
+          <select id="savedNamesSelect" style="flex:1;" title="Saved names in localStorage">
+            <option value="">Saved Names (Forever)</option>
+          </select>
+          <button id="saveNameBtn" type="button" class="small-btn">💾 SAVE NAME</button>
+        </div>
+
         <button id="quickPlayBtn" class="btn btn-primary">⚡ QUICK PLAY (CLOSEST SERVER)</button>
 
         <div class="btn-row-3">
@@ -636,7 +648,6 @@
           <button id="openControlsBtn" class="btn btn-outline">🎮 HOW TO PLAY / CONTROLS</button>
         </div>
 
-        <!-- 60 SKINS + EFFECTS + UP TO 7 GRADIENT COLORS -->
         <div class="box-section">
           <div class="box-title">
             <span>🎨 SNAKE SKIN & 7-COLOR GRADIENT</span>
@@ -652,7 +663,6 @@
           <div id="gradientPickers" class="gradient-row"></div>
         </div>
 
-        <!-- STATS + 12-CHAR IMPORT/EXPORT + LIVE SYNC -->
         <div class="box-section">
           <div class="stats-grid">
             <div class="stat-box">
@@ -685,7 +695,6 @@
           </div>
         </div>
 
-        <!-- CONNECTED DEVICES LIST -->
         <div class="box-section" style="margin-bottom:0;">
           <div class="box-title">
             <span>📱 CONNECTED DEVICES</span>
@@ -699,7 +708,6 @@
         </div>
       </div>
 
-      <!-- RIGHT COLUMN: FRIENDS, FRIEND PRIVATE SERVERS & TOP 500 ALL-TIME LEADERBOARD -->
       <div>
         <div class="side-card" style="margin-bottom:14px;">
           <div class="box-title"><span>👥 FRIENDS (BY UNIQUE NAME)</span></div>
@@ -837,7 +845,7 @@
         <div class="modal-title">📜 SNAKE RULES BOOK</div>
         <button class="close-btn" data-close="rulesModal">✕</button>
       </div>
-      <div class="rule-item"><h4>Slower Snakes, Full Turn-Back & Fast Sprint Poop</h4><p>Snakes move slower, go straight when no key/joystick is touched, turn cleanly without getting locked in left/right loops, and poop 5-point orbs faster while losing points faster when sprinting.</p></div>
+      <div class="rule-item"><h4>Permanent Local Names & 1-Month Hold</h4><p>Your saved names stay in localStorage forever, and claimed unused names are held for 1 month.</p></div>
       <div class="rule-item"><h4>Devices & Main Lock</h4><p>Connected devices show clear device names. Remove Main is required before switching main devices unless inactive for 3 months, and main can kick/unsync other devices.</p></div>
       <div class="rule-item"><h4>Public & Private Servers</h4><p>Public servers have no owner, allow up to 100 players, and display bot counts. Private servers allow up to 50 players, up to 10 bots, taunts from the private player list, and appear to friends when Type Code joining is active.</p></div>
       <div class="rule-item"><h4>@Nikoy Mod Controls & Profiles</h4><p>Click any player on the leaderboard to open their profile. Naming yourself Nikoy unlocks @Nikoy Mod Controls in-game.</p></div>
@@ -851,8 +859,8 @@
         <div class="modal-title">🎮 CONTROLS & CHAT</div>
         <button class="close-btn" data-close="controlsModal">✕</button>
       </div>
-      <div class="rule-item"><h4>Keyboard & Mobile Joystick</h4><p>Use A/D or Left/Right (or W/S/Up/Down) to steer, Space/Shift to sprint. Mobile shows a virtual joystick + Boost button and hides mobile UI on keypress.</p></div>
-      <div class="rule-item"><h4>Chat & Private Whisper</h4><p>Chatbox is expanded and fades to transparent after 10s or when not hovered (text stays visible). Type <code>@Nikoy [message]</code> for private messages.</p></div>
+      <div class="rule-item"><h4>Controller, Mobile & Keyboard</h4><p>Automatically detects controllers and mobile touch devices, showing a virtual joystick + Boost button on mobile.</p></div>
+      <div class="rule-item"><h4>Chat & Private Whisper</h4><p>Chatbox stays large even when empty and fades to transparent after 10s or when not hovered (text stays visible). Type <code>@Nikoy [message]</code> for private messages.</p></div>
     </div>
   </div>
 
@@ -889,7 +897,6 @@
         <button id="changePrivCodeBtn" class="small-btn" style="display:none;">🔑 CHANGE CODE</button>
       </div>
 
-      <!-- @NIKOY MOD PANEL WHEN NAMED NIKOY -->
       <div id="nikoyModPanel" style="display:none; margin-top:8px; border-top:1px solid rgba(255,190,11,0.35); padding-top:6px;">
         <div style="font-size:11px; font-weight:900; color:#ffbe0b; margin-bottom:4px;">🛡️ @NIKOY MOD CONTROLS</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:11px;">
@@ -968,94 +975,138 @@
     });
 
     // ==========================================
-    // EXTENDED ~50s MUSIC LOOP + CUSTOM BELL
+    // PREMIUM WARM SYNTHWAVE / AMBIENT AUDIO ENGINE
     // ==========================================
-    class NeonAudioEngine {
+    class PremiumAudioEngine {
       constructor() {
         this.ctx = null;
+        this.masterGain = null;
+        this.filter = null;
+        this.delayNode = null;
+        this.delayFeedback = null;
         this.enabled = true;
         this.mode = 'HOME';
         this.step = 0;
         this.intervalId = null;
 
-        this.homeBass = [];
-        this.homeLead = [];
-        this.arenaBass = [];
-        this.arenaLead = [];
-
-        const hB = [130.81, 164.81, 196.0, 246.94, 146.83, 174.61, 220.0, 261.63];
-        const hL = [523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99, 987.77, 880.0];
-        const aB = [110.0, 130.81, 146.83, 164.81, 196.0, 164.81, 146.83, 130.81];
-        const aL = [440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 659.25, 783.99];
-
-        for (let i = 0; i < 240; i++) {
-          this.homeBass.push(hB[i % hB.length]);
-          this.homeLead.push(hL[(i + Math.floor(i / 24)) % hL.length]);
-          this.arenaBass.push(aB[i % aB.length]);
-          this.arenaLead.push(aL[(i + Math.floor(i / 20)) % aL.length]);
-        }
+        this.homeChords = [
+          [130.81, 196.0, 246.94, 293.66],
+          [110.0, 164.81, 196.0, 246.94],
+          [146.83, 220.0, 261.63, 329.63],
+          [196.0, 246.94, 293.66, 392.0]
+        ];
+        this.arenaChords = [
+          [110.0, 164.81, 220.0, 277.18],
+          [98.0, 146.83, 196.0, 246.94],
+          [82.41, 123.47, 164.81, 220.0],
+          [123.47, 185.0, 246.94, 311.13]
+        ];
       }
 
       init() {
         if (!this.ctx) {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           this.ctx = new AudioCtx();
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.setValueAtTime(0.22, this.ctx.currentTime);
+
+          this.filter = this.ctx.createBiquadFilter();
+          this.filter.type = 'lowpass';
+          this.filter.frequency.setValueAtTime(1150, this.ctx.currentTime);
+          this.filter.Q.setValueAtTime(1.8, this.ctx.currentTime);
+
+          this.delayNode = this.ctx.createDelay(1.0);
+          this.delayNode.delayTime.setValueAtTime(0.28, this.ctx.currentTime);
+
+          this.delayFeedback = this.ctx.createGain();
+          this.delayFeedback.gain.setValueAtTime(0.24, this.ctx.currentTime);
+
+          this.filter.connect(this.masterGain);
+          this.filter.connect(this.delayNode);
+          this.delayNode.connect(this.delayFeedback);
+          this.delayFeedback.connect(this.delayNode);
+          this.delayNode.connect(this.masterGain);
+          this.masterGain.connect(this.ctx.destination);
         }
         if (this.ctx.state === 'suspended') this.ctx.resume();
         if (!this.intervalId) {
-          this.intervalId = setInterval(() => this.tick(), 210);
+          this.intervalId = setInterval(() => this.tick(), 260);
         }
       }
 
       setMode(m) {
         this.mode = m;
         this.step = 0;
+        if (this.filter && this.ctx) {
+          this.filter.frequency.setTargetAtTime(m === 'ARENA' ? 1450 : 980, this.ctx.currentTime, 0.25);
+        }
       }
 
       toggle() {
         this.init();
         this.enabled = !this.enabled;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.enabled ? 0.22 : 0.0001, this.ctx.currentTime, 0.08);
+        }
         return this.enabled;
       }
 
-      playTone(freq, type, dur, vol) {
+      playPadVoice(freq, dur, vol) {
         if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
         const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(vol, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + dur + 0.01);
+        const oscA = this.ctx.createOscillator();
+        const oscB = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+
+        oscA.type = 'triangle';
+        oscB.type = 'sine';
+        oscA.frequency.setValueAtTime(freq, now);
+        oscB.frequency.setValueAtTime(freq * 1.003, now);
+
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(vol, now + 0.05);
+        env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+        oscA.connect(env);
+        oscB.connect(env);
+        env.connect(this.filter);
+
+        oscA.start(now);
+        oscB.start(now);
+        oscA.stop(now + dur + 0.02);
+        oscB.stop(now + dur + 0.02);
       }
 
       playCustomBell(isStart = true) {
         this.init();
-        const freqs = isStart ? [587.33, 880.0, 1174.66] : [880.0, 659.25, 440.0];
+        const freqs = isStart ? [523.25, 659.25, 783.99, 1046.5] : [783.99, 659.25, 523.25, 392.0];
         freqs.forEach((f, i) => {
           setTimeout(() => {
-            this.playTone(f, 'sine', 0.55, 0.16);
-            this.playTone(f * 2, 'triangle', 0.25, 0.06);
-          }, i * 110);
+            this.playPadVoice(f, 0.75, 0.14);
+          }, i * 120);
         });
       }
 
       tick() {
         if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
-        const bArr = this.mode === 'ARENA' ? this.arenaBass : this.homeBass;
-        const lArr = this.mode === 'ARENA' ? this.arenaLead : this.homeLead;
-        const idx = this.step % 240;
-        this.playTone(bArr[idx], 'sawtooth', 0.19, 0.11);
-        this.playTone(lArr[idx], this.mode === 'ARENA' ? 'square' : 'triangle', 0.16, 0.075);
+        const chords = this.mode === 'ARENA' ? this.arenaChords : this.homeChords;
+        const chordIdx = Math.floor(this.step / 8) % chords.length;
+        const chord = chords[chordIdx];
+
+        if (this.step % 8 === 0) {
+          this.playPadVoice(chord[0] * 0.5, 1.9, 0.16);
+          this.playPadVoice(chord[1], 1.7, 0.08);
+          this.playPadVoice(chord[2], 1.7, 0.08);
+        }
+
+        const arpNote = chord[(this.step % 3) + 1] * (this.step % 4 === 3 ? 2 : 1);
+        this.playPadVoice(arpNote, 0.34, this.mode === 'ARENA' ? 0.095 : 0.075);
         this.step++;
       }
     }
 
-    const audio = new NeonAudioEngine();
+    const audio = new PremiumAudioEngine();
     document.addEventListener('pointerdown', () => audio.init(), { once: true });
     document.getElementById('musicToggleBtn').addEventListener('click', () => {
       const on = audio.toggle();
@@ -1063,13 +1114,30 @@
     });
 
     // ==========================================
-    // DEVICE DETECTION + KEYPRESS / MOBILE JOYSTICK UI
+    // CONTROLLER + MOBILE + KEYBOARD DETECTION
     // ==========================================
-    const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
-      (navigator.maxTouchPoints && navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+    function isMobileEnvironment() {
+      const uaMobile = /Android|iPhone|iPad|iPod|Mobile|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      const touchCapable = ('ontouchstart' in window) || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+      const smallScreen = window.innerWidth <= 920;
+      return Boolean(uaMobile || (touchCapable && smallScreen));
+    }
 
-    let detectedDevice = isMobileUA ? 'MOBILE' : 'PC';
-    let manualKeyboardOverride = false;
+    function hasActiveGamepad() {
+      if (!navigator.getGamepads) return false;
+      const pads = navigator.getGamepads();
+      for (let i = 0; i < pads.length; i++) {
+        const gp = pads[i];
+        if (!gp) continue;
+        const anyBtn = gp.buttons && gp.buttons.some((b) => b && (b.pressed || b.value > 0.2));
+        const anyAxis = gp.axes && gp.axes.some((ax) => Math.abs(ax) > 0.25);
+        if (anyBtn || anyAxis || gp.connected) return true;
+      }
+      return false;
+    }
+
+    let detectedDevice = isMobileEnvironment() ? 'MOBILE' : 'PC';
+    let controllerDetected = false;
 
     function getFriendlyDeviceName() {
       const ua = navigator.userAgent;
@@ -1088,12 +1156,11 @@
     }
 
     function updateDeviceBadge() {
-      const hasGp = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).some(Boolean);
-      if (hasGp) {
+      if (controllerDetected || hasActiveGamepad()) {
         detectedDevice = 'CONTROLLER';
-      } else if (!manualKeyboardOverride && isMobileUA) {
+      } else if (isMobileEnvironment()) {
         detectedDevice = 'MOBILE';
-      } else if (manualKeyboardOverride) {
+      } else {
         detectedDevice = 'PC';
       }
 
@@ -1102,6 +1169,16 @@
       setMobileControlsVisible(detectedDevice === 'MOBILE');
     }
     updateDeviceBadge();
+    window.addEventListener('resize', updateDeviceBadge);
+    window.addEventListener('gamepadconnected', () => {
+      controllerDetected = true;
+      updateDeviceBadge();
+    });
+    window.addEventListener('gamepaddisconnected', () => {
+      controllerDetected = hasActiveGamepad();
+      updateDeviceBadge();
+    });
+    setInterval(updateDeviceBadge, 1000);
 
     // ==========================================
     // 60 SKINS + RAINBOW + FIRE + FROST + 7-COLOR GRADIENT
@@ -1191,11 +1268,50 @@
     renderGradPickers();
 
     // ==========================================
-    // STATS, 12-CHAR IMPORT/EXPORT, SYNC & CONNECTED DEVICES
+    // PERMANENT LOCALSTORAGE NAMES + STATS + DEVICES
     // ==========================================
     const STORAGE_KEY = 'snake_state_v4';
     const DEVICE_ID_KEY = 'snake_device_id_v2';
+    const NICK_STORAGE_KEY = 'snake_nickname_v1';
+    const CLAIMED_NAMES_KEY = 'snake_claimed_names_v1';
     const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
+
+    const nickInputEl = document.getElementById('nicknameInput');
+    const savedNamesSelectEl = document.getElementById('savedNamesSelect');
+
+    function loadPermanentNames() {
+      try {
+        const list = JSON.parse(localStorage.getItem(CLAIMED_NAMES_KEY));
+        return Array.isArray(list) ? list : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    let permanentNames = loadPermanentNames();
+
+    function renderSavedNamesDropdown() {
+      const currentVal = nickInputEl.value.trim();
+      savedNamesSelectEl.innerHTML = `<option value="">Saved Names (Forever)</option>`;
+      permanentNames.forEach((n) => {
+        const opt = document.createElement('option');
+        opt.value = n;
+        opt.textContent = `★ ${n}`;
+        if (n.toLowerCase() === currentVal.toLowerCase()) opt.selected = true;
+        savedNamesSelectEl.appendChild(opt);
+      });
+    }
+
+    function saveNameForever(name) {
+      const clean = (name || '').trim().slice(0, 16);
+      if (!clean) return;
+      localStorage.setItem(NICK_STORAGE_KEY, clean);
+      if (!permanentNames.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        permanentNames.push(clean);
+        localStorage.setItem(CLAIMED_NAMES_KEY, JSON.stringify(permanentNames));
+      }
+      renderSavedNamesDropdown();
+    }
 
     let thisDeviceId = localStorage.getItem(DEVICE_ID_KEY);
     if (!thisDeviceId) {
@@ -1221,6 +1337,14 @@
       if (saved) appData = { ...appData, ...saved };
     } catch (e) {}
 
+    const initialSavedNick = localStorage.getItem(NICK_STORAGE_KEY) || permanentNames[permanentNames.length - 1] || '';
+    if (initialSavedNick) {
+      nickInputEl.value = initialSavedNick;
+      saveNameForever(initialSavedNick);
+    } else {
+      renderSavedNamesDropdown();
+    }
+
     if (!Array.isArray(appData.devices) || appData.devices.length === 0) {
       appData.devices = [{ id: thisDeviceId, name: thisDeviceLabel, lastActive: Date.now() }];
     } else {
@@ -1234,13 +1358,33 @@
     }
 
     function syncNikoyPanelVisibility() {
-      const nick = document.getElementById('nicknameInput').value.trim().toLowerCase();
+      const nick = nickInputEl.value.trim().toLowerCase();
       document.getElementById('nikoyModPanel').style.display = nick === 'nikoy' ? 'block' : 'none';
     }
 
-    document.getElementById('nicknameInput').addEventListener('input', () => {
+    nickInputEl.addEventListener('input', () => {
+      saveNameForever(nickInputEl.value);
       syncNikoyPanelVisibility();
       persistAndSync();
+    });
+
+    savedNamesSelectEl.addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      nickInputEl.value = e.target.value;
+      saveNameForever(e.target.value);
+      syncNikoyPanelVisibility();
+      persistAndSync();
+    });
+
+    document.getElementById('saveNameBtn').addEventListener('click', () => {
+      const clean = nickInputEl.value.trim();
+      if (!clean) {
+        showToast('Type a name first to save it forever.');
+        return;
+      }
+      saveNameForever(clean);
+      persistAndSync();
+      showToast(`Saved "${clean}" forever in localStorage!`);
     });
 
     function persistAndSync() {
@@ -1255,7 +1399,7 @@
 
       if (appData.synced) {
         socket.emit('sync_profile', {
-          nickname: document.getElementById('nicknameInput').value.trim(),
+          nickname: nickInputEl.value.trim(),
           stats: {
             totalKills: appData.totalKills,
             foodCollected: appData.foodCollected
@@ -1333,9 +1477,10 @@
       appData.foodCollected = decoded.foodCollected;
       appData.roundWins = decoded.roundWins;
       appData.synced = true;
-      const nickEl = document.getElementById('nicknameInput');
-      if (!nickEl.value.trim()) {
-        nickEl.value = `Synced-${Math.floor(100 + Math.random() * 899)}`;
+      if (!nickInputEl.value.trim()) {
+        const fallbackName = permanentNames[permanentNames.length - 1] || `Synced-${Math.floor(100 + Math.random() * 899)}`;
+        nickInputEl.value = fallbackName;
+        saveNameForever(fallbackName);
       }
       document.getElementById('importCodeInput').value = '';
       persistAndSync();
@@ -1349,10 +1494,9 @@
       appData.roundWins = 0;
       document.getElementById('revealedCodeBox').style.display = 'none';
       persistAndSync();
-      showToast('Stats reset.');
+      showToast('Stats reset (your saved names stay forever).');
     });
 
-    // Link a second device onto the connected devices list so it is visible & manageable
     document.getElementById('addSimulatedDeviceBtn').addEventListener('click', () => {
       const secondId = `DEV-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const secondName = `Tablet / Second Device (${secondId})`;
@@ -1361,7 +1505,6 @@
       showToast(`Added ${secondName}`);
     });
 
-    // Main device must press Remove Main before switching main (unless inactive for 3 months)
     document.getElementById('setMainDeviceBtn').addEventListener('click', () => {
       const currentMain = appData.devices.find((d) => d.id === appData.mainDeviceId);
       const isMainInactive3Mo = currentMain && (Date.now() - (currentMain.lastActive || Date.now()) >= THREE_MONTHS_MS);
@@ -1546,12 +1689,12 @@
     });
 
     function getNick() {
-      const el = document.getElementById('nicknameInput');
-      let v = (el.value || '').trim();
+      let v = (nickInputEl.value || '').trim();
       if (!v) {
-        v = `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
-        el.value = v;
+        v = permanentNames[permanentNames.length - 1] || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+        nickInputEl.value = v;
       }
+      saveNameForever(v);
       return v;
     }
 
@@ -1758,7 +1901,8 @@
       votedMapIndex = null;
       lastKnownFoodCount = 0;
 
-      document.getElementById('nicknameInput').value = d.nickname;
+      nickInputEl.value = d.nickname;
+      saveNameForever(d.nickname);
       syncNikoyPanelVisibility();
       document.getElementById('homeScreen').style.display = 'none';
       document.getElementById('gameHud').style.display = 'block';
@@ -1811,7 +1955,6 @@
       );
     });
 
-    // Player Profile Modal
     function openPlayerProfile(playerName) {
       inspectedPlayerName = playerName;
       socket.emit('view_player_profile', { targetName: playerName });
@@ -1843,7 +1986,6 @@
       if (inspectedPlayerName) socket.emit('nikoy_ip_ban', { targetName: inspectedPlayerName });
     });
 
-    // @Nikoy Apply Mods
     document.getElementById('nikoyApplyModsBtn').addEventListener('click', () => {
       socket.emit('nikoy_toggle_public_mods', {
         mods: {
@@ -1855,7 +1997,6 @@
       });
     });
 
-    // Taunt selected player from private server player list
     document.querySelectorAll('.taunt-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!currentGameState || !currentGameState.isPrivate) {
@@ -2020,7 +2161,15 @@
         }
       }
 
-      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 500);
+      // Deduplicate leaderboard rows by snake id and name so renaming never creates duplicate bars
+      const uniqueSnakesMap = new Map();
+      for (const s of state.snakes) {
+        const key = s.id || s.name.toLowerCase();
+        if (!uniqueSnakesMap.has(key)) {
+          uniqueSnakesMap.set(key, s);
+        }
+      }
+      const sorted = Array.from(uniqueSnakesMap.values()).sort((a, b) => b.score - a.score).slice(0, 500);
       const lbEl = document.getElementById('leaderboardList');
       lbEl.innerHTML = sorted
         .map(
@@ -2058,15 +2207,12 @@
     });
 
     // ==========================================
-    // KEYBOARD + MOBILE JOYSTICK INPUTS (NO STUCK TURN LOCK)
+    // KEYBOARD + CONTROLLER + MOBILE JOYSTICK INPUTS
     // ==========================================
-    const inputState = { left: false, right: false, boost: false, joySteer: 0 };
+    const inputState = { left: false, right: false, boost: false, joySteer: 0, padSteer: 0, padBoost: false };
 
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
-      manualKeyboardOverride = true;
-      updateDeviceBadge();
-
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') inputState.left = true;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') inputState.right = true;
       if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) inputState.boost = true;
@@ -2078,7 +2224,28 @@
       if (['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) inputState.boost = false;
     });
 
-    // Virtual Joystick for Mobile
+    function pollGamepadInput() {
+      inputState.padSteer = 0;
+      inputState.padBoost = false;
+      if (!navigator.getGamepads) return;
+      const pads = navigator.getGamepads();
+      for (let i = 0; i < pads.length; i++) {
+        const gp = pads[i];
+        if (!gp) continue;
+        controllerDetected = true;
+        const axisX = gp.axes && typeof gp.axes[0] === 'number' ? gp.axes[0] : 0;
+        const dpadLeft = gp.buttons && gp.buttons[14] && gp.buttons[14].pressed;
+        const dpadRight = gp.buttons && gp.buttons[15] && gp.buttons[15].pressed;
+        const boostBtn = gp.buttons && ((gp.buttons[0] && gp.buttons[0].pressed) || (gp.buttons[7] && gp.buttons[7].pressed));
+
+        if (Math.abs(axisX) > 0.2) inputState.padSteer = Math.max(-1, Math.min(1, axisX));
+        else if (dpadLeft && !dpadRight) inputState.padSteer = -1;
+        else if (dpadRight && !dpadLeft) inputState.padSteer = 1;
+
+        if (boostBtn) inputState.padBoost = true;
+      }
+    }
+
     const joyBase = document.getElementById('joystickBase');
     const joyStick = document.getElementById('joystickStick');
     let joyPointerId = null;
@@ -2092,7 +2259,7 @@
 
     joyBase.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
-      manualKeyboardOverride = false;
+      controllerDetected = false;
       detectedDevice = 'MOBILE';
       updateDeviceBadge();
       joyPointerId = ev.pointerId;
@@ -2123,6 +2290,9 @@
     const btnBoost = document.getElementById('btnBoost');
     btnBoost.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
+      controllerDetected = false;
+      detectedDevice = 'MOBILE';
+      updateDeviceBadge();
       inputState.boost = true;
     });
     btnBoost.addEventListener('pointerup', (ev) => {
@@ -2134,16 +2304,23 @@
     });
 
     setInterval(() => {
+      pollGamepadInput();
+      updateDeviceBadge();
       if (!inGame || !currentGameState) return;
       let steer = 0;
       if (inputState.left && !inputState.right) steer = -1;
       else if (inputState.right && !inputState.left) steer = 1;
+      else if (Math.abs(inputState.padSteer) > 0.12) steer = inputState.padSteer;
       else if (Math.abs(inputState.joySteer) > 0.12) steer = inputState.joySteer;
-      socket.emit('player_input', { steer, boosting: inputState.boost });
+
+      socket.emit('player_input', {
+        steer,
+        boosting: Boolean(inputState.boost || inputState.padBoost)
+      });
     }, 33);
 
     // ==========================================
-    // FAIR-VIEW 1280x720 RENDERER + FPS + PLAIN SNAKE HEADS
+    // FAIR-VIEW 1280x720 RENDERER + REALISTIC EFFECTS + NO EYES
     // ==========================================
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
@@ -2258,33 +2435,64 @@
 
         for (let i = s.segments.length - 1; i >= 0; i--) {
           const seg = s.segments[i];
+          const segRadius = i === 0 ? 14 : 11;
           let c = colors[i % colors.length];
+
           if (effect === 'rainbow') {
-            c = RAINBOW_7[(i + Math.floor(timestamp / 90)) % RAINBOW_7.length];
+            const hue = ((i * 18) - (timestamp * 0.14)) % 360;
+            c = `hsl(${(hue + 360) % 360}, 95%, 56%)`;
           }
+
+          // Realistic soft glow under fire or frost segments
+          if (effect === 'fire' || s.burning) {
+            const grad = ctx.createRadialGradient(seg.x, seg.y, segRadius * 0.3, seg.x, seg.y, segRadius * 2.1);
+            grad.addColorStop(0, 'rgba(255, 175, 40, 0.55)');
+            grad.addColorStop(0.55, 'rgba(255, 65, 10, 0.25)');
+            grad.addColorStop(1, 'rgba(255, 30, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(seg.x, seg.y, segRadius * 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (effect === 'frost' || s.frozen) {
+            const grad = ctx.createRadialGradient(seg.x, seg.y, segRadius * 0.3, seg.x, seg.y, segRadius * 1.9);
+            grad.addColorStop(0, 'rgba(180, 245, 255, 0.45)');
+            grad.addColorStop(0.65, 'rgba(56, 189, 248, 0.18)');
+            grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(seg.x, seg.y, segRadius * 1.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
           ctx.fillStyle = c;
           ctx.beginPath();
-          ctx.arc(seg.x, seg.y, i === 0 ? 14 : 11, 0, Math.PI * 2);
+          ctx.arc(seg.x, seg.y, segRadius, 0, Math.PI * 2);
           ctx.fill();
 
-          if ((effect === 'fire' || s.burning) && i % 3 === 0) {
-            ctx.fillStyle = '#ff5500';
+          if ((effect === 'fire' || s.burning) && i % 2 === 0) {
+            const flicker = Math.sin(timestamp * 0.015 + i * 1.7) * 5;
+            const rise = ((timestamp * 0.04 + i * 9) % 18);
+            ctx.fillStyle = i % 4 === 0 ? 'rgba(255, 230, 120, 0.85)' : 'rgba(255, 90, 15, 0.8)';
             ctx.beginPath();
-            ctx.arc(seg.x, seg.y - 7, 3.3, 0, Math.PI * 2);
+            ctx.arc(seg.x + flicker, seg.y - rise, Math.max(1.6, 3.6 - rise * 0.12), 0, Math.PI * 2);
             ctx.fill();
-          } else if (effect === 'frost' && i % 3 === 0) {
-            ctx.fillStyle = '#e0fbfc';
+          } else if ((effect === 'frost' || s.frozen) && i % 2 === 0) {
+            const shimmer = Math.cos(timestamp * 0.008 + i * 2.1) * 7;
+            ctx.strokeStyle = 'rgba(224, 251, 252, 0.78)';
+            ctx.lineWidth = 1.4;
             ctx.beginPath();
-            ctx.arc(seg.x, seg.y + 7, 3.0, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.moveTo(seg.x + shimmer - 3, seg.y - 5);
+            ctx.lineTo(seg.x + shimmer + 3, seg.y + 5);
+            ctx.moveTo(seg.x + shimmer + 3, seg.y - 5);
+            ctx.lineTo(seg.x + shimmer - 3, seg.y + 5);
+            ctx.stroke();
           }
         }
 
-        // Plain head with no eyes or facial features
         const head = s.segments[0];
         if (s.frozen) {
-          ctx.strokeStyle = '#66f0ff';
-          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#90e0ef';
+          ctx.lineWidth = 2.5;
           ctx.strokeRect(head.x - 16, head.y - 16, 32, 32);
         }
 
