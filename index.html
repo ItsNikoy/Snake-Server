@@ -11,7 +11,7 @@
       --neon-green: #00ff9d;
       --neon-yellow: #ffe66d;
       --bg-dark: #04101c;
-      --panel-bg: rgba(6, 22, 36, 0.92);
+      --panel-bg: rgba(6, 22, 36, 0.94);
       --border-glow: rgba(0, 243, 255, 0.38);
     }
 
@@ -39,6 +39,13 @@
       height: 100vh;
       display: block;
       z-index: 1;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+    }
+
+    canvas#gameCanvas.visible {
+      opacity: 1;
     }
 
     .top-bar-global {
@@ -71,7 +78,7 @@
       align-items: flex-start;
       justify-content: center;
       padding: 52px 14px 18px;
-      background: linear-gradient(135deg, rgba(4, 24, 44, 0.88), rgba(7, 62, 68, 0.84) 55%, rgba(65, 78, 26, 0.82) 100%);
+      background: linear-gradient(135deg, rgba(4, 24, 44, 0.92), rgba(7, 62, 68, 0.88) 55%, rgba(65, 78, 26, 0.86) 100%);
       overflow-y: auto;
     }
 
@@ -107,7 +114,7 @@
       font-weight: 900;
       letter-spacing: 6px;
       text-align: center;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       background: linear-gradient(90deg, #00f3ff, #00ff9d, #ffe66d);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
@@ -151,9 +158,9 @@
       margin-bottom: 8px;
     }
 
-    .btn-row-2 {
+    .btn-row-3 {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 8px;
       margin-bottom: 12px;
     }
@@ -222,7 +229,7 @@
       font-weight: 800;
     }
 
-    select, input[type="text"] {
+    select, input[type="text"], input[type="range"] {
       background: rgba(7, 22, 38, 0.95);
       border: 1px solid rgba(0, 243, 255, 0.35);
       border-radius: 8px;
@@ -286,13 +293,6 @@
       background: rgba(255, 65, 95, 0.22);
       border-color: #ff5c77;
       color: #ff99aa;
-    }
-
-    .small-btn.blurred-locked {
-      filter: blur(1.2px);
-      opacity: 0.42;
-      pointer-events: none;
-      cursor: not-allowed;
     }
 
     .stats-grid {
@@ -460,7 +460,22 @@
       padding: 9px 12px;
       pointer-events: auto;
       font-size: 12px;
-      max-width: 390px;
+      max-width: 420px;
+    }
+
+    .hud-party-pill {
+      margin-top: 6px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(0, 255, 157, 0.12);
+      border: 1px solid rgba(0, 255, 157, 0.35);
+      color: var(--neon-green);
+      font-size: 11px;
+      display: none;
+    }
+
+    .hud-party-pill.active {
+      display: block;
     }
 
     .hud-timer-center {
@@ -482,7 +497,7 @@
       top: 56px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(6, 24, 38, 0.94);
+      background: rgba(6, 24, 38, 0.95);
       border: 1.5px solid var(--neon-yellow);
       color: var(--neon-yellow);
       border-radius: 999px;
@@ -521,11 +536,12 @@
       position: absolute;
       top: 56px;
       right: 14px;
-      width: 255px;
-      max-height: 290px;
+      width: 265px;
+      height: 230px;
+      max-height: 230px;
       overflow-y: auto;
-      background: rgba(5, 20, 34, 0.88);
-      border: 1px solid rgba(0, 243, 255, 0.25);
+      background: rgba(5, 20, 34, 0.9);
+      border: 1px solid rgba(0, 243, 255, 0.28);
       border-radius: 12px;
       padding: 9px 11px;
       font-size: 11.5px;
@@ -565,7 +581,7 @@
       position: absolute;
       bottom: 14px;
       left: 14px;
-      width: 380px;
+      width: 360px;
       max-width: calc(100vw - 28px);
       background: rgba(5, 20, 34, 0.88);
       border: 1px solid rgba(0, 243, 255, 0.28);
@@ -575,10 +591,71 @@
     }
 
     .chat-messages {
-      height: 125px;
+      height: 110px;
       overflow-y: auto;
       font-size: 12px;
       margin-bottom: 8px;
+    }
+
+    .touch-controls {
+      position: absolute;
+      bottom: 18px;
+      right: 18px;
+      left: 390px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    @media (max-width: 780px) {
+      .touch-controls {
+        left: 18px;
+        bottom: 165px;
+      }
+    }
+
+    .joystick-base {
+      position: relative;
+      width: 108px;
+      height: 108px;
+      border-radius: 50%;
+      background: rgba(0, 243, 255, 0.16);
+      border: 2px solid rgba(0, 243, 255, 0.65);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .joystick-stick {
+      position: absolute;
+      width: 42px;
+      height: 42px;
+      left: 33px;
+      top: 33px;
+      border-radius: 50%;
+      background: rgba(0, 243, 255, 0.82);
+      box-shadow: 0 0 12px rgba(0, 243, 255, 0.7);
+      pointer-events: none;
+    }
+
+    .boost-btn {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      background: rgba(0, 255, 157, 0.22);
+      border: 2px solid var(--neon-green);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 900;
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    .boost-btn.active {
+      background: rgba(0, 255, 157, 0.45);
+      transform: scale(0.96);
     }
 
     .vote-panel {
@@ -635,6 +712,7 @@
   <canvas id="gameCanvas"></canvas>
 
   <div class="top-bar-global">
+    <div class="pill-badge" id="onlineCountBadge">Online: 0</div>
     <div class="pill-badge" id="fpsBadge">FPS: --</div>
     <div class="pill-badge" id="pingBadge">Ping: -- ms</div>
     <div class="pill-badge" id="regionBadge">Region: --</div>
@@ -657,9 +735,12 @@
           <button class="small-btn" type="button" id="saveNickBtn">Save</button>
         </div>
 
-        <div class="btn-row-2">
-          <button class="btn btn-primary" id="quickPlayBtn" style="margin-bottom:0;">&#9889; Quick Play</button>
+        <button class="btn btn-primary" id="quickPlayBtn">&#9889; Quick Play</button>
+
+        <div class="btn-row-3">
           <button class="btn btn-outline" id="openServersBtn">Servers</button>
+          <button class="btn btn-outline" id="openSettingsModalBtn">Settings</button>
+          <button class="btn btn-outline" id="openRulesModalBtn">Guide</button>
         </div>
 
         <div class="box-section">
@@ -692,6 +773,7 @@
             <button type="button" class="color-swatch" data-color="#4d79ff" style="background:#4d79ff;" title="Blue"></button>
             <button type="button" class="color-swatch" data-color="#b829ff" style="background:#b829ff;" title="Purple"></button>
             <button type="button" class="color-swatch" data-color="#ff4dd2" style="background:#ff4dd2;" title="Pink"></button>
+            <input type="color" id="customColorPicker" value="#00f3ff" title="Custom Color" style="width:28px;height:28px;border:none;background:transparent;cursor:pointer;" />
           </div>
         </div>
 
@@ -705,30 +787,38 @@
           </div>
         </div>
 
-        <div class="box-section">
+        <div class="box-section" style="margin-bottom:0;">
           <div class="tab-bar">
-            <button type="button" class="tab-btn active" id="tabMainDeviceBtn">Main Device</button>
-            <button type="button" class="tab-btn" id="tabTransferCodeBtn">12-Char Transfer Code</button>
+            <button type="button" class="tab-btn active" id="tabDeviceListBtn">Device List</button>
+            <button type="button" class="tab-btn" id="tabTransferLockBtn">Transfer Lock</button>
           </div>
 
-          <div id="panelMainDevice">
-            <div style="font-size:12px;color:#d6eef8;margin-bottom:8px;">
-              <b>Current Device:</b> <span id="mainDeviceTypeLabel">Desktop</span> •
-              <b>Status:</b> <span id="mainDeviceStatusLabel" style="color:#00ff9d;">Main Device</span>
+          <div id="panelDeviceList">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+              <select id="devicePlatformSelect">
+                <option value="Windows">Windows</option>
+                <option value="Android">Android</option>
+                <option value="iOS">iOS</option>
+                <option value="iPadOS">iPadOS</option>
+                <option value="ChromeOS">ChromeOS</option>
+                <option value="Linux">Linux</option>
+                <option value="macOS">macOS</option>
+                <option value="Steam Deck">Steam Deck</option>
+                <option value="PlayStation / Xbox">PlayStation / Xbox</option>
+                <option value="Smart TV / Browser">Smart TV / Browser</option>
+              </select>
+              <button class="small-btn active" type="button" id="registerDeviceBtn">Link / Update Device</button>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-              <button class="small-btn active" type="button" id="setMainDeviceBtn">Set as Main Device</button>
-              <span class="code-pill" id="mainDeviceCodePreview">------------</span>
-              <button class="small-btn" type="button" id="copyTransferCodeBtn">Copy Code</button>
-            </div>
+            <div id="connectedDevicesList"></div>
           </div>
 
-          <div id="panelTransferCode" style="display:none;">
+          <div id="panelTransferLock" style="display:none;">
             <div style="font-size:11.5px;color:#b8d8eb;margin-bottom:6px;">
-              Your 12-character device transfer code:
+              12-character Transfer Lock code:
             </div>
             <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
               <span class="code-pill" id="transferCodeDisplay">------------</span>
+              <button class="small-btn" type="button" id="copyTransferCodeBtn">Copy Code</button>
               <button class="small-btn" type="button" id="regenTransferCodeBtn">New 12-Char Code</button>
             </div>
             <div style="display:flex;gap:6px;">
@@ -737,23 +827,13 @@
             </div>
           </div>
         </div>
-
-        <div class="box-section" style="margin-bottom:0;">
-          <div class="box-title">
-            <span>Rules, Controls &amp; How to Play</span>
-            <button class="small-btn active" type="button" id="openRulesModalBtn">Open Scrollable Guide</button>
-          </div>
-          <div style="font-size:12px;color:#c2e2f2;">
-            Click <b>Open Scrollable Guide</b> to open a scrollable window with full rules, controls, boosting mechanics, and round voting instructions.
-          </div>
-        </div>
       </div>
 
       <div class="side-card">
         <div class="box-section" id="nikoyAdminSection" style="display:none;">
           <div class="box-title">
             <span>Nikoy Ban &amp; Server Mods</span>
-            <span style="color:#ffe66d;">Nikoy Only</span>
+            <span style="color:#ffe66d;">Nikoy</span>
           </div>
           <div style="display:flex;gap:6px;margin-bottom:8px;">
             <input id="banTargetInput" type="text" maxlength="32" placeholder="Player name or ID..." style="flex:1;" />
@@ -775,7 +855,7 @@
               <button class="small-btn" type="button" id="addFriendBtn">Add</button>
             </span>
           </div>
-          <div id="friendsListHome" style="max-height:130px;overflow-y:auto;"></div>
+          <div id="friendsListHome" style="max-height:125px;overflow-y:auto;"></div>
         </div>
 
         <div class="box-section">
@@ -801,7 +881,7 @@
             <button class="small-btn" type="button" id="leaderboardUserClearBtn">Clear</button>
           </div>
           <div id="searchedUserStatsBox" style="display:none;"></div>
-          <div id="allTimeBoard" style="max-height:190px;overflow-y:auto;margin-top:6px;"></div>
+          <div id="allTimeBoard" style="max-height:175px;overflow-y:auto;margin-top:6px;"></div>
         </div>
       </div>
     </div>
@@ -811,11 +891,11 @@
     <div class="hud-top-left">
       <div id="hudRoomInfo">Room: --</div>
       <div id="hudPlayerStats" style="margin-top:4px;color:#00f3ff;font-weight:800;">Points: 0 | Kills: 0</div>
+      <div class="hud-party-pill" id="hudPartyBox"></div>
       <div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;align-items:center;">
         <button class="small-btn" type="button" id="serverInfoBtn">Server Info</button>
         <button class="small-btn" type="button" id="leaveRoomBtn">Leave</button>
-        <button class="small-btn danger" type="button" id="leavePartyHudBtn" style="display:none;">Leave Party</button>
-        <div class="mic-riser-widget" title="Server Voice Chat & Mic Riser">
+        <div class="mic-riser-widget" id="hudVcWidget" title="Server Voice Chat & Mic Riser">
           <button class="small-btn" type="button" id="serverVcToggleBtn" style="padding:3px 7px;">VC: Off</button>
           <button class="small-btn" type="button" id="serverMuteToggleBtn" style="padding:3px 7px;">Unmuted</button>
           <div class="mic-riser-track">
@@ -825,11 +905,11 @@
       </div>
     </div>
 
-    <div class="hud-timer-center" id="hudTimer">PLAYING • 5:00</div>
-    <div class="respawn-banner" id="respawnBanner">Respawning in 5s...</div>
+    <div class="hud-timer-center" id="hudTimer">PLAYING • 10:00</div>
+    <div class="respawn-banner" id="respawnBanner">Eliminated • Respawning in 4s...</div>
 
     <div class="hud-leaderboard">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;margin-bottom:6px;position:sticky;top:0;background:rgba(5,20,34,0.96);padding-bottom:4px;">
         <span style="font-weight:800;color:#00f3ff;">Leaderboard • Points</span>
       </div>
       <div id="liveLeaderboard"></div>
@@ -843,6 +923,47 @@
         <button class="small-btn" type="submit">Send</button>
       </form>
     </div>
+
+    <div class="touch-controls" id="touchControls">
+      <div class="joystick-base" id="joystickBase">
+        <div class="joystick-stick" id="joystickStick"></div>
+      </div>
+      <button class="boost-btn" type="button" id="boostBtn">BOOST</button>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-box" style="max-width:480px;">
+      <div class="modal-header">
+        <div style="font-weight:900;color:#00f3ff;font-size:16px;">Settings</div>
+        <button class="close-btn" id="closeSettingsModalBtn">&times;</button>
+      </div>
+      <div class="box-section">
+        <div class="box-title">
+          <span>Close Camera FOV (Stay Close)</span>
+          <span id="fovValueLabel">1.00x</span>
+        </div>
+        <input type="range" id="fovSlider" min="0.90" max="1.20" step="0.02" value="1.00" style="width:100%;" />
+      </div>
+      <div class="box-section">
+        <div class="box-title"><span>Voice Chat &amp; Audio</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="small-btn active" type="button" id="settingsVcEnableBtn">Voice Chat: Enabled</button>
+          <button class="small-btn active" type="button" id="settingsMusicBtn">Music: Enabled</button>
+        </div>
+      </div>
+      <div class="box-section">
+        <div class="box-title"><span>Controller Support</span></div>
+        <div id="controllerStatusText" style="font-size:12px;color:#9ec0d6;">
+          Connect a USB/Bluetooth gamepad: Left Stick / D-Pad steers, A/X/RT boosts.
+        </div>
+      </div>
+      <div class="box-section" style="margin-bottom:0;border-color:rgba(255,92,119,0.5);">
+        <div class="box-title" style="color:#ff99aa;"><span>Danger Zone</span></div>
+        <button class="small-btn danger" type="button" id="deleteAccountBtn">Delete Account</button>
+      </div>
+    </div>
   </div>
 
   <div class="modal-backdrop" id="rulesModal">
@@ -854,24 +975,18 @@
       <div class="rules-scroll-body">
         <h4>1. How to Play &amp; Grow</h4>
         <ul>
-          <li><b>Collect Food Pellets:</b> Guide your snake over glowing food orbs around the arena to earn points, increase your score, and grow your body longer.</li>
-          <li><b>Hunt &amp; Cut Off Rivals:</b> Steer across the path of other snakes so they collide with your body segments. Eliminated snakes burst into high-value food orbs that you can eat for big point jumps.</li>
-          <li><b>Stay Aware in Crowded Arenas:</b> Watch nearby snakes and arena hazards so you do not get boxed in near outer walls or map barriers.</li>
+          <li><b>Collect Food Pellets:</b> Guide your snake over glowing food orbs around the arena to earn points and grow.</li>
+          <li><b>Cut Off Rivals:</b> Steer across opponents so they hit your body segments and drop high-value orbs.</li>
         </ul>
-
-        <h4>2. Controls (Keyboard &amp; Touch)</h4>
+        <h4>2. Controls (Keyboard, Joystick, Boost &amp; Controller)</h4>
         <ul>
-          <li><b>Steer Left:</b> Press <b>A</b> or <b>Left Arrow</b> on a keyboard, or tap/hold the <b>left half</b> of the screen on a touch device.</li>
-          <li><b>Steer Right:</b> Press <b>D</b> or <b>Right Arrow</b> on a keyboard, or tap/hold the <b>right half</b> of the screen on a touch device.</li>
-          <li><b>Boost Speed:</b> Hold <b>Space</b> or <b>Shift</b> to accelerate faster and cut off opponents. Boosting requires at least <b>5 points</b> and slowly drains a small amount of points while active.</li>
+          <li><b>Steer:</b> Press <b>A/D</b> or <b>Left/Right Arrow</b>, drag the on-screen <b>Joystick</b>, or move a connected <b>Controller</b> stick/D-pad.</li>
+          <li><b>Boost:</b> Hold <b>Space/Shift</b>, hold the <b>BOOST</b> button, or press <b>A/X/RT</b> on a controller (costs 5+ points).</li>
         </ul>
-
-        <h4>3. Elimination, Respawn &amp; Round Rules</h4>
+        <h4>3. 10-Minute Rounds &amp; Party</h4>
         <ul>
-          <li><b>Arena Walls &amp; Map Barriers:</b> Colliding with the outer neon border or the colored map barriers inside the arena eliminates your snake immediately.</li>
-          <li><b>Elimination &amp; Respawn Timer:</b> When eliminated, your snake drops food orbs along its path, a short respawn countdown begins, and you can watch active snakes while waiting to re-enter.</li>
-          <li><b>5-Minute Rounds &amp; Map Voting:</b> Each match runs for 5 minutes. When the timer reaches zero, gameplay freezes for a voting window where players vote for the next arena map before the next round starts.</li>
-          <li><b>Party &amp; Server Rules:</b> You can create 1 party at a time and invite friends once your party is created. While inside an active party, leaving the server is locked until you leave the party first.</li>
+          <li><b>10-Minute Rounds:</b> Each match runs for 10 minutes before map voting begins.</li>
+          <li><b>Party:</b> Party members are shown inside the server HUD, and party owners can leave whenever they want.</li>
         </ul>
       </div>
     </div>
@@ -955,6 +1070,7 @@
     const nickInput = document.getElementById('nickInput');
     const effectSelect = document.getElementById('effectSelect');
     const privateCodeInput = document.getElementById('privateCodeInput');
+    const onlineCountBadge = document.getElementById('onlineCountBadge');
     const fpsBadge = document.getElementById('fpsBadge');
     const pingBadge = document.getElementById('pingBadge');
     const regionBadge = document.getElementById('regionBadge');
@@ -971,11 +1087,12 @@
     const serverInfoModal = document.getElementById('serverInfoModal');
     const playerProfileModal = document.getElementById('playerProfileModal');
     const rulesModal = document.getElementById('rulesModal');
+    const settingsModal = document.getElementById('settingsModal');
     const invitePartyModal = document.getElementById('invitePartyModal');
     const leaderboardUserSearchInput = document.getElementById('leaderboardUserSearchInput');
     const searchedUserStatsBox = document.getElementById('searchedUserStatsBox');
 
-    [rulesModal, invitePartyModal, serverInfoModal, playerProfileModal, serversModal].forEach((backdrop) => {
+    [rulesModal, settingsModal, invitePartyModal, serverInfoModal, playerProfileModal, serversModal].forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) backdrop.classList.remove('active');
       });
@@ -984,17 +1101,30 @@
     const STORAGE_KEYS = {
       profileId: 'snake_profile_id_v1',
       transferCode: 'snake_transfer_code_12_v1',
-      isMainDevice: 'snake_is_main_device_v1',
       nick: 'snake_nick_v1',
-      savedNames: 'snake_saved_names_v1',
-      retiredNames: 'snake_retired_names_v1',
+      savedNick: 'snake_saved_nick_v1',
       color: 'snake_color_v1',
+      customColor: 'snake_custom_color_v1',
       effect: 'snake_effect_v1',
-      friends: 'snake_friends_v1'
+      friends: 'snake_friends_v1',
+      devices: 'snake_devices_list_v1',
+      fov: 'snake_close_fov_v1',
+      vcEnabled: 'snake_vc_enabled_v1'
     };
 
-    const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-    const clientDeviceType = isMobileUA ? 'Mobile' : 'Desktop';
+    function detectPlatformName() {
+      const ua = navigator.userAgent || '';
+      if (/iPhone/i.test(ua)) return 'iOS';
+      if (/iPad/i.test(ua)) return 'iPadOS';
+      if (/Android/i.test(ua)) return 'Android';
+      if (/CrOS/i.test(ua)) return 'ChromeOS';
+      if (/Linux/i.test(ua)) return 'Linux';
+      if (/Mac/i.test(ua)) return 'macOS';
+      return 'Windows';
+    }
+
+    let clientPlatform = detectPlatformName();
+    document.getElementById('devicePlatformSelect').value = clientPlatform;
 
     function generate12CharCode() {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1011,38 +1141,65 @@
       localStorage.setItem(STORAGE_KEYS.transferCode, transferCode12);
     }
 
-    let isMainDevice = localStorage.getItem(STORAGE_KEYS.isMainDevice) !== '0';
+    let linkedDevices = [];
+    try {
+      linkedDevices = JSON.parse(localStorage.getItem(STORAGE_KEYS.devices) || '[]');
+    } catch (_) {}
+    if (!Array.isArray(linkedDevices) || !linkedDevices.length) {
+      linkedDevices = [{ name: clientPlatform, code: transferCode12 }];
+      localStorage.setItem(STORAGE_KEYS.devices, JSON.stringify(linkedDevices));
+    }
 
-    function updateDeviceTabUi() {
-      document.getElementById('mainDeviceTypeLabel').textContent = clientDeviceType;
-      const statusEl = document.getElementById('mainDeviceStatusLabel');
-      statusEl.textContent = isMainDevice ? 'Main Device' : 'Secondary Device';
-      statusEl.style.color = isMainDevice ? '#00ff9d' : '#ffe66d';
-      document.getElementById('mainDeviceCodePreview').textContent = transferCode12;
+    function renderDeviceList() {
+      const box = document.getElementById('connectedDevicesList');
+      box.innerHTML = linkedDevices
+        .map(
+          (d, i) => `
+          <div class="list-row">
+            <span><b>${escapeHtml(d.name)}</b> <span style="color:#9ec0d6;">• ${escapeHtml(d.code || transferCode12)}</span></span>
+            ${linkedDevices.length > 1 ? `<button class="small-btn" data-del-dev="${i}">Remove</button>` : '<span style="color:#00ff9d;">Active</span>'}
+          </div>`
+        )
+        .join('');
+      box.querySelectorAll('[data-del-dev]').forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.delDev);
+          linkedDevices.splice(idx, 1);
+          localStorage.setItem(STORAGE_KEYS.devices, JSON.stringify(linkedDevices));
+          renderDeviceList();
+        };
+      });
+    }
+    renderDeviceList();
+
+    document.getElementById('registerDeviceBtn').addEventListener('click', () => {
+      clientPlatform = document.getElementById('devicePlatformSelect').value;
+      if (!linkedDevices.some((d) => d.name === clientPlatform)) {
+        linkedDevices.push({ name: clientPlatform, code: transferCode12 });
+        localStorage.setItem(STORAGE_KEYS.devices, JSON.stringify(linkedDevices));
+      }
+      renderDeviceList();
+      syncProfileToServer();
+      showToast(`Linked ${clientPlatform} to your account`);
+    });
+
+    function updateTransferCodeUi() {
       document.getElementById('transferCodeDisplay').textContent = transferCode12;
     }
-    updateDeviceTabUi();
+    updateTransferCodeUi();
 
-    document.getElementById('tabMainDeviceBtn').addEventListener('click', () => {
-      document.getElementById('tabMainDeviceBtn').classList.add('active');
-      document.getElementById('tabTransferCodeBtn').classList.remove('active');
-      document.getElementById('panelMainDevice').style.display = 'block';
-      document.getElementById('panelTransferCode').style.display = 'none';
+    document.getElementById('tabDeviceListBtn').addEventListener('click', () => {
+      document.getElementById('tabDeviceListBtn').classList.add('active');
+      document.getElementById('tabTransferLockBtn').classList.remove('active');
+      document.getElementById('panelDeviceList').style.display = 'block';
+      document.getElementById('panelTransferLock').style.display = 'none';
     });
 
-    document.getElementById('tabTransferCodeBtn').addEventListener('click', () => {
-      document.getElementById('tabTransferCodeBtn').classList.add('active');
-      document.getElementById('tabMainDeviceBtn').classList.remove('active');
-      document.getElementById('panelTransferCode').style.display = 'block';
-      document.getElementById('panelMainDevice').style.display = 'none';
-    });
-
-    document.getElementById('setMainDeviceBtn').addEventListener('click', () => {
-      isMainDevice = true;
-      localStorage.setItem(STORAGE_KEYS.isMainDevice, '1');
-      updateDeviceTabUi();
-      syncProfileToServer();
-      showToast('This device is now set as your Main Device.');
+    document.getElementById('tabTransferLockBtn').addEventListener('click', () => {
+      document.getElementById('tabTransferLockBtn').classList.add('active');
+      document.getElementById('tabDeviceListBtn').classList.remove('active');
+      document.getElementById('panelDeviceList').style.display = 'none';
+      document.getElementById('panelTransferLock').style.display = 'block';
     });
 
     document.getElementById('copyTransferCodeBtn').addEventListener('click', () => {
@@ -1055,29 +1212,71 @@
     document.getElementById('regenTransferCodeBtn').addEventListener('click', () => {
       transferCode12 = generate12CharCode();
       localStorage.setItem(STORAGE_KEYS.transferCode, transferCode12);
-      updateDeviceTabUi();
+      updateTransferCodeUi();
       syncProfileToServer();
-      showToast('Generated a new 12-character device transfer code.');
+      showToast('Generated a new 12-character Transfer Lock code.');
     });
 
     document.getElementById('applyTransferCodeBtn').addEventListener('click', () => {
       const code = (document.getElementById('importTransferCodeInput').value || '')
         .replace(/[^A-Za-z0-9]/g, '')
         .toUpperCase();
-      if (code.length !== 12) {
-        return showToast('Enter a valid 12-character transfer code.');
-      }
+      if (code.length !== 12) return showToast('Enter a valid 12-character code.');
       transferCode12 = code;
-      isMainDevice = false;
       localStorage.setItem(STORAGE_KEYS.transferCode, transferCode12);
-      localStorage.setItem(STORAGE_KEYS.isMainDevice, '0');
-      updateDeviceTabUi();
+      updateTransferCodeUi();
       if (socket.connected) {
-        socket.emit('claim_device_code', { transferCode: transferCode12, deviceType: clientDeviceType });
+        socket.emit('claim_device_code', { transferCode: transferCode12, deviceType: clientPlatform });
       } else {
         wakeRenderServer(true);
       }
-      showToast(`Linking code ${transferCode12}...`);
+      showToast(`Loading code ${transferCode12}...`);
+    });
+
+    let closeFovScale = Number(localStorage.getItem(STORAGE_KEYS.fov) || '1.00');
+    if (closeFovScale < 0.9 || closeFovScale > 1.2) closeFovScale = 1.0;
+    let voiceChatEnabled = localStorage.getItem(STORAGE_KEYS.vcEnabled) !== '0';
+
+    const fovSlider = document.getElementById('fovSlider');
+    const fovValueLabel = document.getElementById('fovValueLabel');
+    fovSlider.value = closeFovScale.toFixed(2);
+    fovValueLabel.textContent = `${closeFovScale.toFixed(2)}x`;
+
+    fovSlider.addEventListener('input', () => {
+      closeFovScale = Number(fovSlider.value);
+      localStorage.setItem(STORAGE_KEYS.fov, closeFovScale.toFixed(2));
+      fovValueLabel.textContent = `${closeFovScale.toFixed(2)}x`;
+    });
+
+    function updateSettingsVcButton() {
+      const btn = document.getElementById('settingsVcEnableBtn');
+      btn.textContent = voiceChatEnabled ? 'Voice Chat: Enabled' : 'Voice Chat: Disabled';
+      btn.classList.toggle('active', voiceChatEnabled);
+      document.getElementById('hudVcWidget').style.display = voiceChatEnabled ? 'inline-flex' : 'none';
+    }
+    updateSettingsVcButton();
+
+    document.getElementById('settingsVcEnableBtn').addEventListener('click', () => {
+      voiceChatEnabled = !voiceChatEnabled;
+      localStorage.setItem(STORAGE_KEYS.vcEnabled, voiceChatEnabled ? '1' : '0');
+      if (!voiceChatEnabled) stopServerVc();
+      updateSettingsVcButton();
+    });
+
+    document.getElementById('openSettingsModalBtn').addEventListener('click', () => settingsModal.classList.add('active'));
+    document.getElementById('closeSettingsModalBtn').addEventListener('click', () => settingsModal.classList.remove('active'));
+
+    document.getElementById('deleteAccountBtn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEYS.profileId);
+      localStorage.removeItem(STORAGE_KEYS.savedNick);
+      localStorage.removeItem(STORAGE_KEYS.friends);
+      socket.emit('delete_account_profile', { profileId: localStorage.getItem(STORAGE_KEYS.profileId) });
+      document.getElementById('statBest').textContent = '0';
+      document.getElementById('statKills').textContent = '0';
+      document.getElementById('statFood').textContent = '0';
+      document.getElementById('statWins').textContent = '0';
+      settingsModal.classList.remove('active');
+      showToast('Account data deleted.');
     });
 
     let state = {
@@ -1086,8 +1285,8 @@
       roomId: null,
       arenaSize: 3200,
       phase: 'PLAYING',
-      timer: 300,
-      map: { name: 'Cyber Laser Core', bg: '#051a2b', grid: '#0d3652', border: '#00ff9d', barrierColor: '#ff2a75', barriers: [] },
+      timer: 600,
+      map: { name: 'Cyber Laser Core', barrierColor: '#ff2a75', barriers: [] },
       maps: [],
       votes: [0, 0, 0, 0, 0],
       snakes: [],
@@ -1109,6 +1308,7 @@
       peers: new Map(),
       steer: 0,
       boosting: false,
+      joySteer: 0,
       mobileTouchTimer: 0,
       pendingJoin: null
     };
@@ -1140,7 +1340,7 @@
           if (notifyOnWake) showToast('Server is awake and connected!');
         }
       } catch (_) {
-        if (notifyOnWake) showToast('Waking Render server (up to 60s on cold start)...');
+        if (notifyOnWake) showToast('Waking Render server...');
         if (!socket.connected) socket.connect();
       } finally {
         clearTimeout(timeoutId);
@@ -1149,9 +1349,7 @@
     }
 
     wakeRenderServer(false);
-    setInterval(() => {
-      wakeRenderServer(false);
-    }, 4 * 60 * 1000);
+    setInterval(() => wakeRenderServer(false), 4 * 60 * 1000);
 
     function resizeCanvas() {
       canvas.width = window.innerWidth;
@@ -1172,96 +1370,95 @@
       }
     }
 
-    const ORIGINAL_SONG_SRC = './music/song1.mp3';
-    let musicEnabled = true;
-    const bgAudio = new Audio(ORIGINAL_SONG_SRC);
-    bgAudio.volume = 0.45;
-    bgAudio.loop = true;
-
-    function playOriginalSongOnce() {
-      bgAudio.src = ORIGINAL_SONG_SRC;
-      if (musicEnabled) bgAudio.play().catch(() => {});
-    }
-
-    document.getElementById('musicBtn').addEventListener('click', () => {
-      musicEnabled = !musicEnabled;
-      document.getElementById('musicBtn').textContent = musicEnabled ? 'Music: On' : 'Music: Off';
-      if (musicEnabled) playOriginalSongOnce();
-      else bgAudio.pause();
-    });
-
-    document.addEventListener('pointerdown', () => {
-      if (musicEnabled && bgAudio.paused) playOriginalSongOnce();
-    }, { once: true });
-
-    document.getElementById('openRulesModalBtn').addEventListener('click', () => {
-      rulesModal.classList.add('active');
-    });
-    document.getElementById('closeRulesModalBtn').addEventListener('click', () => {
-      rulesModal.classList.remove('active');
-    });
-
-    let savedNamesSet = new Set();
-    let retiredNamesSet = new Set();
-
-    try {
-      const arr = JSON.parse(localStorage.getItem(STORAGE_KEYS.savedNames) || '[]');
-      if (Array.isArray(arr)) arr.forEach((n) => savedNamesSet.add(String(n).toLowerCase()));
-    } catch (_) {}
-
-    try {
-      const retArr = JSON.parse(localStorage.getItem(STORAGE_KEYS.retiredNames) || '[]');
-      if (Array.isArray(retArr)) retArr.forEach((n) => retiredNamesSet.add(String(n).toLowerCase()));
-    } catch (_) {}
-
-    let lastActiveNickname = (localStorage.getItem(STORAGE_KEYS.nick) || '').trim();
-
-    function persistNameSets() {
-      localStorage.setItem(STORAGE_KEYS.savedNames, JSON.stringify(Array.from(savedNamesSet)));
-      localStorage.setItem(STORAGE_KEYS.retiredNames, JSON.stringify(Array.from(retiredNamesSet)));
-    }
-
-    function applyNameChangeRetirement(nextNick) {
-      const cleanNext = (nextNick || '').trim();
-      if (lastActiveNickname && cleanNext && lastActiveNickname.toLowerCase() !== cleanNext.toLowerCase()) {
-        retiredNamesSet.add(lastActiveNickname.toLowerCase());
-        persistNameSets();
-        socket.emit('retire_previous_name', { retiredName: lastActiveNickname, nextName: cleanNext });
+    // ==========================================
+    // AUDIO ENGINE (SYNTHWAVE + ./music/song1.mp3)
+    // ==========================================
+    class SynthAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.enabled = true;
+        this.step = 0;
+        this.trackAudio = new Audio('./music/song1.mp3');
+        this.trackAudio.loop = true;
+        this.trackAudio.volume = 0.4;
+        setInterval(() => this.tick(), 280);
       }
-      if (cleanNext) {
-        retiredNamesSet.delete(cleanNext.toLowerCase());
-        lastActiveNickname = cleanNext;
-        localStorage.setItem(STORAGE_KEYS.nick, cleanNext);
-        persistNameSets();
+
+      init() {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+              this.masterGain = this.ctx.createGain();
+              this.masterGain.gain.setValueAtTime(this.enabled ? 0.25 : 0.0001, this.ctx.currentTime);
+              this.masterGain.connect(this.ctx.destination);
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+          if (this.enabled) this.trackAudio.play().catch(() => {});
+        } catch (_) {}
+      }
+
+      toggle() {
+        this.init();
+        this.enabled = !this.enabled;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.enabled ? 0.25 : 0.0001, this.ctx.currentTime, 0.08);
+        }
+        if (this.enabled) this.trackAudio.play().catch(() => {});
+        else this.trackAudio.pause();
+        const label = this.enabled ? 'Music: On' : 'Music: Off';
+        document.getElementById('musicBtn').textContent = label;
+        document.getElementById('settingsMusicBtn').textContent = this.enabled ? 'Music: Enabled' : 'Music: Disabled';
+        return this.enabled;
+      }
+
+      tick() {
+        if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+        const notes = [261.63, 329.63, 392.0, 523.25];
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(notes[this.step % notes.length], this.ctx.currentTime);
+        env.gain.setValueAtTime(0.04, this.ctx.currentTime);
+        env.gain.exponentialRampToValueAtTime(0.0005, this.ctx.currentTime + 0.24);
+        osc.connect(env);
+        env.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.25);
+        this.step++;
       }
     }
 
-    function saveNicknameWithRule() {
-      let val = (nickInput.value || '').trim();
-      if (!val) return;
-      if (savedNamesSet.has(val.toLowerCase())) {
-        const base = val.replace(/#\d+$/, '').slice(0, 11);
-        val = `${base}#1234`;
-      }
-      nickInput.value = val;
-      applyNameChangeRetirement(val);
-      savedNamesSet.add(val.toLowerCase());
-      persistNameSets();
+    const audioEngine = new SynthAudioEngine();
+    document.getElementById('musicBtn').addEventListener('click', () => audioEngine.toggle());
+    document.getElementById('settingsMusicBtn').addEventListener('click', () => audioEngine.toggle());
+    document.addEventListener('pointerdown', () => audioEngine.init(), { once: true });
+
+    document.getElementById('openRulesModalBtn').addEventListener('click', () => rulesModal.classList.add('active'));
+    document.getElementById('closeRulesModalBtn').addEventListener('click', () => rulesModal.classList.remove('active'));
+
+    // Typing any name (including "Nikoy") works immediately without requiring Save;
+    // Save commits/locks the name on the server.
+    function refreshNikoyAdminVisibility() {
+      const typed = (nickInput.value || '').trim().toLowerCase();
+      document.getElementById('nikoyAdminSection').style.display = typed === 'nikoy' ? 'block' : 'none';
+    }
+
+    function saveNicknameExplicitly() {
+      const val = (nickInput.value || '').trim();
+      if (!val) return showToast('Enter a name first.');
+      localStorage.setItem(STORAGE_KEYS.savedNick, val);
+      localStorage.setItem(STORAGE_KEYS.nick, val);
+      socket.emit('commit_saved_name', { nickname: val });
       refreshNikoyAdminVisibility();
       syncProfileToServer();
-      showToast(`Saved name: ${val}`);
     }
 
-    document.getElementById('saveNickBtn').addEventListener('click', saveNicknameWithRule);
-
-    function isStrictNikoy() {
-      return (nickInput.value || '').trim() === 'Nikoy';
-    }
-
-    function refreshNikoyAdminVisibility() {
-      const section = document.getElementById('nikoyAdminSection');
-      section.style.display = isStrictNikoy() ? 'block' : 'none';
-    }
+    document.getElementById('saveNickBtn').addEventListener('click', saveNicknameExplicitly);
+    nickInput.addEventListener('input', refreshNikoyAdminVisibility);
 
     function renderBannedList() {
       const el = document.getElementById('bannedListDisplay');
@@ -1273,18 +1470,20 @@
     }
 
     document.getElementById('banPlayerBtn').addEventListener('click', () => {
-      if (!isStrictNikoy()) return showToast('Only Nikoy can use ban tools.');
+      const actor = (nickInput.value || '').trim();
+      if (actor.toLowerCase() !== 'nikoy') return showToast('Type "Nikoy" to ban.');
       const target = (document.getElementById('banTargetInput').value || '').trim();
       if (!target) return showToast('Enter a player name or ID');
-      socket.emit('nikoy_ban_player', { target, actorName: nickInput.value.trim() });
+      socket.emit('nikoy_ban_player', { target, actorName: actor });
       document.getElementById('banTargetInput').value = '';
     });
 
     document.getElementById('unbanPlayerBtn').addEventListener('click', () => {
-      if (!isStrictNikoy()) return showToast('Only Nikoy can use ban tools.');
+      const actor = (nickInput.value || '').trim();
+      if (actor.toLowerCase() !== 'nikoy') return showToast('Type "Nikoy" to unban.');
       const target = (document.getElementById('banTargetInput').value || '').trim();
       if (!target) return showToast('Enter a player name or ID');
-      socket.emit('nikoy_unban_player', { target, actorName: nickInput.value.trim() });
+      socket.emit('nikoy_unban_player', { target, actorName: actor });
       document.getElementById('banTargetInput').value = '';
     });
 
@@ -1292,14 +1491,12 @@
     let modNoKillOn = false;
 
     document.getElementById('modToggleTauntsBtn').addEventListener('click', () => {
-      if (!isStrictNikoy()) return showToast('Only Nikoy can change server mods.');
       modTauntsOn = !modTauntsOn;
       document.getElementById('modToggleTauntsBtn').textContent = `Taunts: ${modTauntsOn ? 'On' : 'Off'}`;
       socket.emit('nikoy_set_mod', { actorName: nickInput.value.trim(), roomId: state.roomId, mod: 'allowTaunts', value: modTauntsOn });
     });
 
     document.getElementById('modToggleNoKillBtn').addEventListener('click', () => {
-      if (!isStrictNikoy()) return showToast('Only Nikoy can change server mods.');
       modNoKillOn = !modNoKillOn;
       document.getElementById('modToggleNoKillBtn').textContent = `No-Kill: ${modNoKillOn ? 'On' : 'Off'}`;
       socket.emit('nikoy_set_mod', { actorName: nickInput.value.trim(), roomId: state.roomId, mod: 'noKillSnakes', value: modNoKillOn });
@@ -1312,30 +1509,13 @@
       }
     });
 
-    function updateLeaveServerButtonState() {
-      const inParty = Boolean(state.party && state.party.partyId);
-      const leaveBtn = document.getElementById('leaveRoomBtn');
-      const leavePartyHud = document.getElementById('leavePartyHudBtn');
-      const leavePartyHome = document.getElementById('leavePartyHomeBtn');
-
-      if (inParty) {
-        leaveBtn.classList.add('blurred-locked');
-        leaveBtn.disabled = true;
-        leavePartyHud.style.display = 'inline-block';
-        leavePartyHome.style.display = 'inline-block';
-      } else {
-        leaveBtn.classList.remove('blurred-locked');
-        leaveBtn.disabled = false;
-        leavePartyHud.style.display = 'none';
-        leavePartyHome.style.display = 'none';
-      }
-    }
-
     function renderPartyBox() {
       const roleBadge = document.getElementById('partyRoleBadge');
       const membersEl = document.getElementById('partyMembersHome');
       const createBtn = document.getElementById('createPartyBtn');
       const inviteBtn = document.getElementById('inviteFriendsToPartyBtn');
+      const leavePartyHome = document.getElementById('leavePartyHomeBtn');
+      const hudPartyBox = document.getElementById('hudPartyBox');
 
       const hasParty = Boolean(state.party && state.party.partyId);
       if (!hasParty) {
@@ -1344,20 +1524,25 @@
         createBtn.disabled = false;
         createBtn.textContent = 'Create Party';
         inviteBtn.disabled = true;
+        leavePartyHome.style.display = 'none';
+        hudPartyBox.classList.remove('active');
+        hudPartyBox.innerHTML = '';
         renderFriends();
-        updateLeaveServerButtonState();
         return;
       }
 
       const isHost = state.party.hostId === socket.id || state.party.hostName === (nickInput.value || '').trim();
       roleBadge.textContent = `1 / 1 Party • ${isHost ? 'Host' : 'Member'}`;
-      const names = (state.party.members || []).map((m) => escapeHtml(m.name)).join(', ');
-      membersEl.innerHTML = `<div><b>Party:</b> ${escapeHtml(state.party.partyId)} • <b>Host:</b> ${escapeHtml(state.party.hostName)}</div><div><b>Members:</b> ${names || escapeHtml(state.party.hostName)}</div>`;
+      const names = (state.party.members || []).map((m) => escapeHtml(m.name)).join(', ') || escapeHtml(state.party.hostName);
+      membersEl.innerHTML = `<div><b>Party:</b> ${escapeHtml(state.party.partyId)} • <b>Host:</b> ${escapeHtml(state.party.hostName)}</div><div><b>Members:</b> ${names}</div>`;
       createBtn.disabled = true;
       createBtn.textContent = 'Party Created (1/1)';
       inviteBtn.disabled = false;
+      leavePartyHome.style.display = 'inline-block';
+
+      hudPartyBox.classList.add('active');
+      hudPartyBox.innerHTML = `<b>Party (${escapeHtml(state.party.partyId)}):</b> ${names}`;
       renderFriends();
-      updateLeaveServerButtonState();
     }
 
     document.getElementById('createPartyBtn').addEventListener('click', () => {
@@ -1421,7 +1606,6 @@
     }
 
     document.getElementById('leavePartyHomeBtn').addEventListener('click', handleLeavePartyClick);
-    document.getElementById('leavePartyHudBtn').addEventListener('click', handleLeavePartyClick);
 
     socket.on('party_updated', (partyObj) => {
       state.party = partyObj || null;
@@ -1467,7 +1651,7 @@
 
     function addFriendLocalAndServer(name) {
       const clean = (name || '').trim();
-      if (!clean || clean.toLowerCase() === 'bot') {
+      if (!clean || clean.toLowerCase().includes('bot')) {
         return showToast('Bots cannot be added as friends');
       }
       if (!isAlreadyFriend(clean)) {
@@ -1543,60 +1727,6 @@
       }
     });
 
-    function isBotEntity(name, explicitIsBot) {
-      if (explicitIsBot === true || String(name || '').trim().toLowerCase() === 'bot') return true;
-      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
-      return Boolean(liveSnake && liveSnake.isBot);
-    }
-
-    function resolveDeviceLabelForPlayer(name, explicitDevice, explicitIsBot) {
-      if (isBotEntity(name, explicitIsBot)) return 'Bot';
-      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
-      if (explicitDevice) return explicitDevice;
-      if (liveSnake && liveSnake.deviceType) return liveSnake.deviceType;
-      return clientDeviceType;
-    }
-
-    function renderProfileModalActions(playerName, isBotPlayer) {
-      const actionsEl = document.getElementById('profileModalActions');
-      actionsEl.innerHTML = '';
-      const myName = (nickInput.value || '').trim().toLowerCase();
-      if (!playerName || playerName.toLowerCase() === myName) return;
-
-      if (isBotPlayer) {
-        const note = document.createElement('span');
-        note.style.color = '#9ec0d6';
-        note.style.fontSize = '11.5px';
-        note.textContent = 'Bots cannot be added as friends.';
-        actionsEl.appendChild(note);
-        return;
-      }
-
-      const friendBtn = document.createElement('button');
-      friendBtn.className = 'small-btn';
-      friendBtn.textContent = isAlreadyFriend(playerName) ? 'Remove Friend' : 'Accept Friend';
-      friendBtn.onclick = () => {
-        if (isAlreadyFriend(playerName)) {
-          removeFriendLocalAndServer(playerName);
-          showToast(`Removed ${playerName}`);
-        } else {
-          addFriendLocalAndServer(playerName);
-          showToast(`Friends with ${playerName}`);
-        }
-        renderProfileModalActions(playerName, false);
-      };
-      actionsEl.appendChild(friendBtn);
-
-      if (isAlreadyFriend(playerName)) {
-        const inviteBtn = document.createElement('button');
-        inviteBtn.className = 'small-btn active';
-        inviteBtn.textContent = 'Invite to Party';
-        inviteBtn.disabled = !(state.party && state.party.partyId);
-        inviteBtn.onclick = () => inviteFriendToParty(playerName);
-        actionsEl.appendChild(inviteBtn);
-      }
-    }
-
     function openPlayerProfileModal(name, statsObj) {
       const clean = (name || '').trim();
       if (!clean) return;
@@ -1610,51 +1740,21 @@
           allTimeFood: 0,
           wins: 0
         };
-
-      const botFlag = isBotEntity(found.name || clean, found.isBot);
-      const displayName = botFlag ? 'Bot' : (found.name || clean);
-      const deviceLabel = resolveDeviceLabelForPlayer(displayName, found.deviceType, botFlag);
-      const safeName = escapeHtml(displayName);
-      const safeDevice = escapeHtml(deviceLabel);
-
-      document.getElementById('profileModalTitle').textContent = `${displayName} (${deviceLabel})`;
+      const safeName = escapeHtml(found.name || clean);
+      document.getElementById('profileModalTitle').textContent = `${found.name || clean}`;
       document.getElementById('profileModalBody').innerHTML = `
         <div><b>Name:</b> ${safeName}</div>
-        <div><b>Device Type:</b> ${safeDevice}</div>
+        <div><b>Device:</b> ${escapeHtml(found.deviceType || clientPlatform)}</div>
         <div><b>Points:</b> ${Number(found.bestScore ?? found.score ?? 0)}</div>
         <div><b>Kills:</b> ${Number(found.allTimeKills ?? found.kills ?? 0)}</div>
         <div><b>Food:</b> ${Number(found.allTimeFood ?? found.foodEaten ?? 0)}</div>
         <div><b>Wins:</b> ${Number(found.wins ?? found.roundWins ?? 0)}</div>
       `;
-      renderProfileModalActions(displayName, botFlag);
       playerProfileModal.classList.add('active');
-      if (!botFlag) {
-        socket.emit('view_player_profile', { targetName: displayName });
-      }
     }
 
     document.getElementById('closePlayerProfileBtn').addEventListener('click', () => {
       playerProfileModal.classList.remove('active');
-    });
-
-    socket.on('player_profile_data', (p) => {
-      if (!p || !p.name || !playerProfileModal.classList.contains('active')) return;
-      const botFlag = isBotEntity(p.name, p.isBot);
-      const displayName = botFlag ? 'Bot' : p.name;
-      const deviceLabel = resolveDeviceLabelForPlayer(displayName, p.deviceType, botFlag);
-      const safeName = escapeHtml(displayName);
-      const safeDevice = escapeHtml(deviceLabel);
-
-      document.getElementById('profileModalTitle').textContent = `${displayName} (${deviceLabel})`;
-      document.getElementById('profileModalBody').innerHTML = `
-        <div><b>Name:</b> ${safeName}</div>
-        <div><b>Device Type:</b> ${safeDevice}</div>
-        <div><b>Points:</b> ${Number(p.bestScore || 0)}</div>
-        <div><b>Kills:</b> ${Number(p.allTimeKills || 0)}</div>
-        <div><b>Food:</b> ${Number(p.allTimeFood || 0)}</div>
-        <div><b>Wins:</b> ${Number(p.wins || 0)}</div>
-      `;
-      renderProfileModalActions(displayName, botFlag);
     });
 
     document.getElementById('serverInfoBtn').addEventListener('click', () => {
@@ -1668,7 +1768,6 @@
         <div><b>Map:</b> ${escapeHtml(state.map && state.map.name ? state.map.name : 'Arena')}</div>
         <div><b>Phase:</b> ${escapeHtml(state.phase)} (${Number(state.timer)}s)</div>
         <div><b>Players:</b> ${activeHumans} • <b>Bots:</b> ${activeBots}</div>
-        <div><b>Arena Size:</b> ${Number(state.arenaSize)}x${Number(state.arenaSize)}</div>
       `;
       serverInfoModal.classList.add('active');
     });
@@ -1677,30 +1776,22 @@
       serverInfoModal.classList.remove('active');
     });
 
-    const savedNick = localStorage.getItem(STORAGE_KEYS.nick) || '';
     const savedColor = localStorage.getItem(STORAGE_KEYS.color) || 'rainbow';
+    const savedCustomColor = localStorage.getItem(STORAGE_KEYS.customColor) || '#00f3ff';
     const savedEffect = localStorage.getItem(STORAGE_KEYS.effect) || 'rainbow';
     const savedProfileId = localStorage.getItem(STORAGE_KEYS.profileId) || '';
+    const savedNick = localStorage.getItem(STORAGE_KEYS.savedNick) || '';
     let localFriends = [];
     try {
       localFriends = JSON.parse(localStorage.getItem(STORAGE_KEYS.friends) || '[]');
     } catch (_) {}
     state.friends = Array.isArray(localFriends) ? localFriends : [];
 
-    if (savedNick) {
-      nickInput.value = savedNick;
-      savedNamesSet.add(savedNick.toLowerCase());
-      lastActiveNickname = savedNick;
-    }
+    if (savedNick) nickInput.value = savedNick;
     effectSelect.value = savedEffect;
+    const customPicker = document.getElementById('customColorPicker');
+    customPicker.value = savedCustomColor;
     refreshNikoyAdminVisibility();
-
-    nickInput.addEventListener('input', refreshNikoyAdminVisibility);
-    nickInput.addEventListener('change', () => {
-      applyNameChangeRetirement(nickInput.value);
-      refreshNikoyAdminVisibility();
-      syncProfileToServer();
-    });
 
     const swatchButtons = Array.from(document.querySelectorAll('.color-swatch'));
     function setSelectedColor(colorVal) {
@@ -1718,6 +1809,12 @@
       });
     });
 
+    customPicker.addEventListener('input', () => {
+      localStorage.setItem(STORAGE_KEYS.customColor, customPicker.value);
+      setSelectedColor(customPicker.value);
+      syncProfileToServer();
+    });
+
     effectSelect.addEventListener('change', () => {
       localStorage.setItem(STORAGE_KEYS.effect, effectSelect.value);
       syncProfileToServer();
@@ -1730,32 +1827,27 @@
     }
 
     function syncProfileToServer() {
-      const nickname = (nickInput.value || '').trim();
       const effect = effectSelect.value || 'rainbow';
-      if (nickname) localStorage.setItem(STORAGE_KEYS.nick, nickname);
       localStorage.setItem(STORAGE_KEYS.effect, effect);
       if (!socket.connected) return;
       socket.emit('sync_profile', {
         profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
         transferCode: transferCode12,
-        isMainDevice,
-        nickname,
-        deviceType: clientDeviceType,
+        nickname: (nickInput.value || '').trim(),
+        deviceType: clientPlatform,
         skinEffect: effect,
-        friends: state.friends,
-        retiredNames: Array.from(retiredNamesSet)
+        friends: state.friends
       });
     }
 
     function getJoinPayload() {
-      const nickname = (nickInput.value || '').trim() || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+      const typedName = (nickInput.value || '').trim() || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
       const effect = effectSelect.value || 'rainbow';
-      applyNameChangeRetirement(nickname);
       localStorage.setItem(STORAGE_KEYS.effect, effect);
       syncProfileToServer();
       return {
-        nickname,
-        deviceType: clientDeviceType,
+        nickname: typedName,
+        deviceType: clientPlatform,
         skin: {
           colors: getSelectedColors(),
           effect
@@ -1779,10 +1871,8 @@
         searchedUserStatsBox.innerHTML = '';
         return;
       }
-
       const match =
         state.searchedUserRecord ||
-        state.allTimeLeaderboard.find((r) => r.name.toLowerCase() === query.toLowerCase()) ||
         state.allTimeLeaderboard.find((r) => r.name.toLowerCase().includes(query.toLowerCase())) || {
           name: query,
           bestScore: 0,
@@ -1790,7 +1880,6 @@
           wins: 0,
           allTimeFood: 0
         };
-
       searchedUserStatsBox.style.display = 'block';
       searchedUserStatsBox.innerHTML = `
         <div class="user-search-card">
@@ -1802,27 +1891,15 @@
       `;
     }
 
-    function runLeaderboardUserSearch() {
-      const q = (leaderboardUserSearchInput.value || '').trim();
-      state.searchedUserQuery = q;
+    document.getElementById('leaderboardUserSearchBtn').addEventListener('click', () => {
+      state.searchedUserQuery = (leaderboardUserSearchInput.value || '').trim();
       state.searchedUserRecord = null;
-      if (!q) {
-        renderSearchedUserStats();
-        return;
-      }
       renderSearchedUserStats();
-      if (socket.connected) {
-        socket.emit('search_user_stats', { username: q });
-      }
-    }
-
-    document.getElementById('leaderboardUserSearchBtn').addEventListener('click', runLeaderboardUserSearch);
-    leaderboardUserSearchInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        runLeaderboardUserSearch();
+      if (socket.connected && state.searchedUserQuery) {
+        socket.emit('search_user_stats', { username: state.searchedUserQuery });
       }
     });
+
     document.getElementById('leaderboardUserClearBtn').addEventListener('click', () => {
       leaderboardUserSearchInput.value = '';
       state.searchedUserQuery = '';
@@ -1832,14 +1909,7 @@
 
     socket.on('user_stats_search_result', (res) => {
       if (!res || !state.searchedUserQuery) return;
-      if (String(res.query || '').toLowerCase() !== state.searchedUserQuery.toLowerCase()) return;
-      state.searchedUserRecord = res.found || {
-        name: state.searchedUserQuery,
-        bestScore: 0,
-        allTimeKills: 0,
-        wins: 0,
-        allTimeFood: 0
-      };
+      state.searchedUserRecord = res.found || null;
       renderSearchedUserStats();
     });
 
@@ -1847,14 +1917,9 @@
       socket.emit('init_server_profile', {
         profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
         transferCode: transferCode12,
-        isMainDevice,
-        deviceLabel: clientDeviceType,
-        retiredNames: Array.from(retiredNamesSet)
+        deviceLabel: clientPlatform
       });
       socket.emit('get_servers', { friends: state.friends });
-      if (state.searchedUserQuery) {
-        socket.emit('search_user_stats', { username: state.searchedUserQuery });
-      }
       if (state.pendingJoin) {
         const queued = state.pendingJoin;
         state.pendingJoin = null;
@@ -1868,24 +1933,16 @@
       if (acc.transferCode && String(acc.transferCode).length === 12) {
         transferCode12 = String(acc.transferCode).toUpperCase();
         localStorage.setItem(STORAGE_KEYS.transferCode, transferCode12);
-        updateDeviceTabUi();
+        updateTransferCodeUi();
       }
-      document.getElementById('profileIdLabel').textContent = 'STATS';
       document.getElementById('statBest').textContent = acc.bestScore || 0;
       document.getElementById('statKills').textContent = acc.totalKills || 0;
       document.getElementById('statFood').textContent = acc.foodCollected || 0;
       document.getElementById('statWins').textContent = acc.roundWins || 0;
-      const currentLocalNick = (localStorage.getItem(STORAGE_KEYS.nick) || '').trim();
-      if (!currentLocalNick && acc.nickname) {
+      if (!localStorage.getItem(STORAGE_KEYS.savedNick) && acc.nickname) {
         nickInput.value = acc.nickname;
-        lastActiveNickname = acc.nickname;
-        localStorage.setItem(STORAGE_KEYS.nick, acc.nickname);
       }
       refreshNikoyAdminVisibility();
-      if (acc.skinEffect) {
-        effectSelect.value = acc.skinEffect;
-        localStorage.setItem(STORAGE_KEYS.effect, acc.skinEffect);
-      }
       if (!state.friends.length && Array.isArray(acc.friends) && acc.friends.length) {
         state.friends = [...acc.friends];
         localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
@@ -1915,38 +1972,53 @@
       });
     }
 
+    let userGeo = { lat: 43.65, lon: -79.38 };
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          userGeo = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        },
+        () => {}
+      );
+    }
+
+    function estimatePingForServer(srv) {
+      const dLat = (srv.lat ?? 43.65) - userGeo.lat;
+      const dLon = (srv.lon ?? -79.38) - userGeo.lon;
+      const km = Math.hypot(dLat * 111, dLon * 88);
+      return Math.max(12, Math.min(350, Math.round(14 + km * 0.022)));
+    }
+
     function renderServersModal() {
       serversModalList.innerHTML = '';
       if (!state.servers.length) {
-        serversModalList.innerHTML = '<div style="color:#9ec0d6;font-size:12px;">Loading servers from Render...</div>';
+        serversModalList.innerHTML = '<div style="color:#9ec0d6;font-size:12px;">Loading servers...</div>';
         return;
       }
       state.servers.forEach((srv) => {
-        const isFull = srv.humans >= srv.maxHumans;
+        const estPing = estimatePingForServer(srv);
         const card = document.createElement('div');
         card.className = 'server-card';
         card.innerHTML = `
           <div>
-            <div><b>${escapeHtml(srv.id)}</b> • ${escapeHtml(srv.location || srv.region)}</div>
+            <div><b>${escapeHtml(srv.id)}</b> • ${escapeHtml(srv.location || srv.region)} <span style="color:#00ff9d;">(~${estPing} ms)</span></div>
             <div style="color:#9ec0d6;font-size:11px;">Map: ${escapeHtml(srv.mapName)} • Players: ${Number(srv.humans)}/${Number(srv.maxHumans)}</div>
           </div>
-          <button class="small-btn" ${isFull ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : ''}>
-            ${isFull ? 'Full' : 'Join'}
-          </button>
+          <button class="small-btn">Join</button>
         `;
-        const btn = card.querySelector('button');
-        if (!isFull) {
-          btn.onclick = () => {
-            serversModal.classList.remove('active');
-            emitJoinAction('join_specific_room', { roomId: srv.id, ...getJoinPayload() });
-          };
-        }
+        card.querySelector('button').onclick = () => {
+          serversModal.classList.remove('active');
+          emitJoinAction('join_specific_room', { roomId: srv.id, ...getJoinPayload() });
+        };
         serversModalList.appendChild(card);
       });
     }
 
     socket.on('welcome_info', (info) => {
       regionBadge.textContent = `Region: ${info.region || 'Canada'}`;
+      if (typeof info.onlineCount === 'number') {
+        onlineCountBadge.textContent = `Online: ${info.onlineCount}`;
+      }
       if (info.maps) state.maps = info.maps;
       if (info.servers) {
         state.servers = info.servers;
@@ -1955,20 +2027,13 @@
       renderAllTime(info.leaderboard || []);
     });
 
-    socket.on('server_list', (data) => {
-      if (data.region) regionBadge.textContent = `Region: ${data.region}`;
-      if (data.servers) {
-        state.servers = data.servers;
-        renderServersModal();
-      }
-      renderAllTime(data.leaderboard || []);
-    });
-
-    socket.on('leaderboard_update', renderAllTime);
     socket.on('action_notice', (n) => n && n.message && showToast(n.message));
+    socket.on('eliminated_by', ({ killedBy }) => {
+      if (killedBy) showToast(`Eliminated by ${killedBy}`);
+    });
     socket.on('kicked_from_server', (d) => {
       showToast((d && d.message) || 'Disconnected from server');
-      leaveToLobby(true);
+      leaveToLobby();
     });
 
     document.getElementById('quickPlayBtn').addEventListener('click', () => {
@@ -1978,11 +2043,8 @@
     document.getElementById('openServersBtn').addEventListener('click', () => {
       renderServersModal();
       serversModal.classList.add('active');
-      if (socket.connected) {
-        socket.emit('get_servers', { friends: state.friends });
-      } else {
-        wakeRenderServer(true);
-      }
+      if (socket.connected) socket.emit('get_servers', { friends: state.friends });
+      else wakeRenderServer(true);
     });
 
     document.getElementById('closeServersBtn').addEventListener('click', () => {
@@ -2070,6 +2132,7 @@
     }
 
     async function createServerPeer(peerId, initiator) {
+      if (!voiceChatEnabled) return;
       try {
         if (!state.localStream && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
           state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -2101,9 +2164,7 @@
           await pc.setLocalDescription(offer);
           socket.emit('room_vc_signal', { to: peerId, roomId: state.roomId, signal: { sdp: pc.localDescription } });
         }
-      } catch (_) {
-        showToast('Microphone permission unavailable');
-      }
+      } catch (_) {}
     }
 
     function stopServerVc() {
@@ -2121,6 +2182,7 @@
     }
 
     document.getElementById('serverVcToggleBtn').addEventListener('click', async () => {
+      if (!voiceChatEnabled) return showToast('Enable Voice Chat in Settings first.');
       if (!state.roomId) return showToast('Join a server first');
       if (state.vcActive) {
         stopServerVc();
@@ -2150,13 +2212,13 @@
     });
 
     socket.on('room_vc_peer_joined', async ({ peerId }) => {
-      if (state.vcActive && peerId !== socket.id) {
+      if (state.vcActive && voiceChatEnabled && peerId !== socket.id) {
         await createServerPeer(peerId, true);
       }
     });
 
     socket.on('room_vc_signal', async ({ from, signal }) => {
-      if (!state.vcActive) return;
+      if (!state.vcActive || !voiceChatEnabled) return;
       let pc = state.peers.get(from);
       if (!pc) {
         await createServerPeer(from, false);
@@ -2189,16 +2251,17 @@
       chatMessages.innerHTML = '';
     }
 
-    function leaveToLobby(force = false) {
-      if (!force && state.party && state.party.partyId) {
-        return showToast('Leave your party before leaving the server.');
-      }
+    function leaveToLobby() {
       stopServerVc();
       state.inGame = false;
       state.roomId = null;
+      state.snakes = [];
+      state.foods = [];
       state.steer = 0;
+      state.joySteer = 0;
       state.boosting = false;
       state.mobileTouchTimer = 0;
+      canvas.classList.remove('visible');
       respawnBanner.classList.remove('active');
       clearRoomChat();
       votePanel.classList.remove('active');
@@ -2207,7 +2270,7 @@
       socket.emit('leave_room');
     }
 
-    document.getElementById('leaveRoomBtn').addEventListener('click', () => leaveToLobby(false));
+    document.getElementById('leaveRoomBtn').addEventListener('click', () => leaveToLobby());
 
     socket.on('joined_room', (info) => {
       const wasVcActive = state.vcActive;
@@ -2221,9 +2284,11 @@
       if (info.map) state.map = info.map;
       homeScreen.classList.add('hidden');
       gameHud.classList.add('active');
+      canvas.classList.add('visible');
       document.getElementById('hudRoomInfo').textContent = `Room: ${info.roomId} (${info.location || info.region})`;
-      updateLeaveServerButtonState();
-      if (wasVcActive) {
+      updateSettingsVcButton();
+      renderPartyBox();
+      if (wasVcActive && voiceChatEnabled) {
         socket.emit('room_vc_join', { roomId: info.roomId });
       }
     });
@@ -2253,6 +2318,7 @@
     }
 
     socket.on('game_state', (gs) => {
+      if (!state.inGame) return;
       state.arenaSize = gs.arenaSize || 3200;
       state.phase = gs.phase || 'PLAYING';
       state.timer = gs.timer ?? 0;
@@ -2265,14 +2331,14 @@
         if (s.id === state.playerId) {
           return {
             ...s,
-            deviceType: clientDeviceType,
+            deviceType: clientPlatform,
             skin: { ...s.skin, colors: chosenColors, effect: chosenEffect }
           };
         }
         return {
           ...s,
-          name: s.isBot ? 'Bot' : s.name,
-          deviceType: s.isBot ? 'Bot' : (s.deviceType || 'Desktop')
+          name: s.name,
+          deviceType: s.isBot ? 'Bot' : (s.deviceType || 'Windows')
         };
       });
       state.foods = gs.foods || [];
@@ -2287,7 +2353,8 @@
         document.getElementById('hudPlayerStats').textContent =
           `Points: ${me.score} | Kills: ${me.kills} | ${me.alive ? 'Alive' : `Respawn ${me.respawnTimer}s`}`;
         if (!me.alive && state.phase === 'PLAYING') {
-          respawnBanner.textContent = `Respawning in ${Math.max(1, me.respawnTimer)}s...`;
+          const killerText = me.killedBy ? `Killed by ${me.killedBy} • ` : '';
+          respawnBanner.textContent = `${killerText}Respawning in ${Math.max(1, me.respawnTimer)}s...`;
           respawnBanner.classList.add('active');
         } else {
           respawnBanner.classList.remove('active');
@@ -2296,12 +2363,11 @@
         respawnBanner.classList.remove('active');
       }
 
-      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 10);
+      const sorted = [...state.snakes].sort((a, b) => b.score - a.score);
       const lbEl = document.getElementById('liveLeaderboard');
       lbEl.innerHTML = sorted
         .map((s, i) => {
-          const labelName = s.isBot ? 'Bot' : s.name;
-          const safeName = escapeHtml(labelName);
+          const safeName = escapeHtml(s.name);
           return `<div class="list-row"><span>#${i + 1} <b class="clickable-name" data-lb-name="${safeName}" data-lb-bot="${s.isBot ? '1' : '0'}">${safeName}</b></span><b>${Number(s.score)} pts</b></div>`;
         })
         .join('');
@@ -2328,13 +2394,32 @@
       chatMessages.scrollTop = chatMessages.scrollHeight;
     });
 
+    // ==========================================
+    // KEYBOARD + JOYSTICK + BOOST + CONTROLLER
+    // ==========================================
     const keysDown = new Set();
-    function updateInputs() {
-      if (!state.inGame) return;
+    let buttonBoostHeld = false;
+    let padSteer = 0;
+    let padBoost = false;
+
+    function computeSteerAndBoost() {
       let steer = 0;
       if (keysDown.has('ArrowLeft') || keysDown.has('KeyA')) steer -= 1;
       if (keysDown.has('ArrowRight') || keysDown.has('KeyD')) steer += 1;
-      const boosting = keysDown.has('Space') || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight');
+      if (steer === 0 && Math.abs(state.joySteer) > 0.08) steer = state.joySteer;
+      if (steer === 0 && Math.abs(padSteer) > 0.12) steer = padSteer;
+      const boosting =
+        keysDown.has('Space') ||
+        keysDown.has('ShiftLeft') ||
+        keysDown.has('ShiftRight') ||
+        buttonBoostHeld ||
+        padBoost;
+      return { steer, boosting };
+    }
+
+    function sendInputIfChanged() {
+      if (!state.inGame) return;
+      const { steer, boosting } = computeSteerAndBoost();
       if (steer !== state.steer || boosting !== state.boosting) {
         state.steer = steer;
         state.boosting = boosting;
@@ -2354,52 +2439,94 @@
       }
       if (isTextField) return;
       keysDown.add(e.code);
-      updateInputs();
+      sendInputIfChanged();
     });
 
     window.addEventListener('keyup', (e) => {
       keysDown.delete(e.code);
-      updateInputs();
+      sendInputIfChanged();
     });
 
-    window.addEventListener('blur', () => {
-      keysDown.clear();
-      if (state.inGame && (state.steer !== 0 || state.boosting)) {
-        state.steer = 0;
-        state.boosting = false;
-        socket.emit('player_input', { steer: 0, boosting: false });
-      }
+    const joyBase = document.getElementById('joystickBase');
+    const joyStick = document.getElementById('joystickStick');
+    let joyPointerId = null;
+
+    function resetJoystick() {
+      joyPointerId = null;
+      state.joySteer = 0;
+      joyStick.style.left = '33px';
+      joyStick.style.top = '33px';
+      sendInputIfChanged();
+    }
+
+    joyBase.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      joyPointerId = ev.pointerId;
+      joyBase.setPointerCapture(ev.pointerId);
     });
 
-    window.addEventListener('touchstart', (e) => {
-      if (!state.inGame || !e.touches || !e.touches.length) return;
-      const touchX = e.touches[0].clientX;
-      state.steer = touchX < window.innerWidth * 0.5 ? -1 : 1;
-      state.mobileTouchTimer = 0.25;
-      socket.emit('player_input', { steer: state.steer, boosting: state.boosting });
-    }, { passive: true });
+    joyBase.addEventListener('pointermove', (ev) => {
+      if (ev.pointerId !== joyPointerId) return;
+      const rect = joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = ev.clientX - cx;
+      const dy = ev.clientY - cy;
+      const maxR = 33;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(maxR, dist);
+      const ang = Math.atan2(dy, dx);
+      const sx = Math.cos(ang) * clamped;
+      const sy = Math.sin(ang) * clamped;
+      joyStick.style.left = `${33 + sx}px`;
+      joyStick.style.top = `${33 + sy}px`;
+      state.joySteer = Math.max(-1, Math.min(1, sx / maxR));
+      sendInputIfChanged();
+    });
 
-    window.addEventListener('touchend', () => {
-      if (!state.inGame) return;
-      state.mobileTouchTimer = 0.05;
-    }, { passive: true });
+    joyBase.addEventListener('pointerup', resetJoystick);
+    joyBase.addEventListener('pointercancel', resetJoystick);
+
+    const boostBtn = document.getElementById('boostBtn');
+    boostBtn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      buttonBoostHeld = true;
+      boostBtn.classList.add('active');
+      sendInputIfChanged();
+    });
+    boostBtn.addEventListener('pointerup', (ev) => {
+      ev.preventDefault();
+      buttonBoostHeld = false;
+      boostBtn.classList.remove('active');
+      sendInputIfChanged();
+    });
+    boostBtn.addEventListener('pointercancel', () => {
+      buttonBoostHeld = false;
+      boostBtn.classList.remove('active');
+      sendInputIfChanged();
+    });
 
     setInterval(() => {
-      if (!state.inGame) return;
-      if (state.mobileTouchTimer > 0) {
-        state.mobileTouchTimer = Math.max(0, state.mobileTouchTimer - 0.1);
-        if (
-          state.mobileTouchTimer === 0 &&
-          !keysDown.has('ArrowLeft') &&
-          !keysDown.has('KeyA') &&
-          !keysDown.has('ArrowRight') &&
-          !keysDown.has('KeyD')
-        ) {
-          state.steer = 0;
-          socket.emit('player_input', { steer: 0, boosting: state.boosting });
+      padSteer = 0;
+      padBoost = false;
+      if (navigator.getGamepads) {
+        const pads = navigator.getGamepads();
+        for (let i = 0; i < pads.length; i++) {
+          const gp = pads[i];
+          if (!gp) continue;
+          document.getElementById('controllerStatusText').textContent = `Connected: ${gp.id || 'Gamepad'}`;
+          const axisX = gp.axes && typeof gp.axes[0] === 'number' ? gp.axes[0] : 0;
+          const dLeft = gp.buttons && gp.buttons[14] && gp.buttons[14].pressed;
+          const dRight = gp.buttons && gp.buttons[15] && gp.buttons[15].pressed;
+          const bBoost = gp.buttons && ((gp.buttons[0] && gp.buttons[0].pressed) || (gp.buttons[7] && gp.buttons[7].pressed));
+          if (Math.abs(axisX) > 0.2) padSteer = Math.max(-1, Math.min(1, axisX));
+          else if (dLeft && !dRight) padSteer = -1;
+          else if (dRight && !dLeft) padSteer = 1;
+          if (bBoost) padBoost = true;
         }
       }
-    }, 100);
+      sendInputIfChanged();
+    }, 50);
 
     setInterval(() => {
       if (socket.connected) {
@@ -2407,9 +2534,12 @@
       }
     }, 3000);
 
-    socket.on('pong_check', ({ clientTime }) => {
+    socket.on('pong_check', ({ clientTime, roomLat, roomLon }) => {
       if (typeof clientTime === 'number') {
-        pingBadge.textContent = `Ping: ${Math.max(1, Date.now() - clientTime)} ms`;
+        const rtt = Math.max(2, Date.now() - clientTime);
+        const distKm = Math.hypot(((roomLat ?? 43.65) - userGeo.lat) * 111, ((roomLon ?? -79.38) - userGeo.lon) * 88);
+        const est = rtt + Math.round(distKm * 0.015);
+        pingBadge.textContent = `Ping: ${est} ms`;
       }
     });
 
@@ -2434,6 +2564,12 @@
     function draw(now = performance.now()) {
       updateFpsCounter(now);
 
+      if (!state.inGame) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        requestAnimationFrame(draw);
+        return;
+      }
+
       const bgGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
       bgGrad.addColorStop(0, '#041a2f');
       bgGrad.addColorStop(0.55, '#07444a');
@@ -2448,11 +2584,10 @@
         y: state.arenaSize / 2
       };
 
-      const camX = canvas.width / 2 - focus.x;
-      const camY = canvas.height / 2 - focus.y;
-
       ctx.save();
-      ctx.translate(camX, camY);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.scale(closeFovScale, closeFovScale);
+      ctx.translate(-focus.x, -focus.y);
 
       const gridSize = 80;
       ctx.strokeStyle = 'rgba(0, 243, 255, 0.14)';
@@ -2481,7 +2616,7 @@
 
       for (const f of state.foods) {
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.radius || 6, 0, Math.PI * 2);
+        ctx.arc(f.x, f.y, f.radius || 5, 0, Math.PI * 2);
         ctx.fillStyle = f.color || '#ffe66d';
         ctx.fill();
       }
@@ -2492,7 +2627,7 @@
 
         for (let i = s.segments.length - 1; i >= 0; i--) {
           const seg = s.segments[i];
-          const r = i === 0 ? 14 : Math.max(7, 13 - i * 0.12);
+          const r = i === 0 ? 9.5 : Math.max(5.5, 8.5 - i * 0.06);
           const col = getSegmentColor(s, i, now);
 
           ctx.beginPath();
@@ -2502,20 +2637,20 @@
 
           if (effect === 'fire' && i % 3 === 0) {
             ctx.beginPath();
-            ctx.arc(seg.x + Math.sin(now / 70 + i) * 6, seg.y - r - 4, 3.2, 0, Math.PI * 2);
+            ctx.arc(seg.x + Math.sin(now / 70 + i) * 4, seg.y - r - 3, 2.5, 0, Math.PI * 2);
             ctx.fillStyle = '#ffbe0b';
             ctx.fill();
           } else if (effect === 'frost' && i % 4 === 0) {
             ctx.strokeStyle = '#caf0f8';
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.2;
             ctx.stroke();
           }
         }
 
         ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 12px sans-serif';
+        ctx.font = 'bold 11.5px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(s.isBot ? 'Bot' : s.name, s.x, s.y - 20);
+        ctx.fillText(s.name, s.x, s.y - 16);
       }
 
       ctx.restore();
