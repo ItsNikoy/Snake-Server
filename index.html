@@ -12,7 +12,7 @@
       --neon-yellow: #ffe66d;
       --neon-amber: #ffbe0b;
       --bg-dark: #04101c;
-      --panel-bg: rgba(6, 22, 36, 0.92);
+      --panel-bg: rgba(6, 22, 36, 0.94);
       --border-glow: rgba(0, 243, 255, 0.38);
     }
 
@@ -149,14 +149,13 @@
       background: linear-gradient(135deg, #00f3ff, #00ff9d);
       color: #03131d;
       font-size: 15px;
-      margin-bottom: 8px;
     }
 
     .btn-row-2 {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
     .btn-outline {
@@ -236,6 +235,11 @@
       white-space: nowrap;
     }
 
+    .small-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
     .small-btn.active {
       background: rgba(0, 255, 157, 0.24);
       border-color: var(--neon-green);
@@ -281,11 +285,14 @@
       text-transform: uppercase;
     }
 
-    .guide-list {
-      font-size: 11.5px;
-      line-height: 1.5;
-      color: #d6eef8;
-      padding-left: 16px;
+    .search-lookup-card {
+      background: rgba(8, 27, 45, 0.94);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 10px;
+      padding: 9px 11px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      line-height: 1.55;
     }
 
     .list-row {
@@ -323,8 +330,8 @@
 
     .modal-box {
       width: 100%;
-      max-width: 640px;
-      max-height: 80vh;
+      max-width: 660px;
+      max-height: 82vh;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       background: var(--panel-bg);
@@ -352,6 +359,31 @@
       font-size: 15px;
       font-weight: 900;
       cursor: pointer;
+    }
+
+    .rules-scroll-content {
+      font-size: 13px;
+      line-height: 1.65;
+      color: #dff4fc;
+    }
+
+    .rules-scroll-content h4 {
+      color: var(--neon-cyan);
+      margin: 12px 0 6px;
+      font-size: 14px;
+    }
+
+    .rules-scroll-content h4:first-child {
+      margin-top: 0;
+    }
+
+    .rules-scroll-content ul {
+      padding-left: 18px;
+      margin-bottom: 8px;
+    }
+
+    .rules-scroll-content li {
+      margin-bottom: 6px;
     }
 
     .server-card {
@@ -587,8 +619,12 @@
         </div>
 
         <div class="btn-row-2">
-          <button class="btn btn-primary" id="quickPlayBtn" style="margin-bottom:0;">&#9889; Quick Play</button>
+          <button class="btn btn-primary" id="quickPlayBtn">&#9889; Quick Play</button>
           <button class="btn btn-outline" id="openServersBtn">Servers</button>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <button class="btn btn-outline" id="openRulesModalBtn">Rules, Controls &amp; How to Play</button>
         </div>
 
         <div class="box-section">
@@ -624,23 +660,14 @@
           </div>
         </div>
 
-        <div class="box-section">
-          <div class="box-title"><span>Your Stats</span><span id="profileIdLabel">ACC-...</span></div>
+        <div class="box-section" style="margin-bottom:0;">
+          <div class="box-title"><span>Your Stats</span></div>
           <div class="stats-grid">
             <div class="stat-box"><div class="stat-val" id="statBest">0</div><div class="stat-lbl">Points</div></div>
             <div class="stat-box"><div class="stat-val" id="statKills">0</div><div class="stat-lbl">Kills</div></div>
             <div class="stat-box"><div class="stat-val" id="statFood">0</div><div class="stat-lbl">Food</div></div>
             <div class="stat-box"><div class="stat-val" id="statWins">0</div><div class="stat-lbl">Wins</div></div>
           </div>
-        </div>
-
-        <div class="box-section" style="margin-bottom:0;">
-          <div class="box-title"><span>Rules, Controls &amp; How to Play</span></div>
-          <ul class="guide-list">
-            <li><b>How to Play:</b> Eat glowing food to gain points and grow longer. Cut off other snakes so they hit your body.</li>
-            <li><b>Controls:</b> Steer with <b>A / D</b> or <b>Left / Right Arrows</b> (or tap left/right on touch). Hold <b>Space</b> or <b>Shift</b> to boost.</li>
-            <li><b>Rules:</b> Hitting arena walls or barriers eliminates you. When the round timer ends, gameplay freezes for map voting.</li>
-          </ul>
         </div>
       </div>
 
@@ -675,18 +702,32 @@
 
         <div class="box-section">
           <div class="box-title">
-            <span>Party (Invite Friends to Open)</span>
+            <span>Party</span>
             <span id="partyRoleBadge" style="color:#ffe66d;">No Active Party</span>
           </div>
-          <div id="partyMembersHome" style="font-size:11.5px;color:#9ec0d6;margin-bottom:6px;">
-            Invite a friend from your Friends list to open a party.
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <button class="small-btn active" type="button" id="createPartyBtn">Create Party</button>
+            <button class="small-btn" type="button" id="invitePartyFriendBtn" disabled>Invite Friends to Party</button>
+            <button class="small-btn danger" type="button" id="leavePartyHomeBtn" style="display:none;">Leave Party</button>
           </div>
-          <button class="small-btn danger" type="button" id="leavePartyHomeBtn" style="display:none;">Leave Party</button>
+          <div id="partyInvitePickerRow" style="display:none;gap:6px;margin-bottom:8px;">
+            <input id="partyInviteFriendInput" type="text" maxlength="16" placeholder="Friend name to invite..." style="flex:1;" />
+            <button class="small-btn active" type="button" id="sendPartyInviteBtn">Send Invite</button>
+          </div>
+          <div id="partyMembersHome" style="font-size:11.5px;color:#9ec0d6;">
+            Create a party first to unlock friend invites.
+          </div>
         </div>
 
         <div class="box-section" style="margin-bottom:0;">
-          <div class="box-title"><span>All-Time Leaderboard</span><span>Kills • Points • Food • Wins</span></div>
-          <div id="allTimeBoard" style="max-height:190px;overflow-y:auto;margin-top:6px;"></div>
+          <div class="box-title"><span>All-Time Leaderboard</span><span>Search Player</span></div>
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <input id="leaderboardSearchInput" type="text" maxlength="16" placeholder="Search username..." style="flex:1;" />
+            <button class="small-btn" type="button" id="leaderboardSearchBtn">Search</button>
+            <button class="small-btn" type="button" id="leaderboardClearSearchBtn">Clear</button>
+          </div>
+          <div id="leaderboardPlayerLookupResult" class="search-lookup-card" style="display:none;"></div>
+          <div id="allTimeBoard" style="max-height:180px;overflow-y:auto;margin-top:6px;"></div>
         </div>
       </div>
     </div>
@@ -727,6 +768,40 @@
         <input id="chatInput" type="text" maxlength="220" placeholder="Say something..." style="flex:1;" />
         <button class="small-btn" type="submit">Send</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Scrollable Rules, Controls & How to Play Modal -->
+  <div class="modal-backdrop" id="rulesModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div style="font-weight:900;color:#00f3ff;font-size:16px;">Rules, Controls &amp; How to Play</div>
+        <button class="close-btn" id="closeRulesModalBtn">&times;</button>
+      </div>
+      <div class="rules-scroll-content">
+        <h4>How to Play</h4>
+        <ul>
+          <li><b>Eat Food to Grow &amp; Score:</b> Guide your snake through the arena to eat glowing food pellets. Each pellet adds points to your current round score and increases your snake's length.</li>
+          <li><b>Eliminate Rival Snakes:</b> Cut across the path of other snakes so their head crashes into your body. When another snake hits your body, they are eliminated, dropped pellets appear along their body, and you earn a kill plus bonus points.</li>
+          <li><b>Win Rounds &amp; Climb All-Time Stats:</b> Finish with the highest round score when the round timer ends to earn round wins, and build up your all-time Points, Kills, Food, and Wins totals.</li>
+        </ul>
+
+        <h4>Controls (Desktop &amp; Mobile)</h4>
+        <ul>
+          <li><b>Steer Left:</b> Press <b>A</b> or <b>Left Arrow</b> on a keyboard, or tap/hold the left side of the screen on mobile/touch devices.</li>
+          <li><b>Steer Right:</b> Press <b>D</b> or <b>Right Arrow</b> on a keyboard, or tap/hold the right side of the screen on mobile/touch devices.</li>
+          <li><b>Boost Speed:</b> Hold <b>Space</b>, <b>ShiftLeft</b>, or <b>ShiftRight</b> to move faster while you have at least 5 points. Boosting drains a small amount of points continuously while active.</li>
+          <li><b>Server Chat &amp; Voice Chat:</b> Type messages in the bottom-left chat box inside a room, or toggle <b>VC</b> and <b>Mute/Unmuted</b> in the top-left HUD to talk with players in the same room.</li>
+        </ul>
+
+        <h4>Rules, Barriers, Respawns &amp; Map Voting</h4>
+        <ul>
+          <li><b>Outer Walls &amp; Map Barriers:</b> Running into the outer arena boundary or any solid barrier inside the current map eliminates your snake immediately.</li>
+          <li><b>Respawn Cooldown:</b> If you are eliminated during an active round, a respawn timer counts down and spectates an active snake before respawning you into the arena.</li>
+          <li><b>Round Timer &amp; Next-Map Voting:</b> Every round runs on a countdown timer. When the timer reaches zero, gameplay freezes for map voting so players can vote on the next map layout.</li>
+          <li><b>Parties &amp; Private Codes:</b> Create a party first to unlock inviting friends, or enter a private room code to join a code-based room.</li>
+        </ul>
+      </div>
     </div>
   </div>
 
@@ -772,6 +847,7 @@
     const SERVER_URL = 'https://snake-server-wf2i.onrender.com';
     const socket = io(SERVER_URL, {
       transports: ['websocket', 'polling'],
+      autoConnect: false,
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 800
@@ -813,6 +889,7 @@
     const serversModalList = document.getElementById('serversModalList');
     const serverInfoModal = document.getElementById('serverInfoModal');
     const playerProfileModal = document.getElementById('playerProfileModal');
+    const rulesModal = document.getElementById('rulesModal');
 
     const STORAGE_KEYS = {
       profileId: 'snake_profile_id_v1',
@@ -855,7 +932,9 @@
       steer: 0,
       boosting: false,
       mobileTouchTimer: 0,
-      pendingJoin: null
+      pendingJoin: null,
+      wakingServer: false,
+      wakePromise: null
     };
 
     function showToast(text) {
@@ -864,8 +943,64 @@
       clearTimeout(showToast._t);
       showToast._t = setTimeout(() => {
         toastMsg.style.display = 'none';
-      }, 3000);
+      }, 3200);
     }
+
+    // Verified Render wake-up helper targeting /health on snake-server-wf2i.onrender.com
+    async function wakeRenderServer(showStatusToast = false) {
+      if (state.wakePromise) return state.wakePromise;
+
+      state.wakePromise = (async () => {
+        state.wakingServer = true;
+        if (serversModal.classList.contains('active') && !state.servers.length) {
+          renderServersModal();
+        }
+        if (showStatusToast) {
+          showToast('Waking up Render server...');
+        }
+
+        const maxAttempts = 4;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 15000);
+          try {
+            const res = await fetch(`${SERVER_URL}/health?wake=${Date.now()}`, {
+              method: 'GET',
+              cache: 'no-store',
+              signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            if (res.ok) {
+              break;
+            }
+          } catch (_) {
+            clearTimeout(timeoutId);
+            if (attempt < maxAttempts) {
+              await new Promise((r) => setTimeout(r, 1500));
+            }
+          }
+        }
+
+        if (!socket.connected) {
+          socket.connect();
+        } else {
+          socket.emit('get_servers', { friends: state.friends });
+        }
+
+        state.wakingServer = false;
+        state.wakePromise = null;
+        if (serversModal.classList.contains('active')) {
+          renderServersModal();
+        }
+      })();
+
+      return state.wakePromise;
+    }
+
+    wakeRenderServer(false);
+    setInterval(() => {
+      wakeRenderServer(false);
+    }, 600000);
 
     function resizeCanvas() {
       canvas.width = window.innerWidth;
@@ -908,6 +1043,13 @@
       if (musicEnabled && bgAudio.paused) playOriginalSongOnce();
     }, { once: true });
 
+    document.getElementById('openRulesModalBtn').addEventListener('click', () => {
+      rulesModal.classList.add('active');
+    });
+    document.getElementById('closeRulesModalBtn').addEventListener('click', () => {
+      rulesModal.classList.remove('active');
+    });
+
     let savedNamesSet = new Set();
     let retiredNamesSet = new Set();
 
@@ -933,7 +1075,9 @@
       if (lastActiveNickname && cleanNext && lastActiveNickname.toLowerCase() !== cleanNext.toLowerCase()) {
         retiredNamesSet.add(lastActiveNickname.toLowerCase());
         persistNameSets();
-        socket.emit('retire_previous_name', { retiredName: lastActiveNickname, nextName: cleanNext });
+        if (socket.connected) {
+          socket.emit('retire_previous_name', { retiredName: lastActiveNickname, nextName: cleanNext });
+        }
       }
       if (cleanNext) {
         retiredNamesSet.delete(cleanNext.toLowerCase());
@@ -1039,14 +1183,25 @@
     }
 
     function renderPartyBox() {
+      const hasParty = Boolean(state.party && state.party.partyId);
       const roleBadge = document.getElementById('partyRoleBadge');
       const membersEl = document.getElementById('partyMembersHome');
-      if (!state.party || !state.party.partyId) {
+      const createBtn = document.getElementById('createPartyBtn');
+      const inviteBtn = document.getElementById('invitePartyFriendBtn');
+      const pickerRow = document.getElementById('partyInvitePickerRow');
+
+      createBtn.disabled = hasParty;
+      inviteBtn.disabled = !hasParty;
+      inviteBtn.classList.toggle('active', hasParty);
+
+      if (!hasParty) {
+        pickerRow.style.display = 'none';
         roleBadge.textContent = 'No Active Party';
-        membersEl.textContent = 'Invite a friend from your Friends list to open a party.';
+        membersEl.textContent = 'Create a party first to unlock friend invites.';
         updateLeaveServerButtonState();
         return;
       }
+
       const isHost = state.party.hostId === socket.id || state.party.hostName === (nickInput.value || '').trim();
       roleBadge.textContent = isHost ? `Host • ${state.party.partyId}` : `Member • ${state.party.partyId}`;
       const names = (state.party.members || []).map((m) => escapeHtml(m.name)).join(', ');
@@ -1054,11 +1209,48 @@
       updateLeaveServerButtonState();
     }
 
+    document.getElementById('createPartyBtn').addEventListener('click', () => {
+      if (state.party && state.party.partyId) {
+        return showToast('You can only have 1 active party at a time.');
+      }
+      if (!socket.connected) {
+        wakeRenderServer(true);
+        return showToast('Connecting to server to create party...');
+      }
+      socket.emit('create_party', {
+        nickname: (nickInput.value || '').trim() || 'Player',
+        roomId: state.roomId
+      });
+    });
+
+    document.getElementById('invitePartyFriendBtn').addEventListener('click', () => {
+      if (!state.party || !state.party.partyId) {
+        return showToast('Create a party first before inviting friends.');
+      }
+      const pickerRow = document.getElementById('partyInvitePickerRow');
+      pickerRow.style.display = pickerRow.style.display === 'none' ? 'flex' : 'none';
+    });
+
+    document.getElementById('sendPartyInviteBtn').addEventListener('click', () => {
+      if (!state.party || !state.party.partyId) {
+        return showToast('Create a party first before inviting friends.');
+      }
+      const inp = document.getElementById('partyInviteFriendInput');
+      const targetName = (inp.value || '').trim();
+      if (!targetName) return showToast('Enter a friend name to invite');
+      inviteFriendToParty(targetName);
+      inp.value = '';
+    });
+
     function inviteFriendToParty(friendName) {
       const clean = (friendName || '').trim();
       if (!clean) return;
+      if (!state.party || !state.party.partyId) {
+        return showToast('Create a party first before inviting friends.');
+      }
       socket.emit('invite_friend_to_party', {
         targetName: clean,
+        partyId: state.party.partyId,
         roomId: state.roomId
       });
       showToast(`Invited ${clean} to party`);
@@ -1408,13 +1600,12 @@
       };
     }
 
-    function emitJoinAction(eventName, payload) {
+    async function emitJoinAction(eventName, payload) {
       if (socket.connected) {
         socket.emit(eventName, payload);
       } else {
         state.pendingJoin = { eventName, payload };
-        socket.connect();
-        showToast('Connecting to server...');
+        await wakeRenderServer(true);
       }
     }
 
@@ -1435,7 +1626,6 @@
     socket.on('server_profile_loaded', (acc) => {
       if (!acc) return;
       localStorage.setItem(STORAGE_KEYS.profileId, acc.profileId);
-      document.getElementById('profileIdLabel').textContent = acc.profileId;
       document.getElementById('statBest').textContent = acc.bestScore || 0;
       document.getElementById('statKills').textContent = acc.totalKills || 0;
       document.getElementById('statFood').textContent = acc.foodCollected || 0;
@@ -1456,6 +1646,56 @@
         localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
       }
       renderFriends();
+    });
+
+    // Leaderboard username search card formatted with exact labels requested
+    function renderLookupCard(playerObj, queryName) {
+      const box = document.getElementById('leaderboardPlayerLookupResult');
+      const targetName = playerObj ? playerObj.name : queryName;
+      const pts = Number(playerObj ? playerObj.bestScore : 0) || 0;
+      const kills = Number(playerObj ? playerObj.allTimeKills : 0) || 0;
+      const wins = Number(playerObj ? playerObj.wins : 0) || 0;
+      const food = Number(playerObj ? playerObj.allTimeFood : 0) || 0;
+
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div style="font-weight:800;color:#00f3ff;margin-bottom:4px;">${escapeHtml(targetName)}</div>
+        <div>All time Points: <b>${pts}</b></div>
+        <div>All time Kills: <b>${kills}</b></div>
+        <div>All time Wins: <b>${wins}</b></div>
+        <div>All time Food: <b>${food}</b></div>
+      `;
+    }
+
+    function runLeaderboardSearch() {
+      const q = (document.getElementById('leaderboardSearchInput').value || '').trim();
+      if (!q) {
+        document.getElementById('leaderboardPlayerLookupResult').style.display = 'none';
+        return;
+      }
+      const match = state.allTimeLeaderboard.find((r) => String(r.name || '').toLowerCase() === q.toLowerCase());
+      renderLookupCard(match || null, q);
+      if (socket.connected) {
+        socket.emit('search_leaderboard_player', { query: q });
+      }
+    }
+
+    document.getElementById('leaderboardSearchBtn').addEventListener('click', runLeaderboardSearch);
+    document.getElementById('leaderboardSearchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runLeaderboardSearch();
+      }
+    });
+    document.getElementById('leaderboardClearSearchBtn').addEventListener('click', () => {
+      document.getElementById('leaderboardSearchInput').value = '';
+      document.getElementById('leaderboardPlayerLookupResult').style.display = 'none';
+    });
+
+    socket.on('leaderboard_search_result', ({ query, player }) => {
+      const currentQ = (document.getElementById('leaderboardSearchInput').value || '').trim();
+      if (!currentQ) return;
+      renderLookupCard(player || null, query || currentQ);
     });
 
     function renderAllTime(list = []) {
@@ -1482,7 +1722,7 @@
     function renderServersModal() {
       serversModalList.innerHTML = '';
       if (!state.servers.length) {
-        serversModalList.innerHTML = '<div style="color:#9ec0d6;font-size:12px;">No public servers found.</div>';
+        serversModalList.innerHTML = `<div style="color:#9ec0d6;font-size:12px;">${state.wakingServer ? 'Waking Render server (https://snake-server-wf2i.onrender.com)...' : 'Loading servers...'}</div>`;
         return;
       }
       state.servers.forEach((srv) => {
@@ -1539,10 +1779,10 @@
       emitJoinAction('quick_play_closest', getJoinPayload());
     });
 
-    document.getElementById('openServersBtn').addEventListener('click', () => {
-      socket.emit('get_servers', { friends: state.friends });
+    document.getElementById('openServersBtn').addEventListener('click', async () => {
       renderServersModal();
       serversModal.classList.add('active');
+      await wakeRenderServer(false);
     });
 
     document.getElementById('closeServersBtn').addEventListener('click', () => {
