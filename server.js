@@ -13,7 +13,7 @@ const io = new Server(server, {
 });
 
 app.use(express.static(__dirname));
-app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }));
+app.get('/health', (req, res) => res.status(200).json({ status: 'ok', time: Date.now() }));
 
 const ARENA_SIZE = 3200;
 const TICK_RATE = 30;
@@ -101,7 +101,9 @@ function saveData() {
     const profilesObj = {};
     for (const [k, v] of accountProfiles.entries()) profilesObj[k] = v;
     const namesObj = {};
-    for (const [k, v] of nameRegistry.entries()) namesObj[k] = { ...v, friends: Array.from(v.friends || []) };
+    for (const [k, v] of nameRegistry.entries()) {
+      namesObj[k] = { ...v, friends: Array.from(v.friends || []) };
+    }
     fs.writeFileSync(
       DATA_FILE,
       JSON.stringify(
@@ -127,14 +129,32 @@ function scheduleSaveData() {
   }, 3000);
 }
 
+function flushSaveData() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  saveData();
+}
+
 function loadData() {
   try {
     if (!fs.existsSync(DATA_FILE)) return;
     const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    if (raw.profiles) Object.entries(raw.profiles).forEach(([k, v]) => accountProfiles.set(k, v));
-    if (raw.names) Object.entries(raw.names).forEach(([k, v]) => nameRegistry.set(k, { ...v, friends: new Set(v.friends || []) }));
-    if (Array.isArray(raw.bans)) raw.bans.forEach((b) => bannedSet.add(String(b).toLowerCase()));
-    if (Array.isArray(raw.retiredNames)) raw.retiredNames.forEach((n) => retiredNamesSet.add(String(n).toLowerCase()));
+    if (raw.profiles) {
+      Object.entries(raw.profiles).forEach(([k, v]) => accountProfiles.set(k, v));
+    }
+    if (raw.names) {
+      Object.entries(raw.names).forEach(([k, v]) => {
+        nameRegistry.set(k, { ...v, friends: new Set(v.friends || []) });
+      });
+    }
+    if (Array.isArray(raw.bans)) {
+      raw.bans.forEach((b) => bannedSet.add(String(b).toLowerCase()));
+    }
+    if (Array.isArray(raw.retiredNames)) {
+      raw.retiredNames.forEach((n) => retiredNamesSet.add(String(n).toLowerCase()));
+    }
   } catch (_) {}
 }
 loadData();
@@ -177,7 +197,15 @@ function getOrCreateAccount(pid, deviceType = 'Desktop') {
   return acc;
 }
 
-function recordProgress(name, killsDelta = 0, foodDelta = 0, scoreSample = 0, profileId = null, winsDelta = 0, deviceType = 'Desktop') {
+function recordProgress(
+  name,
+  killsDelta = 0,
+  foodDelta = 0,
+  scoreSample = 0,
+  profileId = null,
+  winsDelta = 0,
+  deviceType = 'Desktop'
+) {
   if (!name || isBotName(name)) return;
   const key = name.toLowerCase();
   let entry = nameRegistry.get(key);
@@ -611,7 +639,9 @@ function broadcastFriendsStatuses() {
 }
 
 function joinSocketToRoom(socket, room, payload = {}) {
-  const rawNick = (payload.nickname || socket.data.nickname || `Guest-${Math.floor(1000 + Math.random() * 9000)}`).trim().slice(0, 16);
+  const rawNick = (payload.nickname || socket.data.nickname || `Guest-${Math.floor(1000 + Math.random() * 9000)}`)
+    .trim()
+    .slice(0, 16);
   const nick = isBotName(rawNick) ? 'Player' : rawNick;
 
   if (isBannedTarget(nick, socket.data.profileId)) {
@@ -747,6 +777,37 @@ io.on('connection', (socket) => {
     broadcastFriendsStatuses();
   });
 
+  socket.on('search_user_stats', ({ username } = {}) => {
+    const query = String(username || '').trim();
+    if (!query) return;
+    const lower = query.toLowerCase();
+    const exact = nameRegistry.get(lower);
+    let found = null;
+    if (exact && !isBotName(exact.name)) {
+      found = {
+        name: exact.name,
+        bestScore: exact.bestScore || 0,
+        allTimeKills: exact.allTimeKills || 0,
+        wins: exact.wins || 0,
+        allTimeFood: exact.allTimeFood || 0
+      };
+    } else {
+      for (const e of nameRegistry.values()) {
+        if (!isBotName(e.name) && e.name.toLowerCase().includes(lower)) {
+          found = {
+            name: e.name,
+            bestScore: e.bestScore || 0,
+            allTimeKills: e.allTimeKills || 0,
+            wins: e.wins || 0,
+            allTimeFood: e.allTimeFood || 0
+          };
+          break;
+        }
+      }
+    }
+    socket.emit('user_stats_search_result', { query, found });
+  });
+
   socket.on('quick_play_closest', (payload = {}) => {
     const firstRoom = rooms.values().next().value || createRoom();
     joinSocketToRoom(socket, firstRoom, payload);
@@ -811,7 +872,7 @@ io.on('connection', (socket) => {
     const clean = String(target || '').trim().toLowerCase();
     if (!clean) return;
     bannedSet.add(clean);
-    saveData();
+    flushSaveData();
     io.emit('nikoy_ban_list', Array.from(bannedSet));
     const targetSid = socketByName.get(clean);
     if (targetSid) {
@@ -823,7 +884,7 @@ io.on('connection', (socket) => {
     if (!isStrictNikoy(actorName) || !isStrictNikoy(socket.data.nickname)) return;
     const clean = String(target || '').trim().toLowerCase();
     bannedSet.delete(clean);
-    saveData();
+    flushSaveData();
     io.emit('nikoy_ban_list', Array.from(bannedSet));
   });
 
@@ -857,6 +918,23 @@ io.on('connection', (socket) => {
     const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
     if (acc) acc.friends = list;
     scheduleSaveData();
+  });
+
+  socket.on('create_voice_party', ({ hostName } = {}) => {
+    if (socket.data.partyId && parties.has(socket.data.partyId)) {
+      emitPartyToMembers(parties.get(socket.data.partyId));
+      return socket.emit('action_notice', { message: 'You already have 1 active party.' });
+    }
+    const partyId = `PARTY-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const party = {
+      id: partyId,
+      hostId: socket.id,
+      hostName: String(hostName || socket.data.nickname || 'Player').trim().slice(0, 16) || 'Player',
+      members: new Set([socket.id])
+    };
+    parties.set(partyId, party);
+    socket.data.partyId = partyId;
+    emitPartyToMembers(party);
   });
 
   socket.on('invite_friend_to_party', ({ targetName, roomId } = {}) => {
@@ -930,7 +1008,15 @@ io.on('connection', (socket) => {
     const clean = String(targetName || '').trim();
     if (!clean) return;
     if (isBotName(clean)) {
-      return socket.emit('player_profile_data', { name: 'Bot', deviceType: 'Bot', isBot: true, bestScore: 0, allTimeKills: 0, allTimeFood: 0, wins: 0 });
+      return socket.emit('player_profile_data', {
+        name: 'Bot',
+        deviceType: 'Bot',
+        isBot: true,
+        bestScore: 0,
+        allTimeKills: 0,
+        allTimeFood: 0,
+        wins: 0
+      });
     }
     const entry = nameRegistry.get(clean.toLowerCase());
     if (entry) {
@@ -1002,7 +1088,7 @@ io.on('connection', (socket) => {
 });
 
 process.on('SIGTERM', () => {
-  saveData();
+  flushSaveData();
   process.exit(0);
 });
 
