@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>SNAKE</title>
-  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="https://snake-server-wf2i.onrender.com/socket.io/socket.io.js"></script>
   <style>
     :root {
       --neon-cyan: #00f3ff;
@@ -81,7 +81,7 @@
 
     .home-layout {
       width: 100%;
-      max-width: 1140px;
+      max-width: 1160px;
       display: grid;
       grid-template-columns: 1.15fr 1fr;
       gap: 16px;
@@ -247,6 +247,13 @@
       color: #ff99aa;
     }
 
+    .small-btn.blurred-locked {
+      filter: blur(1.2px);
+      opacity: 0.42;
+      pointer-events: none;
+      cursor: not-allowed;
+    }
+
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -381,7 +388,7 @@
       padding: 9px 12px;
       pointer-events: auto;
       font-size: 12px;
-      max-width: 360px;
+      max-width: 390px;
     }
 
     .hud-timer-center {
@@ -415,6 +422,27 @@
 
     .respawn-banner.active {
       display: block;
+    }
+
+    .party-invite-banner {
+      position: fixed;
+      top: 98px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 95;
+      background: rgba(6, 24, 40, 0.97);
+      border: 1.5px solid var(--neon-green);
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+      font-size: 12.5px;
+    }
+
+    .party-invite-banner.active {
+      display: flex;
     }
 
     .hud-leaderboard {
@@ -541,6 +569,13 @@
     <button class="pill-badge" type="button" id="musicBtn">Music: On</button>
   </div>
 
+  <!-- Party Invite Notification (works on Home and In-Game) -->
+  <div class="party-invite-banner" id="partyInviteBanner">
+    <span id="partyInviteText">Invited to party</span>
+    <button class="small-btn active" type="button" id="acceptPartyInviteBtn">Accept</button>
+    <button class="small-btn danger" type="button" id="declinePartyInviteBtn">Decline</button>
+  </div>
+
   <div id="homeScreen">
     <div class="home-layout">
       <div class="home-card">
@@ -610,15 +645,19 @@
       </div>
 
       <div class="side-card">
-        <div class="box-section" id="nikoyBanSection">
+        <div class="box-section" id="nikoyAdminSection" style="display:none;">
           <div class="box-title">
-            <span>Nikoy Ban Control</span>
-            <span style="color:#ffe66d;">Nikoy Tools</span>
+            <span>Nikoy Ban &amp; Server Mods</span>
+            <span style="color:#ffe66d;">Nikoy Only</span>
           </div>
-          <div style="display:flex;gap:6px;margin-bottom:6px;">
-            <input id="banTargetInput" type="text" maxlength="32" placeholder="Player name or ID to ban..." style="flex:1;" />
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <input id="banTargetInput" type="text" maxlength="32" placeholder="Player name or ID..." style="flex:1;" />
             <button class="small-btn danger" type="button" id="banPlayerBtn">Ban</button>
             <button class="small-btn" type="button" id="unbanPlayerBtn">Unban</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <button class="small-btn" type="button" id="modToggleTauntsBtn">Taunts: On</button>
+            <button class="small-btn" type="button" id="modToggleNoKillBtn">No-Kill: Off</button>
           </div>
           <div id="bannedListDisplay" style="font-size:11px;color:#9ec0d6;">No active bans listed.</div>
         </div>
@@ -631,12 +670,23 @@
               <button class="small-btn" type="button" id="addFriendBtn">Add</button>
             </span>
           </div>
-          <div id="friendsListHome" style="max-height:110px;overflow-y:auto;"></div>
+          <div id="friendsListHome" style="max-height:130px;overflow-y:auto;"></div>
+        </div>
+
+        <div class="box-section">
+          <div class="box-title">
+            <span>Party (Invite Friends to Open)</span>
+            <span id="partyRoleBadge" style="color:#ffe66d;">No Active Party</span>
+          </div>
+          <div id="partyMembersHome" style="font-size:11.5px;color:#9ec0d6;margin-bottom:6px;">
+            Invite a friend from your Friends list to open a party.
+          </div>
+          <button class="small-btn danger" type="button" id="leavePartyHomeBtn" style="display:none;">Leave Party</button>
         </div>
 
         <div class="box-section" style="margin-bottom:0;">
           <div class="box-title"><span>All-Time Leaderboard</span><span>Kills • Points • Food • Wins</span></div>
-          <div id="allTimeBoard" style="max-height:220px;overflow-y:auto;margin-top:6px;"></div>
+          <div id="allTimeBoard" style="max-height:190px;overflow-y:auto;margin-top:6px;"></div>
         </div>
       </div>
     </div>
@@ -649,6 +699,7 @@
       <div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;align-items:center;">
         <button class="small-btn" type="button" id="serverInfoBtn">Server Info</button>
         <button class="small-btn" type="button" id="leaveRoomBtn">Leave</button>
+        <button class="small-btn danger" type="button" id="leavePartyHudBtn" style="display:none;">Leave Party</button>
         <div class="mic-riser-widget" title="Server Voice Chat & Mic Riser">
           <button class="small-btn" type="button" id="serverVcToggleBtn" style="padding:3px 7px;">VC: Off</button>
           <button class="small-btn" type="button" id="serverMuteToggleBtn" style="padding:3px 7px;">Unmuted</button>
@@ -722,7 +773,7 @@
   <div class="toast-msg" id="toastMsg"></div>
 
   <script>
-    const SERVER_URL = window.location.origin;
+    const SERVER_URL = 'https://snake-server-wf2i.onrender.com';
     const socket = io(SERVER_URL, {
       transports: ['websocket', 'polling'],
       reconnection: true,
@@ -747,6 +798,7 @@
     const votePanel = document.getElementById('votePanel');
     const voteOptions = document.getElementById('voteOptions');
     const respawnBanner = document.getElementById('respawnBanner');
+    const partyInviteBanner = document.getElementById('partyInviteBanner');
     const chatMessages = document.getElementById('chatMessages');
     const chatForm = document.getElementById('chatForm');
     const chatInput = document.getElementById('chatInput');
@@ -759,10 +811,10 @@
       profileId: 'snake_profile_id_v1',
       nick: 'snake_nick_v1',
       savedNames: 'snake_saved_names_v1',
+      retiredNames: 'snake_retired_names_v1',
       color: 'snake_color_v1',
       effect: 'snake_effect_v1',
-      friends: 'snake_friends_v1',
-      bannedList: 'snake_nikoy_bans_v1'
+      friends: 'snake_friends_v1'
     };
 
     const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
@@ -783,7 +835,10 @@
       servers: [],
       allTimeLeaderboard: [],
       friends: [],
+      friendStatuses: {},
       bannedPlayers: [],
+      party: null,
+      pendingInvite: null,
       vcActive: false,
       vcMuted: false,
       localStream: null,
@@ -812,21 +867,20 @@
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
 
-    // Live FPS calculator (works on home screen and in game)
+    // Live FPS calculator
     let fpsFrames = 0;
     let fpsLastSample = performance.now();
     function updateFpsCounter(now) {
       fpsFrames += 1;
       const elapsed = now - fpsLastSample;
       if (elapsed >= 500) {
-        const currentFps = Math.round((fpsFrames * 1000) / elapsed);
-        fpsBadge.textContent = `FPS: ${currentFps}`;
+        fpsBadge.textContent = `FPS: ${Math.round((fpsFrames * 1000) / elapsed)}`;
         fpsFrames = 0;
         fpsLastSample = now;
       }
     }
 
-    // Single original song only (no cycling, no song bar UI)
+    // Single original song only
     const ORIGINAL_SONG_SRC = './music/song1.mp3';
     let musicEnabled = true;
     const bgAudio = new Audio(ORIGINAL_SONG_SRC);
@@ -835,9 +889,7 @@
 
     function playOriginalSongOnce() {
       bgAudio.src = ORIGINAL_SONG_SRC;
-      if (musicEnabled) {
-        bgAudio.play().catch(() => {});
-      }
+      if (musicEnabled) bgAudio.play().catch(() => {});
     }
 
     document.getElementById('musicBtn').addEventListener('click', () => {
@@ -851,13 +903,43 @@
       if (musicEnabled && bgAudio.paused) playOriginalSongOnce();
     }, { once: true });
 
-    // Save button appends #1234 when already saved
+    // ==========================================
+    // NAME RETIRING WHEN CHANGED + SAVE #1234 RULE
+    // ==========================================
     let savedNamesSet = new Set();
+    let retiredNamesSet = new Set();
+
     try {
       const arr = JSON.parse(localStorage.getItem(STORAGE_KEYS.savedNames) || '[]');
       if (Array.isArray(arr)) arr.forEach((n) => savedNamesSet.add(String(n).toLowerCase()));
-    } catch (_) {
-      savedNamesSet = new Set();
+    } catch (_) {}
+
+    try {
+      const retArr = JSON.parse(localStorage.getItem(STORAGE_KEYS.retiredNames) || '[]');
+      if (Array.isArray(retArr)) retArr.forEach((n) => retiredNamesSet.add(String(n).toLowerCase()));
+    } catch (_) {}
+
+    let lastActiveNickname = (localStorage.getItem(STORAGE_KEYS.nick) || '').trim();
+
+    function persistNameSets() {
+      localStorage.setItem(STORAGE_KEYS.savedNames, JSON.stringify(Array.from(savedNamesSet)));
+      localStorage.setItem(STORAGE_KEYS.retiredNames, JSON.stringify(Array.from(retiredNamesSet)));
+    }
+
+    function applyNameChangeRetirement(nextNick) {
+      const cleanNext = (nextNick || '').trim();
+      if (lastActiveNickname && cleanNext && lastActiveNickname.toLowerCase() !== cleanNext.toLowerCase()) {
+        retiredNamesSet.add(lastActiveNickname.toLowerCase());
+        persistNameSets();
+        socket.emit('retire_previous_name', { retiredName: lastActiveNickname, nextName: cleanNext });
+      }
+      if (cleanNext) {
+        // Explicitly typing a retired name reclaims it for active use
+        retiredNamesSet.delete(cleanNext.toLowerCase());
+        lastActiveNickname = cleanNext;
+        localStorage.setItem(STORAGE_KEYS.nick, cleanNext);
+        persistNameSets();
+      }
     }
 
     function saveNicknameWithRule() {
@@ -868,21 +950,26 @@
         val = `${base}#1234`;
       }
       nickInput.value = val;
+      applyNameChangeRetirement(val);
       savedNamesSet.add(val.toLowerCase());
-      localStorage.setItem(STORAGE_KEYS.savedNames, JSON.stringify(Array.from(savedNamesSet)));
-      localStorage.setItem(STORAGE_KEYS.nick, val);
+      persistNameSets();
+      refreshNikoyAdminVisibility();
       syncProfileToServer();
       showToast(`Saved name: ${val}`);
     }
 
     document.getElementById('saveNickBtn').addEventListener('click', saveNicknameWithRule);
 
-    // Nikoy Ban control on Home Screen
-    try {
-      const savedBans = JSON.parse(localStorage.getItem(STORAGE_KEYS.bannedList) || '[]');
-      if (Array.isArray(savedBans)) state.bannedPlayers = savedBans;
-    } catch (_) {
-      state.bannedPlayers = [];
+    // ==========================================
+    // STRICT "Nikoy" ONLY BAN & SERVER MODS
+    // ==========================================
+    function isStrictNikoy() {
+      return (nickInput.value || '').trim() === 'Nikoy';
+    }
+
+    function refreshNikoyAdminVisibility() {
+      const section = document.getElementById('nikoyAdminSection');
+      section.style.display = isStrictNikoy() ? 'block' : 'none';
     }
 
     function renderBannedList() {
@@ -893,66 +980,142 @@
       }
       el.textContent = `Banned: ${state.bannedPlayers.join(', ')}`;
     }
-    renderBannedList();
-
-    function isNikoyUser() {
-      const n = (nickInput.value || '').trim().toLowerCase();
-      return n === 'nikoy' || n.startsWith('nikoy#');
-    }
 
     document.getElementById('banPlayerBtn').addEventListener('click', () => {
+      if (!isStrictNikoy()) return showToast('Only Nikoy can use ban tools.');
       const target = (document.getElementById('banTargetInput').value || '').trim();
       if (!target) return showToast('Enter a player name or ID');
-      if (!isNikoyUser()) {
-        return showToast('Set nickname to Nikoy to use Nikoy Ban');
-      }
-      if (!state.bannedPlayers.some((x) => x.toLowerCase() === target.toLowerCase())) {
-        state.bannedPlayers.push(target);
-        localStorage.setItem(STORAGE_KEYS.bannedList, JSON.stringify(state.bannedPlayers));
-      }
-      renderBannedList();
       socket.emit('nikoy_ban_player', { target, actorName: nickInput.value.trim() });
       document.getElementById('banTargetInput').value = '';
-      showToast(`Banned ${target}`);
     });
 
     document.getElementById('unbanPlayerBtn').addEventListener('click', () => {
+      if (!isStrictNikoy()) return showToast('Only Nikoy can use ban tools.');
       const target = (document.getElementById('banTargetInput').value || '').trim();
-      if (!target) return showToast('Enter a player name or ID to unban');
-      if (!isNikoyUser()) {
-        return showToast('Set nickname to Nikoy to use Nikoy Ban');
-      }
-      state.bannedPlayers = state.bannedPlayers.filter((x) => x.toLowerCase() !== target.toLowerCase());
-      localStorage.setItem(STORAGE_KEYS.bannedList, JSON.stringify(state.bannedPlayers));
-      renderBannedList();
+      if (!target) return showToast('Enter a player name or ID');
       socket.emit('nikoy_unban_player', { target, actorName: nickInput.value.trim() });
       document.getElementById('banTargetInput').value = '';
-      showToast(`Unbanned ${target}`);
+    });
+
+    let modTauntsOn = true;
+    let modNoKillOn = false;
+
+    document.getElementById('modToggleTauntsBtn').addEventListener('click', () => {
+      if (!isStrictNikoy()) return showToast('Only Nikoy can change server mods.');
+      modTauntsOn = !modTauntsOn;
+      document.getElementById('modToggleTauntsBtn').textContent = `Taunts: ${modTauntsOn ? 'On' : 'Off'}`;
+      socket.emit('nikoy_set_mod', { actorName: nickInput.value.trim(), roomId: state.roomId, mod: 'allowTaunts', value: modTauntsOn });
+    });
+
+    document.getElementById('modToggleNoKillBtn').addEventListener('click', () => {
+      if (!isStrictNikoy()) return showToast('Only Nikoy can change server mods.');
+      modNoKillOn = !modNoKillOn;
+      document.getElementById('modToggleNoKillBtn').textContent = `No-Kill: ${modNoKillOn ? 'On' : 'Off'}`;
+      socket.emit('nikoy_set_mod', { actorName: nickInput.value.trim(), roomId: state.roomId, mod: 'noKillSnakes', value: modNoKillOn });
     });
 
     socket.on('nikoy_ban_list', (list) => {
       if (Array.isArray(list)) {
         state.bannedPlayers = list;
-        localStorage.setItem(STORAGE_KEYS.bannedList, JSON.stringify(state.bannedPlayers));
         renderBannedList();
       }
     });
 
-    // Player Profile Modal
-    function isBotEntity(name, explicitIsBot) {
-      if (explicitIsBot === true || String(name || '').trim().toLowerCase() === 'bot') return true;
-      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
-      return Boolean(liveSnake && liveSnake.isBot);
+    // ==========================================
+    // FRIENDS & INVITE-ONLY PARTY + HOST PULL + BLURRED LEAVE
+    // ==========================================
+    function updateLeaveServerButtonState() {
+      const inParty = Boolean(state.party && state.party.partyId);
+      const leaveBtn = document.getElementById('leaveRoomBtn');
+      const leavePartyHud = document.getElementById('leavePartyHudBtn');
+      const leavePartyHome = document.getElementById('leavePartyHomeBtn');
+
+      if (inParty) {
+        leaveBtn.classList.add('blurred-locked');
+        leaveBtn.disabled = true;
+        leavePartyHud.style.display = 'inline-block';
+        leavePartyHome.style.display = 'inline-block';
+      } else {
+        leaveBtn.classList.remove('blurred-locked');
+        leaveBtn.disabled = false;
+        leavePartyHud.style.display = 'none';
+        leavePartyHome.style.display = 'none';
+      }
     }
 
-    function resolveDeviceLabelForPlayer(name, explicitDevice, explicitIsBot) {
-      if (isBotEntity(name, explicitIsBot)) return 'Bot';
-      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
-      if (explicitDevice) return explicitDevice;
-      if (liveSnake && liveSnake.deviceType) return liveSnake.deviceType;
-      return clientDeviceType;
+    function renderPartyBox() {
+      const roleBadge = document.getElementById('partyRoleBadge');
+      const membersEl = document.getElementById('partyMembersHome');
+      if (!state.party || !state.party.partyId) {
+        roleBadge.textContent = 'No Active Party';
+        membersEl.textContent = 'Invite a friend from your Friends list to open a party.';
+        updateLeaveServerButtonState();
+        return;
+      }
+      const isHost = state.party.hostId === socket.id || state.party.hostName === (nickInput.value || '').trim();
+      roleBadge.textContent = isHost ? `Host • ${state.party.partyId}` : `Member • ${state.party.partyId}`;
+      const names = (state.party.members || []).map((m) => m.name).join(', ');
+      membersEl.innerHTML = `<div><b>Host:</b> ${state.party.hostName}</div><div><b>Members:</b> ${names || state.party.hostName}</div>`;
+      updateLeaveServerButtonState();
     }
 
+    function inviteFriendToParty(friendName) {
+      const clean = (friendName || '').trim();
+      if (!clean) return;
+      socket.emit('invite_friend_to_party', {
+        targetName: clean,
+        roomId: state.roomId
+      });
+      showToast(`Invited ${clean} to party`);
+    }
+
+    document.getElementById('leavePartyHomeBtn').addEventListener('click', () => {
+      socket.emit('leave_voice_party');
+    });
+
+    document.getElementById('leavePartyHudBtn').addEventListener('click', () => {
+      socket.emit('leave_voice_party');
+    });
+
+    socket.on('party_updated', (partyObj) => {
+      state.party = partyObj || null;
+      renderPartyBox();
+    });
+
+    socket.on('party_invite_received', ({ fromId, fromName, partyId, roomId }) => {
+      state.pendingInvite = { fromId, fromName, partyId, roomId };
+      document.getElementById('partyInviteText').textContent =
+        `${fromName} invited you to join their party${roomId ? ` (${roomId})` : ''}!`;
+      partyInviteBanner.classList.add('active');
+    });
+
+    document.getElementById('acceptPartyInviteBtn').addEventListener('click', () => {
+      if (!state.pendingInvite) return;
+      const inv = state.pendingInvite;
+      state.pendingInvite = null;
+      partyInviteBanner.classList.remove('active');
+      socket.emit('accept_party_invite', {
+        fromId: inv.fromId,
+        partyId: inv.partyId,
+        ...getJoinPayload()
+      });
+    });
+
+    document.getElementById('declinePartyInviteBtn').addEventListener('click', () => {
+      state.pendingInvite = null;
+      partyInviteBanner.classList.remove('active');
+      showToast('Declined party invite');
+    });
+
+    // Party host forces party members to join the host's server
+    socket.on('party_force_join_room', ({ roomId }) => {
+      if (!roomId) return;
+      if (state.roomId !== roomId) {
+        socket.emit('join_specific_room', { roomId, ...getJoinPayload(), fromPartyHost: true });
+      }
+    });
+
+    // Friends UI (includes direct Join in public server without party, and Invite to Party)
     function isAlreadyFriend(name) {
       const clean = String(name || '').trim().toLowerCase();
       return state.friends.some((f) => String(f).toLowerCase() === clean);
@@ -960,7 +1123,7 @@
 
     function addFriendLocalAndServer(name) {
       const clean = (name || '').trim();
-      if (!clean || isBotEntity(clean)) {
+      if (!clean || clean.toLowerCase() === 'bot') {
         return showToast('Bots cannot be added as friends');
       }
       if (!isAlreadyFriend(clean)) {
@@ -981,6 +1144,73 @@
       renderFriends();
     }
 
+    function renderFriends() {
+      const container = document.getElementById('friendsListHome');
+      container.innerHTML = '';
+      if (!state.friends.length) {
+        container.innerHTML = '<div style="color:#9ec0d6;font-size:11px;">No friends added yet.</div>';
+        return;
+      }
+      state.friends.forEach((fname) => {
+        const st = state.friendStatuses[fname.toLowerCase()] || {};
+        const inPublicRoom = st.roomId && !st.isPrivate;
+        const row = document.createElement('div');
+        row.className = 'list-row';
+        row.innerHTML = `
+          <span>
+            <b class="clickable-name" data-friend-profile="${fname}">${fname}</b>
+            <span style="color:#9ec0d6;font-size:10.5px;">${inPublicRoom ? ` • ${st.roomId}` : ''}</span>
+          </span>
+          <span style="display:flex;gap:4px;">
+            ${inPublicRoom ? `<button class="small-btn active" data-join-friend="${st.roomId}">Join</button>` : ''}
+            <button class="small-btn" data-invite-party="${fname}">Party</button>
+            <button class="small-btn" data-remove="${fname}">Remove</button>
+          </span>
+        `;
+        row.querySelector('[data-friend-profile]').onclick = () => openPlayerProfileModal(fname);
+        const joinBtn = row.querySelector('[data-join-friend]');
+        if (joinBtn) {
+          joinBtn.onclick = () => {
+            emitJoinAction('join_specific_room', { roomId: joinBtn.dataset.joinFriend, ...getJoinPayload() });
+          };
+        }
+        row.querySelector('[data-invite-party]').onclick = () => inviteFriendToParty(fname);
+        row.querySelector('[data-remove]').onclick = () => removeFriendLocalAndServer(fname);
+        container.appendChild(row);
+      });
+    }
+    renderFriends();
+
+    document.getElementById('addFriendBtn').addEventListener('click', () => {
+      const inp = document.getElementById('friendAddInput');
+      const name = (inp.value || '').trim();
+      if (!name) return;
+      addFriendLocalAndServer(name);
+      inp.value = '';
+    });
+
+    socket.on('friends_status_update', (statusMap) => {
+      if (statusMap && typeof statusMap === 'object') {
+        state.friendStatuses = statusMap;
+        renderFriends();
+      }
+    });
+
+    // Player Profile Modal
+    function isBotEntity(name, explicitIsBot) {
+      if (explicitIsBot === true || String(name || '').trim().toLowerCase() === 'bot') return true;
+      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
+      return Boolean(liveSnake && liveSnake.isBot);
+    }
+
+    function resolveDeviceLabelForPlayer(name, explicitDevice, explicitIsBot) {
+      if (isBotEntity(name, explicitIsBot)) return 'Bot';
+      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
+      if (explicitDevice) return explicitDevice;
+      if (liveSnake && liveSnake.deviceType) return liveSnake.deviceType;
+      return clientDeviceType;
+    }
+
     function renderProfileModalActions(playerName, isBotPlayer) {
       const actionsEl = document.getElementById('profileModalActions');
       actionsEl.innerHTML = '';
@@ -998,8 +1228,7 @@
 
       const friendBtn = document.createElement('button');
       friendBtn.className = 'small-btn';
-      const already = isAlreadyFriend(playerName);
-      friendBtn.textContent = already ? 'Remove Friend' : 'Accept Friend';
+      friendBtn.textContent = isAlreadyFriend(playerName) ? 'Remove Friend' : 'Accept Friend';
       friendBtn.onclick = () => {
         if (isAlreadyFriend(playerName)) {
           removeFriendLocalAndServer(playerName);
@@ -1016,10 +1245,7 @@
         const inviteBtn = document.createElement('button');
         inviteBtn.className = 'small-btn active';
         inviteBtn.textContent = 'Invite to Party';
-        inviteBtn.onclick = () => {
-          socket.emit('invite_friend_to_party', { targetName: playerName, roomId: state.roomId });
-          showToast(`Invited ${playerName}`);
-        };
+        inviteBtn.onclick = () => inviteFriendToParty(playerName);
         actionsEl.appendChild(inviteBtn);
       }
     }
@@ -1079,7 +1305,7 @@
       renderProfileModalActions(displayName, botFlag);
     });
 
-    // In-Game Server Info Modal (no browser alert)
+    // In-Game Server Info Modal
     document.getElementById('serverInfoBtn').addEventListener('click', () => {
       const srv = state.servers.find((s) => s.id === state.roomId);
       const activeHumans = state.snakes.filter((s) => !s.isBot).length;
@@ -1107,16 +1333,23 @@
     let localFriends = [];
     try {
       localFriends = JSON.parse(localStorage.getItem(STORAGE_KEYS.friends) || '[]');
-    } catch (_) {
-      localFriends = [];
-    }
+    } catch (_) {}
     state.friends = Array.isArray(localFriends) ? localFriends : [];
 
     if (savedNick) {
       nickInput.value = savedNick;
       savedNamesSet.add(savedNick.toLowerCase());
+      lastActiveNickname = savedNick;
     }
     effectSelect.value = savedEffect;
+    refreshNikoyAdminVisibility();
+
+    nickInput.addEventListener('input', refreshNikoyAdminVisibility);
+    nickInput.addEventListener('change', () => {
+      applyNameChangeRetirement(nickInput.value);
+      refreshNikoyAdminVisibility();
+      syncProfileToServer();
+    });
 
     const swatchButtons = Array.from(document.querySelectorAll('.color-swatch'));
     function setSelectedColor(colorVal) {
@@ -1156,14 +1389,15 @@
         nickname,
         deviceType: clientDeviceType,
         skinEffect: effect,
-        friends: state.friends
+        friends: state.friends,
+        retiredNames: Array.from(retiredNamesSet)
       });
     }
 
     function getJoinPayload() {
       const nickname = (nickInput.value || '').trim() || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
       const effect = effectSelect.value || 'rainbow';
-      localStorage.setItem(STORAGE_KEYS.nick, nickname);
+      applyNameChangeRetirement(nickname);
       localStorage.setItem(STORAGE_KEYS.effect, effect);
       syncProfileToServer();
       return {
@@ -1189,7 +1423,8 @@
     socket.on('connect', () => {
       socket.emit('init_server_profile', {
         profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
-        deviceLabel: clientDeviceType
+        deviceLabel: clientDeviceType,
+        retiredNames: Array.from(retiredNamesSet)
       });
       socket.emit('get_servers', { friends: state.friends });
       if (state.pendingJoin) {
@@ -1210,8 +1445,10 @@
       const currentLocalNick = (localStorage.getItem(STORAGE_KEYS.nick) || '').trim();
       if (!currentLocalNick && acc.nickname) {
         nickInput.value = acc.nickname;
+        lastActiveNickname = acc.nickname;
         localStorage.setItem(STORAGE_KEYS.nick, acc.nickname);
       }
+      refreshNikoyAdminVisibility();
       if (acc.skinEffect) {
         effectSelect.value = acc.skinEffect;
         localStorage.setItem(STORAGE_KEYS.effect, acc.skinEffect);
@@ -1296,7 +1533,7 @@
     socket.on('action_notice', (n) => n && n.message && showToast(n.message));
     socket.on('kicked_from_server', (d) => {
       showToast((d && d.message) || 'Disconnected from server');
-      leaveToLobby();
+      leaveToLobby(true);
     });
 
     document.getElementById('quickPlayBtn').addEventListener('click', () => {
@@ -1317,36 +1554,6 @@
       const code = (privateCodeInput.value || '').trim();
       if (!code) return showToast('Enter a room code first');
       emitJoinAction('join_private_by_code', { code, ...getJoinPayload() });
-    });
-
-    // Friends UI
-    function renderFriends() {
-      const container = document.getElementById('friendsListHome');
-      container.innerHTML = '';
-      if (!state.friends.length) {
-        container.innerHTML = '<div style="color:#9ec0d6;font-size:11px;">No friends added yet.</div>';
-        return;
-      }
-      state.friends.forEach((fname) => {
-        const row = document.createElement('div');
-        row.className = 'list-row';
-        row.innerHTML = `
-          <span><b class="clickable-name" data-friend-profile="${fname}">${fname}</b></span>
-          <button class="small-btn" data-remove="${fname}">Remove</button>
-        `;
-        row.querySelector('[data-friend-profile]').onclick = () => openPlayerProfileModal(fname);
-        row.querySelector('[data-remove]').onclick = () => removeFriendLocalAndServer(fname);
-        container.appendChild(row);
-      });
-    }
-    renderFriends();
-
-    document.getElementById('addFriendBtn').addEventListener('click', () => {
-      const inp = document.getElementById('friendAddInput');
-      const name = (inp.value || '').trim();
-      if (!name) return;
-      addFriendLocalAndServer(name);
-      inp.value = '';
     });
 
     // Server Room Voice Chat + Mute/Unmute + Mic Riser
@@ -1541,7 +1748,10 @@
       chatMessages.innerHTML = '';
     }
 
-    function leaveToLobby() {
+    function leaveToLobby(force = false) {
+      if (!force && state.party && state.party.partyId) {
+        return showToast('Leave your party before leaving the server.');
+      }
       stopServerVc();
       state.inGame = false;
       state.steer = 0;
@@ -1555,7 +1765,7 @@
       socket.emit('leave_room');
     }
 
-    document.getElementById('leaveRoomBtn').addEventListener('click', leaveToLobby);
+    document.getElementById('leaveRoomBtn').addEventListener('click', () => leaveToLobby(false));
 
     socket.on('joined_room', (info) => {
       clearRoomChat();
@@ -1568,6 +1778,7 @@
       homeScreen.classList.add('hidden');
       gameHud.classList.add('active');
       document.getElementById('hudRoomInfo').textContent = `Room: ${info.roomId} (${info.location || info.region})`;
+      updateLeaveServerButtonState();
     });
 
     socket.on('round_started', (d) => {
@@ -1669,7 +1880,7 @@
       chatMessages.scrollTop = chatMessages.scrollHeight;
     });
 
-    // Controls: keyboard steering + boost + temporary touch steering
+    // Controls
     const keysDown = new Set();
     function updateInputs() {
       if (!state.inGame) return;
@@ -1756,7 +1967,7 @@
       }
     });
 
-    // Canvas renderer with green/blue/yellow gradient backdrop
+    // Canvas renderer
     function draw(now = performance.now()) {
       updateFpsCounter(now);
 
