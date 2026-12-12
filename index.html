@@ -1340,4 +1340,1185 @@
         membersEl.textContent = 'Create your single party first. Once created, Invite Friends to Party unlocks.';
         createBtn.disabled = false;
         createBtn.textContent = 'Create Party';
-        inviteBtn.disabled = true
+        inviteBtn.disabled = true;
+        renderFriends();
+        updateLeaveServerButtonState();
+        return;
+      }
+
+      const isHost = state.party.hostId === socket.id || state.party.hostName === (nickInput.value || '').trim();
+      roleBadge.textContent = `1 / 1 Party • ${isHost ? 'Host' : 'Member'}`;
+      const names = (state.party.members || []).map((m) => escapeHtml(m.name)).join(', ');
+      membersEl.innerHTML = `<div><b>Party:</b> ${escapeHtml(state.party.partyId)} • <b>Host:</b> ${escapeHtml(state.party.hostName)}</div><div><b>Members:</b> ${names || escapeHtml(state.party.hostName)}</div>`;
+      createBtn.disabled = true;
+      createBtn.textContent = 'Party Created (1/1)';
+      inviteBtn.disabled = false;
+      renderFriends();
+      updateLeaveServerButtonState();
+    }
+
+    document.getElementById('createPartyBtn').addEventListener('click', () => {
+      if (state.party && state.party.partyId) {
+        return showToast('You can only create 1 party at a time.');
+      }
+      const myName = (nickInput.value || '').trim() || 'Player';
+      if (!socket.connected) {
+        wakeRenderServer(true);
+        return;
+      }
+      socket.emit('create_voice_party', { hostName: myName, roomId: state.roomId });
+    });
+
+    document.getElementById('inviteFriendsToPartyBtn').addEventListener('click', () => {
+      if (!state.party || !state.party.partyId) {
+        return showToast('Create your party first before inviting friends.');
+      }
+      const listEl = document.getElementById('invitePartyFriendList');
+      listEl.innerHTML = '';
+      if (!state.friends.length) {
+        listEl.innerHTML = '<div style="color:#9ec0d6;">Add a friend in the Friends box first.</div>';
+      } else {
+        state.friends.forEach((fname) => {
+          const safeName = escapeHtml(fname);
+          const row = document.createElement('div');
+          row.className = 'list-row';
+          row.innerHTML = `<b>${safeName}</b><button class="small-btn active" type="button">Send Invite</button>`;
+          row.querySelector('button').onclick = () => {
+            inviteFriendToParty(fname);
+            invitePartyModal.classList.remove('active');
+          };
+          listEl.appendChild(row);
+        });
+      }
+      invitePartyModal.classList.add('active');
+    });
+
+    document.getElementById('closeInvitePartyBtn').addEventListener('click', () => {
+      invitePartyModal.classList.remove('active');
+    });
+
+    function inviteFriendToParty(friendName) {
+      const clean = (friendName || '').trim();
+      if (!clean) return;
+      if (!state.party || !state.party.partyId) {
+        return showToast('Create your party first to invite friends.');
+      }
+      socket.emit('invite_friend_to_party', {
+        targetName: clean,
+        partyId: state.party.partyId,
+        roomId: state.roomId
+      });
+      showToast(`Invited ${clean} to party`);
+    }
+
+    function handleLeavePartyClick() {
+      state.party = null;
+      renderPartyBox();
+      socket.emit('leave_voice_party');
+    }
+
+    document.getElementById('leavePartyHomeBtn').addEventListener('click', handleLeavePartyClick);
+    document.getElementById('leavePartyHudBtn').addEventListener('click', handleLeavePartyClick);
+
+    socket.on('party_updated', (partyObj) => {
+      state.party = partyObj || null;
+      renderPartyBox();
+    });
+
+    socket.on('party_invite_received', ({ fromId, fromName, partyId, roomId }) => {
+      state.pendingInvite = { fromId, fromName, partyId, roomId };
+      document.getElementById('partyInviteText').textContent =
+        `${fromName} invited you to join their party${roomId ? ` (${roomId})` : ''}!`;
+      partyInviteBanner.classList.add('active');
+    });
+
+    document.getElementById('acceptPartyInviteBtn').addEventListener('click', () => {
+      if (!state.pendingInvite) return;
+      const inv = state.pendingInvite;
+      state.pendingInvite = null;
+      partyInviteBanner.classList.remove('active');
+      socket.emit('accept_party_invite', {
+        fromId: inv.fromId,
+        partyId: inv.partyId,
+        ...getJoinPayload()
+      });
+    });
+
+    document.getElementById('declinePartyInviteBtn').addEventListener('click', () => {
+      state.pendingInvite = null;
+      partyInviteBanner.classList.remove('active');
+      showToast('Declined party invite');
+    });
+
+    socket.on('party_force_join_room', ({ roomId }) => {
+      if (!roomId) return;
+      if (state.roomId !== roomId) {
+        socket.emit('join_specific_room', { roomId, ...getJoinPayload(), fromPartyHost: true });
+      }
+    });
+
+    function isAlreadyFriend(name) {
+      const clean = String(name || '').trim().toLowerCase();
+      return state.friends.some((f) => String(f).toLowerCase() === clean);
+    }
+
+    function addFriendLocalAndServer(name) {
+      const clean = (name || '').trim();
+      if (!clean || clean.toLowerCase() === 'bot') {
+        return showToast('Bots cannot be added as friends');
+      }
+      if (!isAlreadyFriend(clean)) {
+        state.friends.push(clean);
+        localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
+      }
+      socket.emit('add_friend_by_name', { targetName: clean });
+      syncProfileToServer();
+      renderFriends();
+    }
+
+    function removeFriendLocalAndServer(name) {
+      const clean = (name || '').trim().toLowerCase();
+      state.friends = state.friends.filter((f) => String(f).toLowerCase() !== clean);
+      localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
+      socket.emit('remove_friend_by_name', { targetName: name });
+      syncProfileToServer();
+      renderFriends();
+    }
+
+    function renderFriends() {
+      const container = document.getElementById('friendsListHome');
+      container.innerHTML = '';
+      if (!state.friends.length) {
+        container.innerHTML = '<div style="color:#9ec0d6;font-size:11px;">No friends added yet.</div>';
+        return;
+      }
+      state.friends.forEach((fname) => {
+        const st = state.friendStatuses[fname.toLowerCase()] || {};
+        const inPublicRoom = st.roomId && !st.isPrivate;
+        const safeName = escapeHtml(fname);
+        const safeRoom = escapeHtml(st.roomId || '');
+        const canInvite = Boolean(state.party && state.party.partyId);
+        const row = document.createElement('div');
+        row.className = 'list-row';
+        row.innerHTML = `
+          <span>
+            <b class="clickable-name" data-friend-profile="${safeName}">${safeName}</b>
+            <span style="color:#9ec0d6;font-size:10.5px;">${inPublicRoom ? ` • ${safeRoom}` : ''}</span>
+          </span>
+          <span style="display:flex;gap:4px;">
+            ${inPublicRoom ? `<button class="small-btn active" data-join-friend="${safeRoom}">Join</button>` : ''}
+            <button class="small-btn" data-invite-party="${safeName}" ${canInvite ? '' : 'disabled'}>Party</button>
+            <button class="small-btn" data-remove="${safeName}">Remove</button>
+          </span>
+        `;
+        row.querySelector('[data-friend-profile]').onclick = () => openPlayerProfileModal(fname);
+        const joinBtn = row.querySelector('[data-join-friend]');
+        if (joinBtn) {
+          joinBtn.onclick = () => {
+            emitJoinAction('join_specific_room', { roomId: joinBtn.dataset.joinFriend, ...getJoinPayload() });
+          };
+        }
+        row.querySelector('[data-invite-party]').onclick = () => inviteFriendToParty(fname);
+        row.querySelector('[data-remove]').onclick = () => removeFriendLocalAndServer(fname);
+        container.appendChild(row);
+      });
+    }
+    renderFriends();
+
+    document.getElementById('addFriendBtn').addEventListener('click', () => {
+      const inp = document.getElementById('friendAddInput');
+      const name = (inp.value || '').trim();
+      if (!name) return;
+      addFriendLocalAndServer(name);
+      inp.value = '';
+    });
+
+    socket.on('friends_status_update', (statusMap) => {
+      if (statusMap && typeof statusMap === 'object') {
+        state.friendStatuses = statusMap;
+        renderFriends();
+      }
+    });
+
+    function isBotEntity(name, explicitIsBot) {
+      if (explicitIsBot === true || String(name || '').trim().toLowerCase() === 'bot') return true;
+      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
+      return Boolean(liveSnake && liveSnake.isBot);
+    }
+
+    function resolveDeviceLabelForPlayer(name, explicitDevice, explicitIsBot) {
+      if (isBotEntity(name, explicitIsBot)) return 'Bot';
+      const liveSnake = state.snakes.find((s) => s.name.toLowerCase() === String(name || '').toLowerCase());
+      if (explicitDevice) return explicitDevice;
+      if (liveSnake && liveSnake.deviceType) return liveSnake.deviceType;
+      return clientDeviceType;
+    }
+
+    function renderProfileModalActions(playerName, isBotPlayer) {
+      const actionsEl = document.getElementById('profileModalActions');
+      actionsEl.innerHTML = '';
+      const myName = (nickInput.value || '').trim().toLowerCase();
+      if (!playerName || playerName.toLowerCase() === myName) return;
+
+      if (isBotPlayer) {
+        const note = document.createElement('span');
+        note.style.color = '#9ec0d6';
+        note.style.fontSize = '11.5px';
+        note.textContent = 'Bots cannot be added as friends.';
+        actionsEl.appendChild(note);
+        return;
+      }
+
+      const friendBtn = document.createElement('button');
+      friendBtn.className = 'small-btn';
+      friendBtn.textContent = isAlreadyFriend(playerName) ? 'Remove Friend' : 'Accept Friend';
+      friendBtn.onclick = () => {
+        if (isAlreadyFriend(playerName)) {
+          removeFriendLocalAndServer(playerName);
+          showToast(`Removed ${playerName}`);
+        } else {
+          addFriendLocalAndServer(playerName);
+          showToast(`Friends with ${playerName}`);
+        }
+        renderProfileModalActions(playerName, false);
+      };
+      actionsEl.appendChild(friendBtn);
+
+      if (isAlreadyFriend(playerName)) {
+        const inviteBtn = document.createElement('button');
+        inviteBtn.className = 'small-btn active';
+        inviteBtn.textContent = 'Invite to Party';
+        inviteBtn.disabled = !(state.party && state.party.partyId);
+        inviteBtn.onclick = () => inviteFriendToParty(playerName);
+        actionsEl.appendChild(inviteBtn);
+      }
+    }
+
+    function openPlayerProfileModal(name, statsObj) {
+      const clean = (name || '').trim();
+      if (!clean) return;
+      const found =
+        statsObj ||
+        state.allTimeLeaderboard.find((r) => r.name.toLowerCase() === clean.toLowerCase()) ||
+        state.snakes.find((s) => s.name.toLowerCase() === clean.toLowerCase()) || {
+          name: clean,
+          bestScore: 0,
+          allTimeKills: 0,
+          allTimeFood: 0,
+          wins: 0
+        };
+
+      const botFlag = isBotEntity(found.name || clean, found.isBot);
+      const displayName = botFlag ? 'Bot' : (found.name || clean);
+      const deviceLabel = resolveDeviceLabelForPlayer(displayName, found.deviceType, botFlag);
+      const safeName = escapeHtml(displayName);
+      const safeDevice = escapeHtml(deviceLabel);
+
+      document.getElementById('profileModalTitle').textContent = `${displayName} (${deviceLabel})`;
+      document.getElementById('profileModalBody').innerHTML = `
+        <div><b>Name:</b> ${safeName}</div>
+        <div><b>Device Type:</b> ${safeDevice}</div>
+        <div><b>Points:</b> ${Number(found.bestScore ?? found.score ?? 0)}</div>
+        <div><b>Kills:</b> ${Number(found.allTimeKills ?? found.kills ?? 0)}</div>
+        <div><b>Food:</b> ${Number(found.allTimeFood ?? found.foodEaten ?? 0)}</div>
+        <div><b>Wins:</b> ${Number(found.wins ?? found.roundWins ?? 0)}</div>
+      `;
+      renderProfileModalActions(displayName, botFlag);
+      playerProfileModal.classList.add('active');
+      if (!botFlag) {
+        socket.emit('view_player_profile', { targetName: displayName });
+      }
+    }
+
+    document.getElementById('closePlayerProfileBtn').addEventListener('click', () => {
+      playerProfileModal.classList.remove('active');
+    });
+
+    socket.on('player_profile_data', (p) => {
+      if (!p || !p.name || !playerProfileModal.classList.contains('active')) return;
+      const botFlag = isBotEntity(p.name, p.isBot);
+      const displayName = botFlag ? 'Bot' : p.name;
+      const deviceLabel = resolveDeviceLabelForPlayer(displayName, p.deviceType, botFlag);
+      const safeName = escapeHtml(displayName);
+      const safeDevice = escapeHtml(deviceLabel);
+
+      document.getElementById('profileModalTitle').textContent = `${displayName} (${deviceLabel})`;
+      document.getElementById('profileModalBody').innerHTML = `
+        <div><b>Name:</b> ${safeName}</div>
+        <div><b>Device Type:</b> ${safeDevice}</div>
+        <div><b>Points:</b> ${Number(p.bestScore || 0)}</div>
+        <div><b>Kills:</b> ${Number(p.allTimeKills || 0)}</div>
+        <div><b>Food:</b> ${Number(p.allTimeFood || 0)}</div>
+        <div><b>Wins:</b> ${Number(p.wins || 0)}</div>
+      `;
+      renderProfileModalActions(displayName, botFlag);
+    });
+
+    document.getElementById('serverInfoBtn').addEventListener('click', () => {
+      const srv = state.servers.find((s) => s.id === state.roomId);
+      const activeHumans = state.snakes.filter((s) => !s.isBot).length;
+      const activeBots = state.snakes.filter((s) => s.isBot).length;
+      const regionVal = srv ? (srv.location || srv.region) : regionBadge.textContent.replace('Region: ', '');
+      document.getElementById('serverInfoBody').innerHTML = `
+        <div><b>Room ID:</b> ${escapeHtml(state.roomId || '--')}</div>
+        <div><b>Region:</b> ${escapeHtml(regionVal)}</div>
+        <div><b>Map:</b> ${escapeHtml(state.map && state.map.name ? state.map.name : 'Arena')}</div>
+        <div><b>Phase:</b> ${escapeHtml(state.phase)} (${Number(state.timer)}s)</div>
+        <div><b>Players:</b> ${activeHumans} • <b>Bots:</b> ${activeBots}</div>
+        <div><b>Arena Size:</b> ${Number(state.arenaSize)}x${Number(state.arenaSize)}</div>
+      `;
+      serverInfoModal.classList.add('active');
+    });
+
+    document.getElementById('closeServerInfoBtn').addEventListener('click', () => {
+      serverInfoModal.classList.remove('active');
+    });
+
+    const savedNick = localStorage.getItem(STORAGE_KEYS.nick) || '';
+    const savedColor = localStorage.getItem(STORAGE_KEYS.color) || 'rainbow';
+    const savedEffect = localStorage.getItem(STORAGE_KEYS.effect) || 'rainbow';
+    const savedProfileId = localStorage.getItem(STORAGE_KEYS.profileId) || '';
+    let localFriends = [];
+    try {
+      localFriends = JSON.parse(localStorage.getItem(STORAGE_KEYS.friends) || '[]');
+    } catch (_) {}
+    state.friends = Array.isArray(localFriends) ? localFriends : [];
+
+    if (savedNick) {
+      nickInput.value = savedNick;
+      savedNamesSet.add(savedNick.toLowerCase());
+      lastActiveNickname = savedNick;
+    }
+    effectSelect.value = savedEffect;
+    refreshNikoyAdminVisibility();
+
+    nickInput.addEventListener('input', refreshNikoyAdminVisibility);
+    nickInput.addEventListener('change', () => {
+      applyNameChangeRetirement(nickInput.value);
+      refreshNikoyAdminVisibility();
+      syncProfileToServer();
+    });
+
+    const swatchButtons = Array.from(document.querySelectorAll('.color-swatch'));
+    function setSelectedColor(colorVal) {
+      localStorage.setItem(STORAGE_KEYS.color, colorVal);
+      swatchButtons.forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.color === colorVal);
+      });
+    }
+    setSelectedColor(savedColor);
+
+    swatchButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setSelectedColor(btn.dataset.color);
+        syncProfileToServer();
+      });
+    });
+
+    effectSelect.addEventListener('change', () => {
+      localStorage.setItem(STORAGE_KEYS.effect, effectSelect.value);
+      syncProfileToServer();
+    });
+
+    function getSelectedColors() {
+      const col = localStorage.getItem(STORAGE_KEYS.color) || 'rainbow';
+      if (col === 'rainbow') return [...RAINBOW];
+      return [col];
+    }
+
+    function syncProfileToServer() {
+      const nickname = (nickInput.value || '').trim();
+      const effect = effectSelect.value || 'rainbow';
+      if (nickname) localStorage.setItem(STORAGE_KEYS.nick, nickname);
+      localStorage.setItem(STORAGE_KEYS.effect, effect);
+      if (!socket.connected) return;
+      socket.emit('sync_profile', {
+        profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
+        transferCode: transferCode12,
+        isMainDevice,
+        nickname,
+        deviceType: clientDeviceType,
+        skinEffect: effect,
+        friends: state.friends,
+        retiredNames: Array.from(retiredNamesSet)
+      });
+    }
+
+    function getJoinPayload() {
+      const nickname = (nickInput.value || '').trim() || `Guest-${Math.floor(1000 + Math.random() * 9000)}`;
+      const effect = effectSelect.value || 'rainbow';
+      applyNameChangeRetirement(nickname);
+      localStorage.setItem(STORAGE_KEYS.effect, effect);
+      syncProfileToServer();
+      return {
+        nickname,
+        deviceType: clientDeviceType,
+        skin: {
+          colors: getSelectedColors(),
+          effect
+        }
+      };
+    }
+
+    function emitJoinAction(eventName, payload) {
+      if (socket.connected) {
+        socket.emit(eventName, payload);
+      } else {
+        state.pendingJoin = { eventName, payload };
+        wakeRenderServer(true);
+      }
+    }
+
+    function renderSearchedUserStats() {
+      const query = (state.searchedUserQuery || '').trim();
+      if (!query) {
+        searchedUserStatsBox.style.display = 'none';
+        searchedUserStatsBox.innerHTML = '';
+        return;
+      }
+
+      const match =
+        state.searchedUserRecord ||
+        state.allTimeLeaderboard.find((r) => r.name.toLowerCase() === query.toLowerCase()) ||
+        state.allTimeLeaderboard.find((r) => r.name.toLowerCase().includes(query.toLowerCase())) || {
+          name: query,
+          bestScore: 0,
+          allTimeKills: 0,
+          wins: 0,
+          allTimeFood: 0
+        };
+
+      searchedUserStatsBox.style.display = 'block';
+      searchedUserStatsBox.innerHTML = `
+        <div class="user-search-card">
+          <div>All time Points: <b>${Number(match.bestScore || 0)}</b></div>
+          <div>All time Kills: <b>${Number(match.allTimeKills || 0)}</b></div>
+          <div>All time Wins: <b>${Number(match.wins || 0)}</b></div>
+          <div>All time Food: <b>${Number(match.allTimeFood || 0)}</b></div>
+        </div>
+      `;
+    }
+
+    function runLeaderboardUserSearch() {
+      const q = (leaderboardUserSearchInput.value || '').trim();
+      state.searchedUserQuery = q;
+      state.searchedUserRecord = null;
+      if (!q) {
+        renderSearchedUserStats();
+        return;
+      }
+      renderSearchedUserStats();
+      if (socket.connected) {
+        socket.emit('search_user_stats', { username: q });
+      }
+    }
+
+    document.getElementById('leaderboardUserSearchBtn').addEventListener('click', runLeaderboardUserSearch);
+    leaderboardUserSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runLeaderboardUserSearch();
+      }
+    });
+    document.getElementById('leaderboardUserClearBtn').addEventListener('click', () => {
+      leaderboardUserSearchInput.value = '';
+      state.searchedUserQuery = '';
+      state.searchedUserRecord = null;
+      renderSearchedUserStats();
+    });
+
+    socket.on('user_stats_search_result', (res) => {
+      if (!res || !state.searchedUserQuery) return;
+      if (String(res.query || '').toLowerCase() !== state.searchedUserQuery.toLowerCase()) return;
+      state.searchedUserRecord = res.found || {
+        name: state.searchedUserQuery,
+        bestScore: 0,
+        allTimeKills: 0,
+        wins: 0,
+        allTimeFood: 0
+      };
+      renderSearchedUserStats();
+    });
+
+    socket.on('connect', () => {
+      socket.emit('init_server_profile', {
+        profileId: localStorage.getItem(STORAGE_KEYS.profileId) || savedProfileId,
+        transferCode: transferCode12,
+        isMainDevice,
+        deviceLabel: clientDeviceType,
+        retiredNames: Array.from(retiredNamesSet)
+      });
+      socket.emit('get_servers', { friends: state.friends });
+      if (state.searchedUserQuery) {
+        socket.emit('search_user_stats', { username: state.searchedUserQuery });
+      }
+      if (state.pendingJoin) {
+        const queued = state.pendingJoin;
+        state.pendingJoin = null;
+        socket.emit(queued.eventName, queued.payload);
+      }
+    });
+
+    socket.on('server_profile_loaded', (acc) => {
+      if (!acc) return;
+      localStorage.setItem(STORAGE_KEYS.profileId, acc.profileId);
+      if (acc.transferCode && String(acc.transferCode).length === 12) {
+        transferCode12 = String(acc.transferCode).toUpperCase();
+        localStorage.setItem(STORAGE_KEYS.transferCode, transferCode12);
+        updateDeviceTabUi();
+      }
+      document.getElementById('profileIdLabel').textContent = 'STATS';
+      document.getElementById('statBest').textContent = acc.bestScore || 0;
+      document.getElementById('statKills').textContent = acc.totalKills || 0;
+      document.getElementById('statFood').textContent = acc.foodCollected || 0;
+      document.getElementById('statWins').textContent = acc.roundWins || 0;
+      const currentLocalNick = (localStorage.getItem(STORAGE_KEYS.nick) || '').trim();
+      if (!currentLocalNick && acc.nickname) {
+        nickInput.value = acc.nickname;
+        lastActiveNickname = acc.nickname;
+        localStorage.setItem(STORAGE_KEYS.nick, acc.nickname);
+      }
+      refreshNikoyAdminVisibility();
+      if (acc.skinEffect) {
+        effectSelect.value = acc.skinEffect;
+        localStorage.setItem(STORAGE_KEYS.effect, acc.skinEffect);
+      }
+      if (!state.friends.length && Array.isArray(acc.friends) && acc.friends.length) {
+        state.friends = [...acc.friends];
+        localStorage.setItem(STORAGE_KEYS.friends, JSON.stringify(state.friends));
+      }
+      renderFriends();
+    });
+
+    function renderAllTime(list = []) {
+      state.allTimeLeaderboard = Array.isArray(list) ? list : [];
+      renderSearchedUserStats();
+      const box = document.getElementById('allTimeBoard');
+      box.innerHTML = '';
+      if (!state.allTimeLeaderboard.length) {
+        box.innerHTML = '<div style="color:#9ec0d6;font-size:12px;">No records yet.</div>';
+        return;
+      }
+      state.allTimeLeaderboard.slice(0, 20).forEach((row, idx) => {
+        const safeName = escapeHtml(row.name);
+        const div = document.createElement('div');
+        div.className = 'list-row';
+        div.innerHTML = `
+          <span>#${idx + 1} <b class="clickable-name" data-profile-name="${safeName}">${safeName}</b></span>
+          <span>Kills: <b>${Number(row.allTimeKills || 0)}</b> • Points: <b>${Number(row.bestScore || 0)}</b> • Food: <b>${Number(row.allTimeFood || 0)}</b> • Wins: <b>${Number(row.wins || 0)}</b></span>
+        `;
+        div.querySelector('[data-profile-name]').onclick = () => openPlayerProfileModal(row.name, row);
+        box.appendChild(div);
+      });
+    }
+
+    function renderServersModal() {
+      serversModalList.innerHTML = '';
+      if (!state.servers.length) {
+        serversModalList.innerHTML = '<div style="color:#9ec0d6;font-size:12px;">Loading servers from Render...</div>';
+        return;
+      }
+      state.servers.forEach((srv) => {
+        const isFull = srv.humans >= srv.maxHumans;
+        const card = document.createElement('div');
+        card.className = 'server-card';
+        card.innerHTML = `
+          <div>
+            <div><b>${escapeHtml(srv.id)}</b> • ${escapeHtml(srv.location || srv.region)}</div>
+            <div style="color:#9ec0d6;font-size:11px;">Map: ${escapeHtml(srv.mapName)} • Players: ${Number(srv.humans)}/${Number(srv.maxHumans)}</div>
+          </div>
+          <button class="small-btn" ${isFull ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : ''}>
+            ${isFull ? 'Full' : 'Join'}
+          </button>
+        `;
+        const btn = card.querySelector('button');
+        if (!isFull) {
+          btn.onclick = () => {
+            serversModal.classList.remove('active');
+            emitJoinAction('join_specific_room', { roomId: srv.id, ...getJoinPayload() });
+          };
+        }
+        serversModalList.appendChild(card);
+      });
+    }
+
+    socket.on('welcome_info', (info) => {
+      regionBadge.textContent = `Region: ${info.region || 'Canada'}`;
+      if (info.maps) state.maps = info.maps;
+      if (info.servers) {
+        state.servers = info.servers;
+        renderServersModal();
+      }
+      renderAllTime(info.leaderboard || []);
+    });
+
+    socket.on('server_list', (data) => {
+      if (data.region) regionBadge.textContent = `Region: ${data.region}`;
+      if (data.servers) {
+        state.servers = data.servers;
+        renderServersModal();
+      }
+      renderAllTime(data.leaderboard || []);
+    });
+
+    socket.on('leaderboard_update', renderAllTime);
+    socket.on('action_notice', (n) => n && n.message && showToast(n.message));
+    socket.on('kicked_from_server', (d) => {
+      showToast((d && d.message) || 'Disconnected from server');
+      leaveToLobby(true);
+    });
+
+    document.getElementById('quickPlayBtn').addEventListener('click', () => {
+      emitJoinAction('quick_play_closest', getJoinPayload());
+    });
+
+    document.getElementById('openServersBtn').addEventListener('click', () => {
+      renderServersModal();
+      serversModal.classList.add('active');
+      if (socket.connected) {
+        socket.emit('get_servers', { friends: state.friends });
+      } else {
+        wakeRenderServer(true);
+      }
+    });
+
+    document.getElementById('closeServersBtn').addEventListener('click', () => {
+      serversModal.classList.remove('active');
+    });
+
+    document.getElementById('joinCodeBtn').addEventListener('click', () => {
+      const code = (privateCodeInput.value || '').trim();
+      if (!code) return showToast('Enter a room code first');
+      emitJoinAction('join_private_by_code', { code, ...getJoinPayload() });
+    });
+
+    let micMeterRaf = null;
+    let micLevelSmoothed = 0;
+
+    function updateVcButtonsUi() {
+      const vcBtn = document.getElementById('serverVcToggleBtn');
+      const muteBtn = document.getElementById('serverMuteToggleBtn');
+      vcBtn.textContent = state.vcActive ? 'VC: On' : 'VC: Off';
+      vcBtn.classList.toggle('active', state.vcActive);
+      muteBtn.textContent = state.vcMuted ? 'Muted' : 'Unmuted';
+      muteBtn.classList.toggle('danger', state.vcMuted);
+    }
+
+    function startMicRiserMeter(stream) {
+      stopMicRiserMeter();
+      if (!stream) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        state.audioCtx = audioCtx;
+        state.analyser = analyser;
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        const fillEl = document.getElementById('hudMicRiserFill');
+
+        const tickMeter = () => {
+          if (!state.vcActive || !state.analyser) {
+            if (fillEl) fillEl.style.height = '12%';
+            return;
+          }
+          if (state.vcMuted) {
+            if (fillEl) fillEl.style.height = '8%';
+            micMeterRaf = requestAnimationFrame(tickMeter);
+            return;
+          }
+          state.analyser.getByteFrequencyData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+          const avg = sum / dataArray.length;
+          const targetPct = Math.min(100, Math.max(12, Math.round((avg / 135) * 100)));
+          micLevelSmoothed = micLevelSmoothed * 0.65 + targetPct * 0.35;
+          if (fillEl) fillEl.style.height = `${Math.round(micLevelSmoothed)}%`;
+          micMeterRaf = requestAnimationFrame(tickMeter);
+        };
+        micMeterRaf = requestAnimationFrame(tickMeter);
+      } catch (_) {}
+    }
+
+    function stopMicRiserMeter() {
+      if (micMeterRaf) {
+        cancelAnimationFrame(micMeterRaf);
+        micMeterRaf = null;
+      }
+      if (state.audioCtx) {
+        try { state.audioCtx.close(); } catch (_) {}
+        state.audioCtx = null;
+        state.analyser = null;
+      }
+      const fillEl = document.getElementById('hudMicRiserFill');
+      if (fillEl) fillEl.style.height = '12%';
+    }
+
+    function clearPeerConnectionsOnly() {
+      for (const pc of state.peers.values()) {
+        try { pc.close(); } catch (_) {}
+      }
+      state.peers.clear();
+      document.querySelectorAll('audio[id^="room_audio_"]').forEach((el) => el.remove());
+    }
+
+    async function createServerPeer(peerId, initiator) {
+      try {
+        if (!state.localStream && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          state.localStream.getAudioTracks().forEach((t) => { t.enabled = !state.vcMuted; });
+          startMicRiserMeter(state.localStream);
+        }
+        const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+        if (state.localStream) {
+          state.localStream.getTracks().forEach((track) => pc.addTrack(track, state.localStream));
+        }
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate && state.roomId) {
+            socket.emit('room_vc_signal', { to: peerId, roomId: state.roomId, signal: { candidate: ev.candidate } });
+          }
+        };
+        pc.ontrack = (ev) => {
+          let audio = document.getElementById(`room_audio_${peerId}`);
+          if (!audio) {
+            audio = document.createElement('audio');
+            audio.id = `room_audio_${peerId}`;
+            audio.autoplay = true;
+            document.body.appendChild(audio);
+          }
+          audio.srcObject = ev.streams[0];
+        };
+        state.peers.set(peerId, pc);
+        if (initiator) {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit('room_vc_signal', { to: peerId, roomId: state.roomId, signal: { sdp: pc.localDescription } });
+        }
+      } catch (_) {
+        showToast('Microphone permission unavailable');
+      }
+    }
+
+    function stopServerVc() {
+      state.vcActive = false;
+      stopMicRiserMeter();
+      clearPeerConnectionsOnly();
+      if (state.localStream) {
+        state.localStream.getTracks().forEach((t) => t.stop());
+        state.localStream = null;
+      }
+      if (state.roomId) {
+        socket.emit('room_vc_leave', { roomId: state.roomId });
+      }
+      updateVcButtonsUi();
+    }
+
+    document.getElementById('serverVcToggleBtn').addEventListener('click', async () => {
+      if (!state.roomId) return showToast('Join a server first');
+      if (state.vcActive) {
+        stopServerVc();
+        showToast('Server VC turned off');
+        return;
+      }
+      state.vcActive = true;
+      updateVcButtonsUi();
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          state.localStream.getAudioTracks().forEach((t) => { t.enabled = !state.vcMuted; });
+          startMicRiserMeter(state.localStream);
+        }
+      } catch (_) {}
+      socket.emit('room_vc_join', { roomId: state.roomId });
+      showToast('Server VC turned on');
+    });
+
+    document.getElementById('serverMuteToggleBtn').addEventListener('click', () => {
+      state.vcMuted = !state.vcMuted;
+      if (state.localStream) {
+        state.localStream.getAudioTracks().forEach((t) => { t.enabled = !state.vcMuted; });
+      }
+      updateVcButtonsUi();
+      showToast(state.vcMuted ? 'Microphone muted' : 'Microphone unmuted');
+    });
+
+    socket.on('room_vc_peer_joined', async ({ peerId }) => {
+      if (state.vcActive && peerId !== socket.id) {
+        await createServerPeer(peerId, true);
+      }
+    });
+
+    socket.on('room_vc_signal', async ({ from, signal }) => {
+      if (!state.vcActive) return;
+      let pc = state.peers.get(from);
+      if (!pc) {
+        await createServerPeer(from, false);
+        pc = state.peers.get(from);
+      }
+      if (!pc) return;
+      if (signal.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+        if (signal.sdp.type === 'offer') {
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          socket.emit('room_vc_signal', { to: from, roomId: state.roomId, signal: { sdp: pc.localDescription } });
+        }
+      } else if (signal.candidate) {
+        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+      }
+    });
+
+    socket.on('room_vc_peer_left', ({ peerId }) => {
+      const pc = state.peers.get(peerId);
+      if (pc) {
+        try { pc.close(); } catch (_) {}
+        state.peers.delete(peerId);
+      }
+      const el = document.getElementById(`room_audio_${peerId}`);
+      if (el) el.remove();
+    });
+
+    function clearRoomChat() {
+      chatMessages.innerHTML = '';
+    }
+
+    function leaveToLobby(force = false) {
+      if (!force && state.party && state.party.partyId) {
+        return showToast('Leave your party before leaving the server.');
+      }
+      stopServerVc();
+      state.inGame = false;
+      state.steer = 0;
+      state.boosting = false;
+      state.mobileTouchTimer = 0;
+      respawnBanner.classList.remove('active');
+      clearRoomChat();
+      votePanel.classList.remove('active');
+      gameHud.classList.remove('active');
+      homeScreen.classList.remove('hidden');
+      socket.emit('leave_room');
+    }
+
+    document.getElementById('leaveRoomBtn').addEventListener('click', () => leaveToLobby(false));
+
+    socket.on('joined_room', (info) => {
+      const wasVcActive = state.vcActive;
+      clearPeerConnectionsOnly();
+      clearRoomChat();
+      state.inGame = true;
+      state.playerId = info.playerId;
+      state.roomId = info.roomId;
+      state.arenaSize = info.arenaSize || 3200;
+      if (info.maps) state.maps = info.maps;
+      if (info.map) state.map = info.map;
+      homeScreen.classList.add('hidden');
+      gameHud.classList.add('active');
+      document.getElementById('hudRoomInfo').textContent = `Room: ${info.roomId} (${info.location || info.region})`;
+      updateLeaveServerButtonState();
+      if (wasVcActive) {
+        socket.emit('room_vc_join', { roomId: info.roomId });
+      }
+    });
+
+    socket.on('round_started', (d) => {
+      votePanel.classList.remove('active');
+      if (d && d.map) state.map = d.map;
+      showToast(`Round started: ${d && d.map ? d.map.name : 'Arena'}`);
+    });
+
+    socket.on('vote_confirmed', () => showToast('Vote recorded'));
+
+    function renderVotePanel() {
+      if (state.phase !== 'VOTING' || !state.maps.length) {
+        votePanel.classList.remove('active');
+        return;
+      }
+      votePanel.classList.add('active');
+      voteOptions.innerHTML = '';
+      state.maps.forEach((m, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'vote-option';
+        btn.innerHTML = `<span>${escapeHtml(m.name)}</span><span>${Number(state.votes[idx] || 0)}</span>`;
+        btn.onclick = () => socket.emit('cast_vote', { mapIndex: idx });
+        voteOptions.appendChild(btn);
+      });
+    }
+
+    socket.on('game_state', (gs) => {
+      state.arenaSize = gs.arenaSize || 3200;
+      state.phase = gs.phase || 'PLAYING';
+      state.timer = gs.timer ?? 0;
+      state.votes = gs.votes || [0, 0, 0, 0, 0];
+      if (gs.map) state.map = gs.map;
+
+      const chosenColors = getSelectedColors();
+      const chosenEffect = effectSelect.value || 'rainbow';
+      state.snakes = (gs.snakes || []).map((s) => {
+        if (s.id === state.playerId) {
+          return {
+            ...s,
+            deviceType: clientDeviceType,
+            skin: { ...s.skin, colors: chosenColors, effect: chosenEffect }
+          };
+        }
+        return {
+          ...s,
+          name: s.isBot ? 'Bot' : s.name,
+          deviceType: s.isBot ? 'Bot' : (s.deviceType || 'Desktop')
+        };
+      });
+      state.foods = gs.foods || [];
+
+      const mins = String(Math.floor(Math.max(0, state.timer) / 60));
+      const secs = String(Math.max(0, state.timer) % 60).padStart(2, '0');
+      document.getElementById('hudTimer').textContent =
+        state.phase === 'VOTING' ? `ROUND FROZEN • VOTE ${mins}:${secs}` : `PLAYING • ${mins}:${secs}`;
+
+      const me = state.snakes.find((s) => s.id === state.playerId);
+      if (me) {
+        document.getElementById('hudPlayerStats').textContent =
+          `Points: ${me.score} | Kills: ${me.kills} | ${me.alive ? 'Alive' : `Respawn ${me.respawnTimer}s`}`;
+        if (!me.alive && state.phase === 'PLAYING') {
+          respawnBanner.textContent = `Respawning in ${Math.max(1, me.respawnTimer)}s...`;
+          respawnBanner.classList.add('active');
+        } else {
+          respawnBanner.classList.remove('active');
+        }
+      } else {
+        respawnBanner.classList.remove('active');
+      }
+
+      const sorted = [...state.snakes].sort((a, b) => b.score - a.score).slice(0, 10);
+      const lbEl = document.getElementById('liveLeaderboard');
+      lbEl.innerHTML = sorted
+        .map((s, i) => {
+          const labelName = s.isBot ? 'Bot' : s.name;
+          const safeName = escapeHtml(labelName);
+          return `<div class="list-row"><span>#${i + 1} <b class="clickable-name" data-lb-name="${safeName}" data-lb-bot="${s.isBot ? '1' : '0'}">${safeName}</b></span><b>${Number(s.score)} pts</b></div>`;
+        })
+        .join('');
+      lbEl.querySelectorAll('[data-lb-name]').forEach((el) => {
+        el.onclick = () => openPlayerProfileModal(el.dataset.lbName, { isBot: el.dataset.lbBot === '1' });
+      });
+
+      renderVotePanel();
+    });
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      socket.emit('send_chat', { text });
+      chatInput.value = '';
+    });
+
+    socket.on('chat_message', (msg) => {
+      const line = document.createElement('div');
+      line.style.marginBottom = '4px';
+      line.innerHTML = `<span style="color:#9ec0d6">[${escapeHtml(msg.time || '')}]</span> <b>${escapeHtml(msg.from)}:</b> ${escapeHtml(msg.text)}`;
+      chatMessages.appendChild(line);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+
+    const keysDown = new Set();
+    function updateInputs() {
+      if (!state.inGame) return;
+      let steer = 0;
+      if (keysDown.has('ArrowLeft') || keysDown.has('KeyA')) steer -= 1;
+      if (keysDown.has('ArrowRight') || keysDown.has('KeyD')) steer += 1;
+      const boosting = keysDown.has('Space') || keysDown.has('ShiftLeft') || keysDown.has('ShiftRight');
+      if (steer !== state.steer || boosting !== state.boosting) {
+        state.steer = steer;
+        state.boosting = boosting;
+        socket.emit('player_input', { steer, boosting });
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const isTextField =
+        document.activeElement &&
+        ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+      if ((e.code === 'Space' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !isTextField) {
+        e.preventDefault();
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+      }
+      if (isTextField) return;
+      keysDown.add(e.code);
+      updateInputs();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysDown.delete(e.code);
+      updateInputs();
+    });
+
+    window.addEventListener('blur', () => {
+      keysDown.clear();
+      if (state.inGame && (state.steer !== 0 || state.boosting)) {
+        state.steer = 0;
+        state.boosting = false;
+        socket.emit('player_input', { steer: 0, boosting: false });
+      }
+    });
+
+    window.addEventListener('touchstart', (e) => {
+      if (!state.inGame || !e.touches || !e.touches.length) return;
+      const touchX = e.touches[0].clientX;
+      state.steer = touchX < window.innerWidth * 0.5 ? -1 : 1;
+      state.mobileTouchTimer = 0.25;
+      socket.emit('player_input', { steer: state.steer, boosting: state.boosting });
+    }, { passive: true });
+
+    window.addEventListener('touchend', () => {
+      if (!state.inGame) return;
+      state.mobileTouchTimer = 0.05;
+    }, { passive: true });
+
+    setInterval(() => {
+      if (!state.inGame) return;
+      if (state.mobileTouchTimer > 0) {
+        state.mobileTouchTimer = Math.max(0, state.mobileTouchTimer - 0.1);
+        if (
+          state.mobileTouchTimer === 0 &&
+          !keysDown.has('ArrowLeft') &&
+          !keysDown.has('KeyA') &&
+          !keysDown.has('ArrowRight') &&
+          !keysDown.has('KeyD')
+        ) {
+          state.steer = 0;
+          socket.emit('player_input', { steer: 0, boosting: state.boosting });
+        }
+      }
+    }, 100);
+
+    setInterval(() => {
+      if (socket.connected) {
+        socket.emit('ping_check', Date.now());
+      }
+    }, 3000);
+
+    socket.on('pong_check', ({ clientTime }) => {
+      if (typeof clientTime === 'number') {
+        pingBadge.textContent = `Ping: ${Math.max(1, Date.now() - clientTime)} ms`;
+      }
+    });
+
+    function getSegmentColor(snake, segIndex, now) {
+      const skin = snake.skin || {};
+      const effect = skin.effect || 'rainbow';
+      const baseColors = Array.isArray(skin.colors) && skin.colors.length ? skin.colors : RAINBOW;
+
+      if (effect === 'fire') {
+        return FIRE_PALETTE[(segIndex + Math.floor(now / 110)) % FIRE_PALETTE.length];
+      }
+      if (effect === 'frost') {
+        return FROST_PALETTE[(segIndex + Math.floor(now / 150)) % FROST_PALETTE.length];
+      }
+      if (effect === 'rainbow') {
+        const shift = Math.floor(now / 120);
+        return RAINBOW[(segIndex + shift) % RAINBOW.length];
+      }
+      return baseColors.length === 1 ? baseColors[0] : baseColors[segIndex % baseColors.length];
+    }
+
+    function draw(now = performance.now()) {
+      updateFpsCounter(now);
+
+      const bgGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+      bgGrad.addColorStop(0, '#041a2f');
+      bgGrad.addColorStop(0.55, '#07444a');
+      bgGrad.addColorStop(1, '#2b471c');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const me = state.snakes.find((s) => s.id === state.playerId);
+      const spectated = me && !me.alive ? state.snakes.find((s) => s.id === me.spectateTargetId) : null;
+      const focus = (me && me.alive ? me : spectated) || state.snakes.find((s) => s.alive) || {
+        x: state.arenaSize / 2,
+        y: state.arenaSize / 2
+      };
+
+      const camX = canvas.width / 2 - focus.x;
+      const camY = canvas.height / 2 - focus.y;
+
+      ctx.save();
+      ctx.translate(camX, camY);
+
+      const gridSize = 80;
+      ctx.strokeStyle = 'rgba(0, 243, 255, 0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= state.arenaSize; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, state.arenaSize);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= state.arenaSize; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(state.arenaSize, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#00ff9d';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(0, 0, state.arenaSize, state.arenaSize);
+
+      ctx.fillStyle = state.map.barrierColor || '#ff2a75';
+      for (const b of state.map.barriers || []) {
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      }
+
+      for (const f of state.foods) {
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.radius || 6, 0, Math.PI * 2);
+        ctx.fillStyle = f.color || '#ffe66d';
+        ctx.fill();
+      }
+
+      for (const s of state.snakes) {
+        if (!s.alive || !s.segments || !s.segments.length) continue;
+        const effect = (s.skin && s.skin.effect) || 'rainbow';
+
+        for (let i = s.segments.length - 1; i >= 0; i--) {
+          const seg = s.segments[i];
+          const r = i === 0 ? 14 : Math.max(7, 13 - i * 0.12);
+          const col = getSegmentColor(s, i, now);
+
+          ctx.beginPath();
+          ctx.arc(seg.x, seg.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = col;
+          ctx.fill();
+
+          if (effect === 'fire' && i % 3 === 0) {
+            ctx.beginPath();
+            ctx.arc(seg.x + Math.sin(now / 70 + i) * 6, seg.y - r - 4, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffbe0b';
+            ctx.fill();
+          } else if (effect === 'frost' && i % 4 === 0) {
+            ctx.strokeStyle = '#caf0f8';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+        }
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.isBot ? 'Bot' : s.name, s.x, s.y - 20);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
