@@ -118,6 +118,15 @@ function saveData() {
   } catch (_) {}
 }
 
+let saveTimer = null;
+function scheduleSaveData() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveData();
+  }, 3000);
+}
+
 function loadData() {
   try {
     if (!fs.existsSync(DATA_FILE)) return;
@@ -164,7 +173,7 @@ function getOrCreateAccount(pid, deviceType = 'Desktop') {
     friends: []
   };
   accountProfiles.set(newId, acc);
-  saveData();
+  scheduleSaveData();
   return acc;
 }
 
@@ -200,7 +209,7 @@ function recordProgress(name, killsDelta = 0, foodDelta = 0, scoreSample = 0, pr
     acc.roundWins = (acc.roundWins || 0) + Math.max(0, winsDelta);
     if (scoreSample > (acc.bestScore || 0)) acc.bestScore = Math.floor(scoreSample);
   }
-  saveData();
+  scheduleSaveData();
 }
 
 function getAllTimeLeaderboard() {
@@ -559,6 +568,29 @@ function emitPartyToMembers(party) {
   }
 }
 
+function removeSocketFromCurrentParty(sock) {
+  const oldPid = sock.data && sock.data.partyId;
+  if (!oldPid || !parties.has(oldPid)) {
+    sock.data.partyId = null;
+    return;
+  }
+  let oldParty = parties.get(oldPid);
+  oldParty.members.delete(sock.id);
+  if (oldParty.hostId === sock.id) {
+    const nextHostId = oldParty.members.values().next().value;
+    if (nextHostId) {
+      oldParty.hostId = nextHostId;
+      const nextSock = io.sockets.sockets.get(nextHostId);
+      oldParty.hostName = (nextSock && nextSock.data && nextSock.data.nickname) || 'Player';
+    } else {
+      parties.delete(oldPid);
+      oldParty = null;
+    }
+  }
+  if (oldParty) emitPartyToMembers(oldParty);
+  sock.data.partyId = null;
+}
+
 function broadcastFriendsStatuses() {
   for (const [, sock] of io.sockets.sockets) {
     const friends = Array.isArray(sock.data.friends) ? sock.data.friends : [];
@@ -613,7 +645,6 @@ function joinSocketToRoom(socket, room, payload = {}) {
     map: room.map
   });
 
-  // If this user is the party host, pull all party members into this server with them
   if (!payload.fromPartyHost && socket.data.partyId && parties.has(socket.data.partyId)) {
     const party = parties.get(socket.data.partyId);
     if (party.hostId === socket.id) {
@@ -635,7 +666,7 @@ io.on('connection', (socket) => {
   socket.on('init_server_profile', (payload = {}) => {
     if (Array.isArray(payload.retiredNames)) {
       payload.retiredNames.forEach((n) => retiredNamesSet.add(String(n).toLowerCase()));
-      saveData();
+      scheduleSaveData();
     }
     const dev = payload.deviceLabel || 'Desktop';
     socket.data.deviceType = dev;
@@ -650,6 +681,12 @@ io.on('connection', (socket) => {
     }
     socket.emit('server_profile_loaded', acc);
     socket.emit('nikoy_ban_list', Array.from(bannedSet));
+    socket.emit('welcome_info', {
+      region: 'Canada',
+      maps: MAPS,
+      servers: getServersSummary(),
+      leaderboard: getAllTimeLeaderboard()
+    });
     broadcastFriendsStatuses();
   });
 
@@ -665,7 +702,7 @@ io.on('connection', (socket) => {
     if (cleanNext) {
       retiredNamesSet.delete(cleanNext);
     }
-    saveData();
+    scheduleSaveData();
   });
 
   socket.on('sync_profile', (payload = {}) => {
@@ -695,7 +732,7 @@ io.on('connection', (socket) => {
       socket.data.friends = payload.friends.filter((f) => !isBotName(f));
       acc.friends = socket.data.friends;
     }
-    saveData();
+    scheduleSaveData();
     socket.emit('server_profile_loaded', acc);
     broadcastFriendsStatuses();
   });
@@ -769,7 +806,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Strict "Nikoy" ban & mod checks
   socket.on('nikoy_ban_player', ({ target, actorName } = {}) => {
     if (!isStrictNikoy(actorName) || !isStrictNikoy(socket.data.nickname)) return;
     const clean = String(target || '').trim().toLowerCase();
@@ -799,7 +835,6 @@ io.on('connection', (socket) => {
     if (mod === 'noKillSnakes') targetRoom.mods.noKillSnakes = Boolean(value);
   });
 
-  // Friends & Invite-Only Party
   socket.on('add_friend_by_name', ({ targetName } = {}) => {
     if (!targetName || isBotName(targetName)) return;
     const list = Array.isArray(socket.data.friends) ? socket.data.friends : [];
@@ -809,7 +844,7 @@ io.on('connection', (socket) => {
     }
     const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
     if (acc) acc.friends = list;
-    saveData();
+    scheduleSaveData();
     broadcastFriendsStatuses();
   });
 
@@ -821,7 +856,7 @@ io.on('connection', (socket) => {
     socket.data.friends = list;
     const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
     if (acc) acc.friends = list;
-    saveData();
+    scheduleSaveData();
   });
 
   socket.on('invite_friend_to_party', ({ targetName, roomId } = {}) => {
@@ -831,7 +866,6 @@ io.on('connection', (socket) => {
       return socket.emit('action_notice', { message: `${targetName} is not online right now.` });
     }
 
-    // Party only opens when inviting a friend
     let partyId = socket.data.partyId;
     let party = partyId && parties.has(partyId) ? parties.get(partyId) : null;
     if (!party) {
@@ -872,6 +906,10 @@ io.on('connection', (socket) => {
       return socket.emit('action_notice', { message: 'That party is no longer active.' });
     }
 
+    if (socket.data.partyId && socket.data.partyId !== party.id) {
+      removeSocketFromCurrentParty(socket);
+    }
+
     party.members.add(socket.id);
     socket.data.partyId = party.id;
     emitPartyToMembers(party);
@@ -884,24 +922,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('leave_voice_party', () => {
-    const pid = socket.data.partyId;
-    if (pid && parties.has(pid)) {
-      const party = parties.get(pid);
-      party.members.delete(socket.id);
-      if (party.hostId === socket.id) {
-        const nextHostId = party.members.values().next().value;
-        if (nextHostId) {
-          party.hostId = nextHostId;
-          const nextSock = io.sockets.sockets.get(nextHostId);
-          party.hostName = (nextSock && nextSock.data && nextSock.data.nickname) || 'Player';
-        } else {
-          parties.delete(pid);
-          party = null;
-        }
-      }
-      if (party) emitPartyToMembers(party);
-    }
-    socket.data.partyId = null;
+    removeSocketFromCurrentParty(socket);
     socket.emit('party_updated', null);
   });
 
@@ -975,26 +996,14 @@ io.on('connection', (socket) => {
       socket.to(rid).emit('room_vc_peer_left', { peerId: socket.id });
     }
 
-    const pid = socket.data.partyId;
-    if (pid && parties.has(pid)) {
-      let party = parties.get(pid);
-      party.members.delete(socket.id);
-      if (party.hostId === socket.id) {
-        const nextHostId = party.members.values().next().value;
-        if (nextHostId) {
-          party.hostId = nextHostId;
-          const nextSock = io.sockets.sockets.get(nextHostId);
-          party.hostName = (nextSock && nextSock.data && nextSock.data.nickname) || 'Player';
-        } else {
-          parties.delete(pid);
-          party = null;
-        }
-      }
-      if (party) emitPartyToMembers(party);
-    }
-
+    removeSocketFromCurrentParty(socket);
     broadcastFriendsStatuses();
   });
+});
+
+process.on('SIGTERM', () => {
+  saveData();
+  process.exit(0);
 });
 
 const PORT = process.env.PORT || 3000;
