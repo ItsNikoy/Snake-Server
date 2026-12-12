@@ -81,16 +81,19 @@ const MAPS = [
 ];
 
 const INITIAL_SERVERS = [
-  { id: 'PUBLIC-1', region: 'Canada', location: 'Toronto, Canada' },
-  { id: 'US-VA-1', region: 'United States', location: 'Virginia, United States' },
-  { id: 'EU-DE-1', region: 'Europe', location: 'Germany' },
-  { id: 'JP-TYO-1', region: 'Asia', location: 'Japan' }
+  { id: 'PUBLIC-1', region: 'Canada', location: 'Toronto, Canada', isPrivate: false },
+  { id: 'US-VA-1', region: 'United States', location: 'Virginia, United States', isPrivate: false },
+  { id: 'EU-DE-1', region: 'Europe', location: 'Germany', isPrivate: false },
+  { id: 'JP-TYO-1', region: 'Asia', location: 'Japan', isPrivate: false }
 ];
 
 const accountProfiles = new Map();
 const nameRegistry = new Map();
+const retiredNamesSet = new Set();
 const socketByName = new Map();
 const bannedSet = new Set();
+const parties = new Map();
+const pendingPartyInvites = new Map();
 const rooms = new Map();
 
 function saveData() {
@@ -99,7 +102,19 @@ function saveData() {
     for (const [k, v] of accountProfiles.entries()) profilesObj[k] = v;
     const namesObj = {};
     for (const [k, v] of nameRegistry.entries()) namesObj[k] = { ...v, friends: Array.from(v.friends || []) };
-    fs.writeFileSync(DATA_FILE, JSON.stringify({ profiles: profilesObj, names: namesObj, bans: Array.from(bannedSet) }, null, 2));
+    fs.writeFileSync(
+      DATA_FILE,
+      JSON.stringify(
+        {
+          profiles: profilesObj,
+          names: namesObj,
+          bans: Array.from(bannedSet),
+          retiredNames: Array.from(retiredNamesSet)
+        },
+        null,
+        2
+      )
+    );
   } catch (_) {}
 }
 
@@ -110,9 +125,14 @@ function loadData() {
     if (raw.profiles) Object.entries(raw.profiles).forEach(([k, v]) => accountProfiles.set(k, v));
     if (raw.names) Object.entries(raw.names).forEach(([k, v]) => nameRegistry.set(k, { ...v, friends: new Set(v.friends || []) }));
     if (Array.isArray(raw.bans)) raw.bans.forEach((b) => bannedSet.add(String(b).toLowerCase()));
+    if (Array.isArray(raw.retiredNames)) raw.retiredNames.forEach((n) => retiredNamesSet.add(String(n).toLowerCase()));
   } catch (_) {}
 }
 loadData();
+
+function isStrictNikoy(actorName) {
+  return String(actorName || '').trim() === 'Nikoy';
+}
 
 function isBotName(name) {
   return String(name || '').trim().toLowerCase() === 'bot';
@@ -265,6 +285,7 @@ function createSnake(room, id, name, isBot = false, skin = null, profileId = nul
 function createRoom(cfg = {}) {
   const room = {
     id: cfg.id || `ROOM-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    isPrivate: Boolean(cfg.isPrivate),
     region: cfg.region || 'Canada',
     location: cfg.location || 'Toronto, Canada',
     maxHumans: MAX_PUBLIC_HUMANS,
@@ -278,7 +299,11 @@ function createRoom(cfg = {}) {
     snakes: new Map(),
     foods: [],
     foodIdCounter: 1,
-    vcPeers: new Set()
+    vcPeers: new Set(),
+    mods: {
+      allowTaunts: true,
+      noKillSnakes: false
+    }
   };
   for (let i = 0; i < FOOD_TARGET; i++) spawnFood(room);
   for (let i = 0; i < room.botCount; i++) {
@@ -293,6 +318,7 @@ INITIAL_SERVERS.forEach((s) => createRoom(s));
 
 function eliminateSnake(room, snake, killer = null) {
   if (!snake.alive) return;
+  if (killer && room.mods && room.mods.noKillSnakes) return;
   snake.alive = false;
   snake.respawnTimer = RESPAWN_COOLDOWN;
   snake.boosting = false;
@@ -337,7 +363,6 @@ function respawnSnake(room, snake) {
 }
 
 function stepRoom(room) {
-  // Freeze snake movement when round timer ends (VOTING phase)
   if (room.phase !== 'PLAYING') return;
 
   for (const snake of room.snakes.values()) {
@@ -496,18 +521,67 @@ setInterval(() => {
 }, 1000);
 
 function getServersSummary() {
-  return Array.from(rooms.values()).map((r) => ({
-    id: r.id,
-    region: r.region,
-    location: r.location,
-    mapName: r.map.name,
-    humans: Array.from(r.snakes.values()).filter((s) => !s.isBot).length,
-    maxHumans: r.maxHumans
-  }));
+  return Array.from(rooms.values())
+    .filter((r) => !r.isPrivate)
+    .map((r) => ({
+      id: r.id,
+      region: r.region,
+      location: r.location,
+      mapName: r.map.name,
+      humans: Array.from(r.snakes.values()).filter((s) => !s.isBot).length,
+      maxHumans: r.maxHumans
+    }));
+}
+
+function serializeParty(party) {
+  if (!party) return null;
+  const members = [];
+  for (const mId of party.members) {
+    const mSock = io.sockets.sockets.get(mId);
+    members.push({
+      id: mId,
+      name: (mSock && mSock.data && mSock.data.nickname) || 'Player'
+    });
+  }
+  return {
+    partyId: party.id,
+    hostId: party.hostId,
+    hostName: party.hostName,
+    members
+  };
+}
+
+function emitPartyToMembers(party) {
+  if (!party) return;
+  const payload = serializeParty(party);
+  for (const mId of party.members) {
+    io.to(mId).emit('party_updated', payload);
+  }
+}
+
+function broadcastFriendsStatuses() {
+  for (const [, sock] of io.sockets.sockets) {
+    const friends = Array.isArray(sock.data.friends) ? sock.data.friends : [];
+    if (!friends.length) continue;
+    const statusMap = {};
+    for (const fname of friends) {
+      const fSid = socketByName.get(String(fname).toLowerCase());
+      const fSock = fSid ? io.sockets.sockets.get(fSid) : null;
+      const rid = fSock && fSock.data ? fSock.data.roomId : null;
+      const rObj = rid && rooms.has(rid) ? rooms.get(rid) : null;
+      statusMap[String(fname).toLowerCase()] = {
+        roomId: rid || null,
+        isPrivate: Boolean(rObj && rObj.isPrivate)
+      };
+    }
+    sock.emit('friends_status_update', statusMap);
+  }
 }
 
 function joinSocketToRoom(socket, room, payload = {}) {
-  const nick = (payload.nickname || socket.data.nickname || `Guest-${Math.floor(1000 + Math.random() * 9000)}`).trim().slice(0, 16);
+  const rawNick = (payload.nickname || socket.data.nickname || `Guest-${Math.floor(1000 + Math.random() * 9000)}`).trim().slice(0, 16);
+  const nick = isBotName(rawNick) ? 'Player' : rawNick;
+
   if (isBannedTarget(nick, socket.data.profileId)) {
     return socket.emit('kicked_from_server', { message: 'You are banned by Nikoy.' });
   }
@@ -516,7 +590,9 @@ function joinSocketToRoom(socket, room, payload = {}) {
     prev.snakes.delete(socket.id);
     prev.vcPeers.delete(socket.id);
     socket.leave(prev.id);
+    socket.to(prev.id).emit('room_vc_peer_left', { peerId: socket.id });
   }
+
   const dev = payload.deviceType || socket.data.deviceType || 'Desktop';
   socket.data.nickname = nick;
   socket.data.deviceType = dev;
@@ -536,19 +612,60 @@ function joinSocketToRoom(socket, room, payload = {}) {
     maps: MAPS,
     map: room.map
   });
+
+  // If this user is the party host, pull all party members into this server with them
+  if (!payload.fromPartyHost && socket.data.partyId && parties.has(socket.data.partyId)) {
+    const party = parties.get(socket.data.partyId);
+    if (party.hostId === socket.id) {
+      for (const mId of party.members) {
+        if (mId !== socket.id) {
+          io.to(mId).emit('party_force_join_room', { roomId: room.id });
+        }
+      }
+    }
+  }
+
+  broadcastFriendsStatuses();
 }
 
 io.on('connection', (socket) => {
   socket.data.deviceType = 'Desktop';
+  socket.data.friends = [];
 
   socket.on('init_server_profile', (payload = {}) => {
+    if (Array.isArray(payload.retiredNames)) {
+      payload.retiredNames.forEach((n) => retiredNamesSet.add(String(n).toLowerCase()));
+      saveData();
+    }
     const dev = payload.deviceLabel || 'Desktop';
     socket.data.deviceType = dev;
     const acc = getOrCreateAccount(payload.profileId, dev);
     socket.data.profileId = acc.profileId;
-    if (acc.nickname) socket.data.nickname = acc.nickname;
+    if (acc.nickname) {
+      socket.data.nickname = acc.nickname;
+      socketByName.set(acc.nickname.toLowerCase(), socket.id);
+    }
+    if (Array.isArray(acc.friends)) {
+      socket.data.friends = acc.friends.filter((f) => !isBotName(f));
+    }
     socket.emit('server_profile_loaded', acc);
     socket.emit('nikoy_ban_list', Array.from(bannedSet));
+    broadcastFriendsStatuses();
+  });
+
+  socket.on('retire_previous_name', ({ retiredName, nextName } = {}) => {
+    const cleanOld = String(retiredName || '').trim().toLowerCase();
+    const cleanNext = String(nextName || '').trim().toLowerCase();
+    if (cleanOld && cleanOld !== cleanNext) {
+      retiredNamesSet.add(cleanOld);
+      if (socketByName.get(cleanOld) === socket.id) {
+        socketByName.delete(cleanOld);
+      }
+    }
+    if (cleanNext) {
+      retiredNamesSet.delete(cleanNext);
+    }
+    saveData();
   });
 
   socket.on('sync_profile', (payload = {}) => {
@@ -556,18 +673,31 @@ io.on('connection', (socket) => {
     socket.data.deviceType = dev;
     const acc = getOrCreateAccount(payload.profileId || socket.data.profileId, dev);
     socket.data.profileId = acc.profileId;
+
+    if (Array.isArray(payload.retiredNames)) {
+      payload.retiredNames.forEach((n) => retiredNamesSet.add(String(n).toLowerCase()));
+    }
+
     if (payload.nickname) {
       const clean = String(payload.nickname).trim().slice(0, 16);
       if (!isBotName(clean)) {
+        if (acc.nickname && acc.nickname.toLowerCase() !== clean.toLowerCase()) {
+          retiredNamesSet.add(acc.nickname.toLowerCase());
+        }
+        retiredNamesSet.delete(clean.toLowerCase());
         acc.nickname = clean;
         socket.data.nickname = clean;
         socketByName.set(clean.toLowerCase(), socket.id);
       }
     }
     if (payload.skinEffect) acc.skinEffect = payload.skinEffect;
-    if (Array.isArray(payload.friends)) acc.friends = payload.friends.filter((f) => !isBotName(f));
+    if (Array.isArray(payload.friends)) {
+      socket.data.friends = payload.friends.filter((f) => !isBotName(f));
+      acc.friends = socket.data.friends;
+    }
     saveData();
     socket.emit('server_profile_loaded', acc);
+    broadcastFriendsStatuses();
   });
 
   socket.on('get_servers', () => {
@@ -577,6 +707,7 @@ io.on('connection', (socket) => {
       servers: getServersSummary(),
       leaderboard: getAllTimeLeaderboard()
     });
+    broadcastFriendsStatuses();
   });
 
   socket.on('quick_play_closest', (payload = {}) => {
@@ -593,8 +724,11 @@ io.on('connection', (socket) => {
   socket.on('join_private_by_code', (payload = {}) => {
     const code = String(payload.code || '').trim();
     if (!code) return socket.emit('action_notice', { message: 'Enter a code' });
-    let room = rooms.get(`PRIV-${code.toUpperCase()}`);
-    if (!room) room = createRoom({ id: `PRIV-${code.toUpperCase()}`, region: 'Private', location: `Code ${code}` });
+    const roomId = `PRIV-${code.toUpperCase()}`;
+    let room = rooms.get(roomId);
+    if (!room) {
+      room = createRoom({ id: roomId, isPrivate: true, region: 'Private', location: `Code ${code}` });
+    }
     joinSocketToRoom(socket, room, payload);
   });
 
@@ -608,6 +742,7 @@ io.on('connection', (socket) => {
       socket.to(rid).emit('room_vc_peer_left', { peerId: socket.id });
     }
     socket.data.roomId = null;
+    broadcastFriendsStatuses();
   });
 
   socket.on('player_input', (input = {}) => {
@@ -634,9 +769,9 @@ io.on('connection', (socket) => {
     }
   });
 
+  // Strict "Nikoy" ban & mod checks
   socket.on('nikoy_ban_player', ({ target, actorName } = {}) => {
-    const actor = String(actorName || socket.data.nickname || '').trim().toLowerCase();
-    if (!actor.startsWith('nikoy')) return;
+    if (!isStrictNikoy(actorName) || !isStrictNikoy(socket.data.nickname)) return;
     const clean = String(target || '').trim().toLowerCase();
     if (!clean) return;
     bannedSet.add(clean);
@@ -649,12 +784,125 @@ io.on('connection', (socket) => {
   });
 
   socket.on('nikoy_unban_player', ({ target, actorName } = {}) => {
-    const actor = String(actorName || socket.data.nickname || '').trim().toLowerCase();
-    if (!actor.startsWith('nikoy')) return;
+    if (!isStrictNikoy(actorName) || !isStrictNikoy(socket.data.nickname)) return;
     const clean = String(target || '').trim().toLowerCase();
     bannedSet.delete(clean);
     saveData();
     io.emit('nikoy_ban_list', Array.from(bannedSet));
+  });
+
+  socket.on('nikoy_set_mod', ({ actorName, roomId, mod, value } = {}) => {
+    if (!isStrictNikoy(actorName) || !isStrictNikoy(socket.data.nickname)) return;
+    const targetRoom = (roomId && rooms.get(roomId)) || rooms.values().next().value;
+    if (!targetRoom || !targetRoom.mods) return;
+    if (mod === 'allowTaunts') targetRoom.mods.allowTaunts = Boolean(value);
+    if (mod === 'noKillSnakes') targetRoom.mods.noKillSnakes = Boolean(value);
+  });
+
+  // Friends & Invite-Only Party
+  socket.on('add_friend_by_name', ({ targetName } = {}) => {
+    if (!targetName || isBotName(targetName)) return;
+    const list = Array.isArray(socket.data.friends) ? socket.data.friends : [];
+    if (!list.some((f) => f.toLowerCase() === String(targetName).toLowerCase())) {
+      list.push(String(targetName).trim());
+      socket.data.friends = list;
+    }
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
+    if (acc) acc.friends = list;
+    saveData();
+    broadcastFriendsStatuses();
+  });
+
+  socket.on('remove_friend_by_name', ({ targetName } = {}) => {
+    const clean = String(targetName || '').trim().toLowerCase();
+    const list = Array.isArray(socket.data.friends)
+      ? socket.data.friends.filter((f) => String(f).toLowerCase() !== clean)
+      : [];
+    socket.data.friends = list;
+    const acc = socket.data.profileId ? accountProfiles.get(socket.data.profileId) : null;
+    if (acc) acc.friends = list;
+    saveData();
+  });
+
+  socket.on('invite_friend_to_party', ({ targetName, roomId } = {}) => {
+    const clean = String(targetName || '').trim().toLowerCase();
+    const targetSid = socketByName.get(clean);
+    if (!targetSid) {
+      return socket.emit('action_notice', { message: `${targetName} is not online right now.` });
+    }
+
+    // Party only opens when inviting a friend
+    let partyId = socket.data.partyId;
+    let party = partyId && parties.has(partyId) ? parties.get(partyId) : null;
+    if (!party) {
+      partyId = `PARTY-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      party = {
+        id: partyId,
+        hostId: socket.id,
+        hostName: socket.data.nickname || 'Player',
+        members: new Set([socket.id])
+      };
+      parties.set(partyId, party);
+      socket.data.partyId = partyId;
+      emitPartyToMembers(party);
+    }
+
+    pendingPartyInvites.set(targetSid, {
+      fromId: socket.id,
+      fromName: socket.data.nickname || 'Player',
+      partyId,
+      roomId: roomId || socket.data.roomId || null
+    });
+
+    io.to(targetSid).emit('party_invite_received', {
+      fromId: socket.id,
+      fromName: socket.data.nickname || 'Player',
+      partyId,
+      roomId: roomId || socket.data.roomId || null
+    });
+  });
+
+  socket.on('accept_party_invite', (payload = {}) => {
+    const inv = pendingPartyInvites.get(socket.id);
+    if (!inv) return;
+    pendingPartyInvites.delete(socket.id);
+
+    const party = parties.get(inv.partyId);
+    if (!party) {
+      return socket.emit('action_notice', { message: 'That party is no longer active.' });
+    }
+
+    party.members.add(socket.id);
+    socket.data.partyId = party.id;
+    emitPartyToMembers(party);
+
+    const hostSock = io.sockets.sockets.get(party.hostId);
+    const hostRoomId = (hostSock && hostSock.data && hostSock.data.roomId) || inv.roomId;
+    if (hostRoomId && rooms.has(hostRoomId)) {
+      joinSocketToRoom(socket, rooms.get(hostRoomId), { ...payload, fromPartyHost: true });
+    }
+  });
+
+  socket.on('leave_voice_party', () => {
+    const pid = socket.data.partyId;
+    if (pid && parties.has(pid)) {
+      const party = parties.get(pid);
+      party.members.delete(socket.id);
+      if (party.hostId === socket.id) {
+        const nextHostId = party.members.values().next().value;
+        if (nextHostId) {
+          party.hostId = nextHostId;
+          const nextSock = io.sockets.sockets.get(nextHostId);
+          party.hostName = (nextSock && nextSock.data && nextSock.data.nickname) || 'Player';
+        } else {
+          parties.delete(pid);
+          party = null;
+        }
+      }
+      if (party) emitPartyToMembers(party);
+    }
+    socket.data.partyId = null;
+    socket.emit('party_updated', null);
   });
 
   socket.on('view_player_profile', ({ targetName } = {}) => {
@@ -716,7 +964,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    pendingPartyInvites.delete(socket.id);
     if (socket.data.nickname) socketByName.delete(socket.data.nickname.toLowerCase());
+
     const rid = socket.data.roomId;
     if (rid && rooms.has(rid)) {
       const r = rooms.get(rid);
@@ -724,6 +974,26 @@ io.on('connection', (socket) => {
       r.vcPeers.delete(socket.id);
       socket.to(rid).emit('room_vc_peer_left', { peerId: socket.id });
     }
+
+    const pid = socket.data.partyId;
+    if (pid && parties.has(pid)) {
+      let party = parties.get(pid);
+      party.members.delete(socket.id);
+      if (party.hostId === socket.id) {
+        const nextHostId = party.members.values().next().value;
+        if (nextHostId) {
+          party.hostId = nextHostId;
+          const nextSock = io.sockets.sockets.get(nextHostId);
+          party.hostName = (nextSock && nextSock.data && nextSock.data.nickname) || 'Player';
+        } else {
+          parties.delete(pid);
+          party = null;
+        }
+      }
+      if (party) emitPartyToMembers(party);
+    }
+
+    broadcastFriendsStatuses();
   });
 });
 
