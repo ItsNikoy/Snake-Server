@@ -18,6 +18,7 @@ app.get('/health', (req, res) => res.status(200).json({ status: 'ok', time: Date
 const ARENA_SIZE = 3200;
 const TICK_RATE = 30;
 const DT = 1 / TICK_RATE;
+const BROADCAST_RATE = 20;
 const ROUND_DURATION = 300;
 const VOTING_DURATION = 15;
 const RESPAWN_COOLDOWN = 5;
@@ -527,6 +528,7 @@ setInterval(() => {
   for (const room of rooms.values()) stepRoom(room);
 }, 1000 / TICK_RATE);
 
+// 1-second round clock & voting transitions only
 setInterval(() => {
   for (const room of rooms.values()) {
     room.timer -= 1;
@@ -555,7 +557,12 @@ setInterval(() => {
         io.to(room.id).emit('round_started', { map: room.map });
       }
     }
+  }
+}, 1000);
 
+// 20 Hz smooth snapshot broadcast (~50 ms)
+setInterval(() => {
+  for (const room of rooms.values()) {
     const snakesList = Array.from(room.snakes.values()).map((s) => ({
       id: s.id,
       name: s.isBot ? 'Bot' : s.name,
@@ -585,7 +592,7 @@ setInterval(() => {
       foods: room.foods
     });
   }
-}, 1000);
+}, 1000 / BROADCAST_RATE);
 
 function getServersSummary() {
   return Array.from(rooms.values())
